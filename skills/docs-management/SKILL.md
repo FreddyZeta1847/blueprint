@@ -376,7 +376,7 @@ conversation, since it is the only writer.
 | `file-watcher` | PostToolUse | Reads the decision blocks and runs the checks (§10), keeps the audit |
 | `step-close` | Stop | At the end of a turn: is the context card still a draft, is a phase finished, did the work change a written decision? |
 
-**Findings are presented, never resolved alone.** Explain each finding to the user in plain words
+**Findings are presented, never resolved alone.** Explain each finding to the user in one plain line
 ("the database we picked for SIGNUP clashes with the one in DB"), conflicts first, and let the user
 decide before anything is changed, dismissed or added to `ignored-values.json`.
 
@@ -395,7 +395,7 @@ When a discussion settles:
    rewrite it as `Decided by: user`. Findings → explain them, let the user decide, then fix.
 5. **Update** `_architecture.md`, `_sections.md`, `_index.md` if they changed; record the topic's phase in
    `blueprint/plan.json`; clear `_current-task.md` when the topic is done.
-6. **Only then** tell the user it is locked ("✓ Locked.").
+6. **Only then** show the user the recap of what was written (`blueprint:topic-discussion` §7).
 
 Before every write to the decisions folder, read `_doc-rules.md` if it exists (and `~/.claude/blueprint/doc-rules.md`
 for rules valid in every project; the project file wins on conflicts).

@@ -101,7 +101,7 @@ Points that need care:
 
 ## 4. Draw the conclusions
 
-From the answers, conclude three things and say them in plain words:
+From the answers, conclude three things and say them in plain words, one line each:
 
 - **Size** — how big the work is:
 
@@ -164,7 +164,7 @@ Pace: <plain words>
 - Project name: the repo folder, or the manifest's `name`.
 - **No `Confirmed:` line yet.**
 
-Then show the card in plain words (a short list, not the raw file) and ask: *"Is this right? Once
+Then show the card in plain words (a short list, one line per answer, not the raw file) and ask: *"Is this right? Once
 you confirm, I propose the plan."*
 - **Yes** → add the line `Confirmed: <YYYY-MM-DD>` right under the title, then go to
   `blueprint:create-plan`.

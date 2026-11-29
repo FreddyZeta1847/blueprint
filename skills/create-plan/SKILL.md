@@ -122,7 +122,8 @@ Show the plan in chat in plain words, one block per stage. Example:
 > **Decisions folder:** yes — several areas of hard-to-change choices and a client who approves.
 > Anything to change?
 
-- Say in one line why each stage sits where it is when it is not obvious.
+- Only the blocks: no introduction, no recap of the card. Say in one line why a stage sits where
+  it is only when it is not obvious.
 - Propose where the decisions live according to the card's `documentation` answer (decisions
   folder, single decisions file `blueprint/decisions.md`, or the card); the user confirms.
 - Real alternatives (for example "demo first or backend first?") → a multiple-choice question,

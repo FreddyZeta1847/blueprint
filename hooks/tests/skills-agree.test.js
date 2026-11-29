@@ -1,5 +1,6 @@
 /*
- * The skills and the README agree with the implementation loop (data/loops.json), 3.6.0.
+ * The skills and the README agree with the implementation loop (data/loops.json), 3.6.0, with the
+ * short opening of a stage (3.6.1) and with the short answers and one recap per topic (3.6.2).
  *
  * The loop's last phases are data; the skills explain them in words. When the loop changes and a
  * skill is not updated, Claude reads two different rules. This test pins the key sentences of
@@ -54,6 +55,13 @@ const OLD = [
   ['discussion', 'so say so in one line and move on'],
   ['panel', 'dicendoti argomenti, fasi e come lavorerà'],
   ['panel', 'telling you topics, phases and how it will work'],
+  // before 3.6.2 a discussion topic sent a summary before writing and a recap after: the same twice
+  ['discussion', '### 4. Plain summary'],
+  ['discussion', 'Shall I lock these?'],
+  ['discussion', 'Length: about 20 lines'],
+  ['discussion', '"✓ Locked." plus one line on what was saved'],
+  ['using', 'At the end of every discussion, one plain summary for the user to confirm'],
+  ['docs', 'tell the user it is locked ("✓ Locked.")'],
 ];
 
 /** Where an old sentence is still written, as «file: sentence» lines. */
@@ -97,6 +105,13 @@ test('the opening of a stage is short and never explains the machinery (3.6.1)',
   assert.ok(TEXTS.createPlan.includes('the phase is done and you say nothing about it'), 'create-plan: a context check that passes is silent');
   assert.ok(TEXTS.using.includes('Never explain how Blueprint works either'), 'using-blueprint: hard rule 1 covers the machinery');
   assert.ok(TEXTS.discussion.includes('so move on without saying it'), 'topic-discussion: a context check that passes is silent');
+});
+
+test('answers are short: one rule for all of Blueprint, one recap per topic (3.6.2)', () => {
+  assert.ok(TEXTS.using.includes('8. **Answer short.**'), 'using-blueprint: hard rule 8');
+  assert.ok(TEXTS.using.includes('There is no second summary before it.'), 'using-blueprint: one recap per topic');
+  assert.ok(TEXTS.discussion.includes('### 4. Agreement — no separate summary'), 'topic-discussion: no summary before writing');
+  assert.ok(TEXTS.discussion.includes('Length: about 10 lines.'), 'topic-discussion: a shorter proposal');
 });
 
 test('no sentence of the loop before 3.6.0 is left', () => {

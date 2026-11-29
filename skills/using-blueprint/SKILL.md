@@ -87,6 +87,11 @@ Two exceptions only:
 7. **The decisions live in the same repository as the code.** Never move the code elsewhere "away
    from the decisions": parallel work only sees them when they sit next to the code. Two
    repositories is a one-way decision for the user.
+8. **Answer short.** Every message says only what changed, what was found or what you need from
+   the user, in as few lines as that takes. Reasons, comparisons and details come when the user
+   asks for them, or for a choice that is hard to change. Never repeat what the user already knows
+   or what your previous message said; no paragraph that only restates. If the user wants more,
+   they ask.
 
 ## Routing
 
@@ -101,7 +106,7 @@ Two exceptions only:
 | **Semantic review** | `/deep-review` (command) | Opt-in, expensive check of the decisions' meaning. Explicit only. |
 
 The hooks talk to you in lines starting with `[Blueprint]`. Explain every finding to the user in
-plain words and let them decide before anything changes. When a hook refuses a write, read its
+one plain line and let them decide before anything changes. When a hook refuses a write, read its
 reason and fix the cause; never work around it.
 
 ## Where to pick up
@@ -155,9 +160,10 @@ When a project keeps a decisions folder, its decisions are filed in three kinds 
 
 ### 4. Plain summaries
 
-At the end of every discussion, one plain summary for the user to confirm: every decision, which
-ones are **one-way** (hard to change later) and which **two-way**. Never a data-model or
-architecture dump; keep it at decision level.
+At the end of every topic, one short recap read from the files just written, for the user to
+confirm: every decision in one line, marking the ones that are **one-way** (hard to change later).
+Never a data-model or architecture dump; keep it at decision level. There is no second summary
+before it.
 
 ### 5. Ratification at contact
 
