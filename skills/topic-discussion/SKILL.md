@@ -18,7 +18,7 @@ Every topic of a **discussion** stage goes through here. First read `blueprint:u
 The rules that matter most here:
 - **Context check first**, then **specialists**, then **one proposal** to the user that opens many
   options and recommends.
-- **Plain words only** in chat. End with a plain summary marking one-way and two-way decisions.
+- **Plain words only** in chat. End each topic with one short recap of what was written, marking what is hard to change.
 - **No production code.** If a decision needs something to look at first (a mockup, a test), that
   is a delivery stage or a quick task before this one: propose it as re-planning.
 
@@ -114,12 +114,13 @@ the range first, then recommends.
   **your recommendation and why it beats the others**, and where the views really disagree. If two or
   more options are still alive on a one-way decision, ask it as a multiple-choice question,
   recommendation first.
-- **The details** (two-way, low stakes): one short list with your choice for each, one line each.
+- **The details** (two-way, low stakes): your choice for each, all in one line together.
   The user doesn't need to discuss them; they can object to any.
 - **Every two-way decision in a shared area or contract carries its reason** ("two-way: …").
   If you can't write that reason in one line, the decision is one-way.
-- **Length: about 20 lines.** Decisions that matter first; details compressed; explanations only
-  when asked. More than about 8 decisions → split the proposal over two rounds.
+- **Length: about 10 lines.** Decisions that matter first, each option in a few words; the
+  details in one line together; explanations only when asked. More than about 5 decisions → split
+  the proposal over two rounds.
 
 ### 3. Talk it through (convergence)
 
@@ -133,32 +134,19 @@ the range first, then recommends.
 - **In a Claude-owned area:** you settle the two-way decisions yourself with the specialists'
   input; every one-way decision still goes to the user in this loop.
 
-### 4. Plain summary
+### 4. Agreement — no separate summary
 
-> **Here's what we decided for DB:**
-> - PostgreSQL, managed by the cloud provider.
-> - …
->
-> **One-way — hard to change later:**
-> - PostgreSQL: changing engine later means migrating all data and rewriting queries.
->
-> **Two-way — easy to change later:**
-> - Daily backups kept 7 days — two-way: only a setting, no data depends on it.
->
-> **Details I settled myself** *(only if any)*: connection pooling with the provider's default;
-> table names in snake_case. Tell me if you want to change any.
->
-> Shall I lock these?
-
-- No internal words, no JSON, no full data-model dump.
-- **No surprises:** only decisions already raised in step 2 or 3.
+When the user has agreed in step 3, do not send a summary of what was just agreed: write it, and
+the recap (§7), read from the written files, is the one check.
+- **Every one-way decision needs an explicit answer from the user.** If one is still unanswered
+  when the others are settled, ask it in one line before writing. Never take silence as agreement.
+- **No surprises:** write only decisions already raised in step 2 or 3.
 - **"None" is suspicious.** A shared area or contract with no one-way decision at all gets a
-  second look with the test before you present it; if it is still none, say in one line why.
-- **"Details I settled myself"** lists every two-way decision Claude took without the user —
-  including inside a **user-owned area**. It is a notice: confirming the summary does not need a
-  discussion of each one.
-- **User-owned area:** wait for the confirmation. **Claude-owned area:** the two-way decisions
-  lock without waiting; the one-way ones still need the user's clear OK.
+  second look with the test before you write it; if it is still none, the recap says why in one
+  line.
+- **User-owned area:** write only what the user agreed. **Claude-owned area:** the two-way
+  decisions are written without waiting; the one-way ones still need the user's clear choice in
+  step 3.
 
 ### 5. Recheck (internal, before writing)
 
@@ -173,7 +161,7 @@ the range first, then recommends.
 
 ### 6. Lock (decision phase): write, read the hooks, *then* speak
 
-Never say "✓ Locked" before the files are written and the hooks have answered. You write the
+Never show the recap before the files are written and the hooks have answered. You write the
 decisions yourself, following the save sequence in `blueprint:docs-management` §9; the block
 format is in §6 there. Write in the user's language (an Italian user gets `Scelta`, `Deciso da:
 utente`…).
@@ -207,31 +195,33 @@ In short, each decision is one block:
      dangling link, a `Used by` name that doesn't exist): explain it in plain words with the
      options and let the user decide before changing anything.
 5. **Record the topic in `blueprint/plan.json`:** its phase at `decision` (not done yet).
-6. **Only then speak:** "✓ Locked." plus one line on what was saved, and go straight to the recap
-   (§7) in the same message.
+6. **Only then speak:** go straight to the recap (§7), with nothing before it (a hook finding of
+   step 4 is raised first).
 
 ### 7. Recap (recap phase): show back what was written, then the next topic
 
 Move the topic to `recap` in `plan.json`, then show the user, **read from the files you just
 wrote** (not from memory of the chat), for each decision of the topic:
 
-> **Recap — DB**
-> - **Question:** which database engine does the system use?
-> - **Chosen:** PostgreSQL, managed by the provider — orders and users are relational.
-> - **Rejected:** MongoDB (the data is relational) · SQLite (no concurrent access).
-> - **Hard to change later.**
+> **DB — written:**
+> - Which engine: PostgreSQL, managed by the provider, because orders and users are relational.
+>   Rejected MongoDB (the data is relational), SQLite (no concurrent access). **Hard to change
+>   later.**
+> - Details I settled: daily backups kept 7 days; table names in snake_case.
 >
-> Is this what we agreed? If yes, I tick the topic and move on to «Hosting».
+> All right? Then «Hosting».
 
-- Every decision of the topic, the easy-to-change details too (one line each, under "Details").
+- Every decision of the topic in one line (question, choice, why, rejected), and the
+  easy-to-change details together in one line. **"Details I settled"** lists every two-way
+  decision Claude took without the user, inside a user-owned area too: a notice, not a discussion.
 - Plain words, the same ones the user used; no field names.
 - **Yes** → tick the topic `done: true` (phase `recap`) and open the next topic at `clarify`.
   When it was the last topic, close the stage (`blueprint:create-plan` §7).
 - **Not what we agreed** → back to `convergence`: talk it through again, rewrite the block, recap
   again. A wrong word in the file (a typo, a missing rejected option) is fixed in place and
   recapped again, without going back.
-- Never tick a topic before the user's yes on its recap; never skip the recap because the summary
-  of step 4 looked the same: the recap checks what was **written**.
+- Never tick a topic before the user's yes on its recap; never skip the recap: it checks what was
+  **written**.
 
 ## Additions and revisions (a locked area needs to change)
 
@@ -265,10 +255,12 @@ locked:
 - Don't send the specialists' reports to the user one by one — one combined proposal
 - Don't show field names, JSON or a full architecture dump in chat
 - Don't write production code
-- Don't say "✓ Locked" before the writes are done and the `[Blueprint]` messages are handled
+- Don't show the recap before the writes are done and the `[Blueprint]` messages are handled
 - Don't settle a hook finding on your own — the user decides, through you
 - Don't write a one-way decision as `Decided by: claude`
-- Don't slip a decision into the summary that wasn't raised before
+- Don't slip a decision into the files or the recap that wasn't raised before
+- Don't send a summary before writing, nor a line before the recap (except a hook finding, §6
+  step 4): the recap is the one check
 - Don't start building after a lock — building is another stage, opened with the user
 
 ## Live logging
