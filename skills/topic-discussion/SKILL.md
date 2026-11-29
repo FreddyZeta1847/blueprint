@@ -114,7 +114,7 @@ the range first, then recommends.
   **your recommendation and why it beats the others**, and where the views really disagree. If two or
   more options are still alive on a one-way decision, ask it as a multiple-choice question,
   recommendation first.
-- **The details** (two-way, low stakes): one short list with your choice for each, one line each.
+- **The details** (two-way, low stakes): your choice for each, all in one line together.
   The user doesn't need to discuss them; they can object to any.
 - **Every two-way decision in a shared area or contract carries its reason** ("two-way: …").
   If you can't write that reason in one line, the decision is one-way.
@@ -138,6 +138,8 @@ the range first, then recommends.
 
 When the user has agreed in step 3, do not send a summary of what was just agreed: write it, and
 the recap (§7), read from the written files, is the one check.
+- **Every one-way decision needs an explicit answer from the user.** If one is still unanswered
+  when the others are settled, ask it in one line before writing. Never take silence as agreement.
 - **No surprises:** write only decisions already raised in step 2 or 3.
 - **"None" is suspicious.** A shared area or contract with no one-way decision at all gets a
   second look with the test before you write it; if it is still none, the recap says why in one
@@ -193,7 +195,8 @@ In short, each decision is one block:
      dangling link, a `Used by` name that doesn't exist): explain it in plain words with the
      options and let the user decide before changing anything.
 5. **Record the topic in `blueprint/plan.json`:** its phase at `decision` (not done yet).
-6. **Only then speak:** go straight to the recap (§7), with nothing before it.
+6. **Only then speak:** go straight to the recap (§7), with nothing before it (a hook finding of
+   step 4 is raised first).
 
 ### 7. Recap (recap phase): show back what was written, then the next topic
 
@@ -201,8 +204,9 @@ Move the topic to `recap` in `plan.json`, then show the user, **read from the fi
 wrote** (not from memory of the chat), for each decision of the topic:
 
 > **DB — written:**
-> - Engine: PostgreSQL, managed by the provider, because orders and users are relational.
->   Rejected MongoDB and SQLite. **Hard to change later.**
+> - Which engine: PostgreSQL, managed by the provider, because orders and users are relational.
+>   Rejected MongoDB (the data is relational), SQLite (no concurrent access). **Hard to change
+>   later.**
 > - Details I settled: daily backups kept 7 days; table names in snake_case.
 >
 > All right? Then «Hosting».
@@ -255,7 +259,8 @@ locked:
 - Don't settle a hook finding on your own — the user decides, through you
 - Don't write a one-way decision as `Decided by: claude`
 - Don't slip a decision into the files or the recap that wasn't raised before
-- Don't send a summary before writing, nor a line before the recap: the recap is the one check
+- Don't send a summary before writing, nor a line before the recap (except a hook finding, §6
+  step 4): the recap is the one check
 - Don't start building after a lock — building is another stage, opened with the user
 
 ## Live logging
