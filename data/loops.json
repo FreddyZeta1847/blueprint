@@ -10,7 +10,7 @@
         { "id": "proposal", "produces": "a divergent proposal: many possible options first, then Claude's recommendation and why it wins", "back_to": "clarify" },
         { "id": "convergence", "user": true, "produces": "a choice; the user makes the hard-to-change ones" },
         { "id": "decision", "produces": "the decision written down (blueprint/decisions/ or the context card)" },
-        { "id": "recap", "user": true, "produces": "the written decision shown back to the user before the next topic: the question, the choice, the rejected options with why; the user confirms it or sends it back", "back_to": "convergence" }
+        { "id": "recap", "user": true, "produces": "the written decision shown back to the user before the next topic: the question, the choice, the closest rejected option with why; the user confirms it or sends it back", "back_to": "convergence" }
       ],
       "done_when": "every topic has a written decision reviewed with the user, or is postponed with a reason"
     },

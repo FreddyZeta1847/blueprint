@@ -205,14 +205,14 @@ wrote** (not from memory of the chat), for each decision of the topic:
 
 > **DB — written:**
 > - Which engine: PostgreSQL, managed by the provider, because orders and users are relational.
->   Rejected MongoDB (the data is relational), SQLite (no concurrent access). **Hard to change
->   later.**
+>   Rejected MongoDB (the data is relational). **Hard to change later.**
 > - Details I settled: daily backups kept 7 days; table names in snake_case.
 >
 > All right? Then «Hosting».
 
-- Every decision of the topic in one line (question, choice, why, rejected), and the
-  easy-to-change details together in one line. **"Details I settled"** lists every two-way
+- Every decision of the topic in one line: question, choice, why, and **only the closest rejected
+  option** with its why (the others stay in the file). Doubts, accepted risks and notes stay in
+  the file too, not in the recap. The easy-to-change details go together in one line. **"Details I settled"** lists every two-way
   decision Claude took without the user, inside a user-owned area too: a notice, not a discussion.
 - Plain words, the same ones the user used; no field names.
 - **Yes** → tick the topic `done: true` (phase `recap`) and open the next topic at `clarify`.

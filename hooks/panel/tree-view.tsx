@@ -1,7 +1,8 @@
 /*
  * The work tree of an implementation stage's build (and plan) phase, for a plain plan written in
  * four levels (decisions «Albero del lavoro»): session → letter → Task → sub-task, each with its
- * name (A, A1, A1.1), its short title and, only on the path being worked on, its plain words.
+ * name (A, A1, A1.1), its short title and, only on the path being worked on, its plain words —
+ * whole in the plan phase, cut to about two lines in the build phase.
  * Sessions, letters and Tasks are open; a Task's sub-tasks open with its button («▸ 3» / «▾ 3»),
  * the Task in progress already open. Beside each letter one bead per Task (done, in progress, «!»
  * when it waits, to do), then its ▾ button, which shuts the letter if the user wants. Each
@@ -24,6 +25,18 @@ const taskOpen = atom({ plugin: 'blueprint', key: 'taskOpen' } as const, [] as s
 
 const onPath = (state: PhaseState) => state === 'running' || state === 'stopped'
 const inkOf = (state: PhaseState) => (state === 'todo' ? C.faint : onPath(state) ? C.ink : C.muted)
+
+/**
+ * About two lines of plain words: cut at a word, ending with «…». The 14 columns are the deepest
+ * indent (three levels and the mark); the wrap at words may still need a third line, rarely.
+ */
+export function twoLines(text: string, columns: number): string {
+  const room = Math.max(columns - 14, 20) * 2
+  if (text.length <= room) return text
+  const head = text.slice(0, room - 1)
+  const space = head.lastIndexOf(' ')
+  return `${(space > room / 2 ? head.slice(0, space) : head).replace(/[\s,;:.]+$/, '')}…`
+}
 
 /** The sessions of the plan, each with its groups (the letters), in the file's order. */
 export function sessionsOf(sections: StepSection[]): { name: string; role: StepSection['role']; groups: StepSection[] }[] {
@@ -52,7 +65,7 @@ function Row(ctx: ViewCtx, o: { state: PhaseState; label: string; expl?: string;
       )}
       <Box flexGrow={1} flexShrink={1} flexDirection="column">
         <Text wrap="wrap" bold={o.bold || onPath(o.state)} color={o.color ?? inkOf(o.state)}>{svg ? o.label : `${GLYPH[o.state]} ${o.label}`}</Text>
-        {o.expl && (o.words || onPath(o.state)) && <Text wrap="wrap" color={C.muted}>{o.expl}</Text>}
+        {o.expl && (o.words || onPath(o.state)) && <Text wrap="wrap" color={C.muted}>{o.words ? o.expl : twoLines(o.expl, ctx.columns)}</Text>}
       </Box>
       {o.right ?? null}
     </Box>

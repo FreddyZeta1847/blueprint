@@ -1,6 +1,7 @@
 /*
  * The skills and the README agree with the implementation loop (data/loops.json), 3.6.0, with the
- * short opening of a stage (3.6.1) and with the short answers and one recap per topic (3.6.2).
+ * short opening of a stage (3.6.1), with the short answers and one recap per topic (3.6.2) and with
+ * a recap that names only the closest rejected option (3.6.3).
  *
  * The loop's last phases are data; the skills explain them in words. When the loop changes and a
  * skill is not updated, Claude reads two different rules. This test pins the key sentences of
@@ -62,6 +63,11 @@ const OLD = [
   ['discussion', '"✓ Locked." plus one line on what was saved'],
   ['using', 'At the end of every discussion, one plain summary for the user to confirm'],
   ['docs', 'tell the user it is locked ("✓ Locked.")'],
+  // before 3.6.3 the recap read back every rejected option
+  ['discussion', 'Every decision of the topic in one line (question, choice, why, rejected)'],
+  ['readme', 'the choice and the rejected options from what was written'],
+  ['panel', 'scelta e opzioni scartate da ciò che ha scritto'],
+  ['panel', 'the choice and the rejected options from what it wrote'],
 ];
 
 /** Where an old sentence is still written, as «file: sentence» lines. */
@@ -112,6 +118,13 @@ test('answers are short: one rule for all of Blueprint, one recap per topic (3.6
   assert.ok(TEXTS.using.includes('There is no second summary before it.'), 'using-blueprint: one recap per topic');
   assert.ok(TEXTS.discussion.includes('### 4. Agreement — no separate summary'), 'topic-discussion: no summary before writing');
   assert.ok(TEXTS.discussion.includes('Length: about 10 lines.'), 'topic-discussion: a shorter proposal');
+});
+
+test('the recap names only the closest rejected option; doubts and risks stay in the file (3.6.3)', () => {
+  assert.ok(TEXTS.discussion.includes('**only the closest rejected option** with its why'), 'topic-discussion: one rejected option');
+  assert.ok(TEXTS.discussion.includes('Doubts, accepted risks and notes stay in the file too'), 'topic-discussion: doubts stay in the file');
+  const recap = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'loops.json'), 'utf8')).types.discussion.phases.find((p) => p.id === 'recap');
+  assert.ok(recap.produces.includes('the closest rejected option'), 'loops.json: the recap phase says the same');
 });
 
 test('no sentence of the loop before 3.6.0 is left', () => {

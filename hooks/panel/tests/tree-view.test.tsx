@@ -8,6 +8,7 @@
  */
 import { expect, test } from 'claude-code/testing'
 import { engine, MAIN, PANE, defaultFiles, sessionsWorld } from './harness'
+import { twoLines } from '../tree-view'
 
 const FOUR = '# Piano\n### A. Lettore\nLegge il piano.\n- Test (a.test.tsx): legge.\n#### A1. Livelli\nOgni livello ha un nome.\n- [x] A1.1 Titoli\n  I titoli con il nome.\n- [ ] A1.2 Spiegazioni\n  Le righe sotto i titoli.\n#### A2. Stato\nLo stato risale.\n- [ ] A2.1 Risale\n### B. Albero\n#### B1. Righe\n#### B2. Vuoto\n- [ ] B2.1 Qualcosa\n'
 
@@ -82,5 +83,37 @@ test('the plan phase shows the same tree, nothing in progress', async ($, on) =>
   const ui = await $.ui.mount(PANE('terminal'))
   expect(await ui.find({ text: /^○ A1 Livelli$/ })).toBeDefined()
   expect(await ui.find({ text: /^● (Sessione principale|A |A1 |A1.2 )/ })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('a long plain-words line is cut to about two lines in the build phase', async ($, on) => {
+  const long = 'Una piccola app usa e getta e alcuni script provano, uno per uno, i punti che nessuno ha ancora visto funzionare sulla nostra versione del programma.'
+  const files = (phase?: string) => {
+    const plan = JSON.parse(single())
+    if (phase) plan.stages[2].phase = phase
+    return { ...defaultFiles(), 'blueprint/plan.json': JSON.stringify(plan), 'blueprint/plans/fb.md': FOUR.replace('Legge il piano.', long) }
+  }
+  engine(on, { files: files() })
+  await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount(PANE('terminal'))
+  expect(await ui.find({ text: /^Una piccola app .{0,60}…$/ })).toBeDefined() // 48 columns: (48 - 14) × 2 = 68 characters at most
+  expect(await ui.find({ text: long })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('twoLines: short text whole; a cut ends at a word, keeps its last letter and drops the punctuation', () => {
+  expect(twoLines('Legge il piano.', 48)).toBe('Legge il piano.')
+  expect(twoLines('Reads the plan and writes the tests, for all the parts of the work.', 30)).toBe('Reads the plan and writes the tests…')
+  expect(twoLines('x'.repeat(80), 30)).toBe(`${'x'.repeat(39)}…`)
+})
+
+test('the plan phase keeps the whole plain words of a letter', async ($, on) => {
+  const long = 'Una piccola app usa e getta e alcuni script provano, uno per uno, i punti che nessuno ha ancora visto funzionare sulla nostra versione del programma.'
+  const plan = JSON.parse(single())
+  plan.stages[2].phase = 'plan'
+  engine(on, { files: { ...defaultFiles(), 'blueprint/plan.json': JSON.stringify(plan), 'blueprint/plans/fb.md': FOUR.replace('Legge il piano.', long) } })
+  await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount(PANE('terminal'))
+  expect(await ui.find({ text: long })).toBeDefined()
   await ui.unmount()
 })
