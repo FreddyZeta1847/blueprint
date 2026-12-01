@@ -1,6 +1,6 @@
 /*
  * The panel's «Read the files» button: runs reader/cli.js of this plugin on the project (no chat, no
- * tokens), which makes blueprint/reader/index.html and opens it in the browser of the computer the
+ * tokens), which makes the project's page and opens it in the browser of the computer the
  * session runs on. A short toast says how it went, with the command's own line when it fails.
  */
 import type { ViewCtx } from './types'

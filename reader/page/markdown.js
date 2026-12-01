@@ -20,8 +20,8 @@
 
   // -------------------------------------------------------------- the lines
 
-  // the marks of the items it may sit on, then the fence; backticks closed on the same line are code
-  const FENCE = /^((?:\s*(?:[-*+]|\d{1,9}[.)])\s+){0,9}\s*)(`{3,}(?=[^`]*$)|~{3,})/;
+  // the marks of the items and quotes it may sit on, then the fence; backticks closed on the same line are code
+  const FENCE = /^\s*((?:(?:>|(?:[-*+]|\d{1,9}[.)])(?=\s))\s*){0,9})(`{3,}(?=[^`]*$)|~{3,})/;
   const closes = (t, mark) => { const s = t.trim(); return s.length >= mark.length && s === mark[0].repeat(s.length); };
 
   function dropFrontmatter(out) {
@@ -33,16 +33,29 @@
   /** The first comment of a line from a point on, outside its code; -1 when there is none. */
   function commentAt(t, from, spans) {
     let at = t.indexOf('<!--', from);
+    let k = 0;
     while (at >= 0) {
-      while (spans.length && spans[0][1] <= at) spans.shift();
-      if (!spans.length || spans[0][0] > at) return at;
-      at = t.indexOf('<!--', spans[0][1]);
+      while (k < spans.length && spans[k][1] <= at) k++;
+      if (k === spans.length || spans[k][0] > at) return at;
+      at = t.indexOf('<!--', spans[k][1]);
     }
     return -1;
   }
 
+  /** How far a comment may look for its end: from the middle of a line, not past its paragraph. */
+  function endOfComment(out, i, startsLine, memo) {
+    if (startsLine) return i < memo.lastClose ? memo.lastClose : i;
+    if (memo.paragraph <= i) {
+      memo.paragraph = i + 1;
+      while (memo.paragraph < out.length && out[memo.paragraph].t.trim() && !FENCE.test(out[memo.paragraph].t)) memo.paragraph++;
+      memo.paragraphClose = -1;
+      for (let k = i + 1; k < memo.paragraph; k++) if (out[k].t.includes('-->')) memo.paragraphClose = k;
+    }
+    return Math.max(i, memo.paragraphClose);
+  }
+
   /** Empties the comments that start on line i; returns the last line they reach. */
-  function dropComments(out, i, lastClose) {
+  function dropComments(out, i, memo) {
     let { t } = out[i];
     let spans = codeSpans(t);
     let kept = '';
@@ -50,7 +63,8 @@
     for (;;) {
       const at = commentAt(t, from, spans);
       const end = at < 0 ? -1 : t.indexOf('-->', at + 4);
-      if (at < 0 || (end < 0 && i >= lastClose)) { out[i].t = kept + t.slice(from); return i; } // never closed: it is text
+      const startsLine = !kept && /^\s*(?:[-*+>]\s*)?$/.test(t.slice(0, Math.max(0, at)).slice(0, 200));
+      if (at < 0 || (end < 0 && endOfComment(out, i, startsLine, memo) <= i)) { out[i].t = kept + t.slice(from); return i; } // never closed: it is text
       kept += t.slice(from, at);
       if (end >= 0) { from = end + 3; continue; }
       out[i].t = kept;
@@ -65,17 +79,18 @@
   function lines(source) {
     const out = String(source).split('\n').map((t, i) => ({ t: t.replace(/\r$/, ''), n: i + 1, code: false }));
     dropFrontmatter(out);
-    let lastClose = -1;
-    out.forEach((l, i) => { if (l.t.includes('-->')) lastClose = i; });
-    let mark = null;
+    const memo = { lastClose: -1, paragraph: 0, paragraphClose: -1 };
+    out.forEach((l, i) => { if (l.t.includes('-->')) memo.lastClose = i; });
+    let open = null;
     for (let i = 0; i < out.length; i++) {
-      if (mark) {
+      if (open && open.quoted && !/^\s*>/.test(out[i].t)) open = null; // a fence in a quote ends with it
+      if (open) {
         out[i].code = true;
-        if (closes(out[i].t, mark)) mark = null;
+        if (closes(open.quoted ? out[i].t.replace(/^[\s>]+/, '') : out[i].t, open.mark)) open = null;
         continue;
       }
       const fence = FENCE.exec(out[i].t);
-      if (fence) { mark = fence[2]; out[i].code = true; } else if (out[i].t.includes('<!--')) i = dropComments(out, i, lastClose);
+      if (fence) { open = { mark: fence[2], quoted: fence[1].includes('>') }; out[i].code = true; } else if (out[i].t.includes('<!--')) i = dropComments(out, i, memo);
     }
     return out;
   }
@@ -85,7 +100,7 @@
   const HEADING = /^ {0,3}(#{1,6})\s+(\S.*)$/;
   const ITEM = /^(\s*)([-*+]|\d{1,9}[.)])(\s+|$)(.*)$/;
   const DECISION = /^([a-z0-9]+(?:-[a-z0-9]+)*)\s+(?:—|–|--?)\s+(\S.*)$/;
-  const FIELD = /^\*\*([^*]{1,200}):\*\*(?:\s+|$)([^]*)$/;
+  const FIELD = /^\*\*([^*]{1,200}):\*\*\s*([^]*)$/;
   const CHOICE = /^\s*[-*+]\s+\*\*(?:Choice|Scelta|Reversibility|Reversibilità):\*\*/i;
   const indentOf = (t) => t.length - t.trimStart().length;
   const isFence = (t) => /^\s*(?:`{3,}[^`]*|~{3,}.*)$/.test(t);
@@ -150,7 +165,7 @@
     const hard = isHard(st, L[i].n);
     if (level === 2 || level === 3) st.toc.push({ n: level, id, text: words });
     st.page.hidesReversibility = Boolean(decision) && hard;
-    st.out.push(`<h${level} id="${esc(id)}" data-l="${L[i].n}">${inline(shown, st.ctx)}${hard ? lockHtml(st) : ''}</h${level}>`);
+    st.out.push(`<h${level} id="${esc(id)}"${decision ? ` data-full="${slugOf(plain(body))}"` : ''} data-l="${L[i].n}">${inline(shown, st.ctx)}${hard ? lockHtml(st) : ''}</h${level}>`);
     return i + 1;
   }
 

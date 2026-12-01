@@ -5,15 +5,14 @@
  * - findProject climbs from any folder to the project, never past a repository; in a worktree with
  *   no blueprint/ of its own it goes to the main checkout (never to one on the network: the `.git`
  *   file of a downloaded folder may name any place).
- * - collect reads only blueprint/**\/*.md (and the stage names of plan.json); blueprint/reader/ is the
- *   page's own folder. Symbolic links are not followed, nor names that hold a backslash.
+ * - collect reads only blueprint/**\/*.md (and the stage names of plan.json). Symbolic links are not
+ *   followed, nor names that hold a backslash.
  * - str: a value of plan.json as text; anything that is not text is none.
  * Used by reader/build.js, reader/cli.js and reader/state.js.
  */
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
-const { worktreeOf, readPlan, readText, readJson } = require('../hooks/lib/common');
+const { configDir, worktreeOf, readPlan, readText, readJson } = require('../hooks/lib/common');
 const { lines, headingOf, plain } = require('./page/markdown');
 const { word } = require('./words');
 
@@ -28,20 +27,25 @@ const str = (v) => (typeof v === 'string' ? v : '');
 /** A bare `blueprint/` is not enough: a repository may be called so (Projects/blueprint). */
 const isProject = (dir) => SIGNS.some((sign) => fs.existsSync(path.join(dir, 'blueprint', sign)));
 
-const isOnNetwork = (p) => /^[\\/]{2}/.test(p);
+/** «\\server\share», for a path on the network; nothing for the others. */
+const shareOf = (p) => (/^[\\/]{2}[^\\/]+[\\/]+[^\\/]+/.exec(p) || [''])[0].replace(/[\\/]+/g, '/').toLowerCase();
 
-function findProject(start) {
+/** The nearest project, and the repository where the climb stopped. */
+function climb(start) {
   for (let at = path.resolve(start); ; at = path.dirname(at)) {
-    if (isProject(at)) return at;
-    if (fs.existsSync(path.join(at, '.git'))) {
-      const wt = worktreeOf(at);
-      return wt && !isOnNetwork(wt.main) && isProject(wt.main) ? wt.main : null;
-    }
-    if (path.dirname(at) === at) return null;
+    if (isProject(at)) return { project: at, repo: null };
+    if (fs.existsSync(path.join(at, '.git'))) return { project: null, repo: at };
+    if (path.dirname(at) === at) return { project: null, repo: null };
   }
 }
+const nearestProject = (start) => climb(start).project;
 
-const configDir = () => process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+function findProject(start) {
+  const { project, repo } = climb(start);
+  if (project || !repo) return project;
+  const wt = worktreeOf(repo);
+  return wt && shareOf(wt.main) === shareOf(repo) && isProject(wt.main) ? wt.main : null;
+}
 
 function langOf(projectDir, config = configDir()) {
   const files = [path.join(projectDir, '.claude', 'settings.local.json'), path.join(projectDir, '.claude', 'settings.json'), path.join(config, 'settings.json')];
@@ -56,14 +60,19 @@ function isOddName(name) {
   try { return name.includes('\\') || !encodeURIComponent(name); } catch { return true; }
 }
 
-function markdownFiles(dir, at = '') {
+const MOST = 2000; // shortcut: more files than this are not shown, when a project really has them
+
+function markdownFiles(dir, at = '', found = []) {
   let entries = [];
-  try { entries = fs.readdirSync(path.join(dir, at), { withFileTypes: true }); } catch { return []; }
-  return entries.filter((e) => !isOddName(e.name)).flatMap((e) => {
+  try { entries = fs.readdirSync(path.join(dir, at), { withFileTypes: true }); } catch { return found; }
+  for (const e of entries) {
+    if (found.length >= MOST) break;
+    if (isOddName(e.name)) continue;
     const rel = at ? `${at}/${e.name}` : e.name;
-    if (e.isDirectory()) return rel.toLowerCase() === 'reader' ? [] : markdownFiles(dir, rel);
-    return e.isFile() && /\.md$/i.test(e.name) ? [rel] : [];
-  });
+    if (e.isDirectory()) markdownFiles(dir, rel, found);
+    else if (e.isFile() && /\.md$/i.test(e.name)) found.push(rel);
+  }
+  return found;
 }
 
 const stageNames = (plan) => new Map(((plan && plan.stages) || []).filter((s) => s && str(s.id)).map((s) => [s.id, str(s.name) || s.id]));
@@ -144,4 +153,4 @@ function collect(projectDir, lang) {
     .map(({ key, ...page }) => page);
 }
 
-module.exports = { findProject, collect, langOf, markdownFiles, configDir, str };
+module.exports = { findProject, nearestProject, collect, langOf, markdownFiles, configDir, str };

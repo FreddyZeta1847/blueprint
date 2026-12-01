@@ -129,9 +129,9 @@ test('the recap names only the closest rejected option; doubts and risks stay in
 });
 
 test('the reader is explained: its folder, its command and how it is installed and removed (3.7.0)', () => {
-  assert.ok(TEXTS.docs.includes('`blueprint/reader/`'), 'docs-management: the folder');
-  assert.ok(/`blueprint\/reader\/` \|[^|]*\|[^|]*[Ll]ocal only[^|]*never written by hand/.test(TEXTS.docs), 'docs-management: local, never by hand');
-  for (const words of ['npm install -g FreddyZeta1847/blueprint', 'npm uninstall -g blueprint-reader', '--no-open', '«Read the files»', 'reader/']) assert.ok(TEXTS.readme.includes(words), `README: ${words}`);
+  assert.ok(TEXTS.docs.includes('`~/.claude/blueprint/reader/`'), 'docs-management: where the page is');
+  assert.ok(/outside the project[^.]*never read it as a source/.test(TEXTS.docs), 'docs-management: outside the project, no source');
+  for (const words of ['npm install -g FreddyZeta1847/blueprint', 'npm uninstall -g blueprint-reader', '--no-open', '«Read the files»', '~/.claude/blueprint/reader/']) assert.ok(TEXTS.readme.includes(words), `README: ${words}`);
 });
 
 test('the version is the same everywhere', () => {

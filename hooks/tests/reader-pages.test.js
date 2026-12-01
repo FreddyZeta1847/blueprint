@@ -117,6 +117,26 @@ test('types and names that are objects, or keys every object has, never throw', 
   assert.deepEqual(s.topics, [{ name: '', done: false, postponed: '' }]);
 });
 
+test('the line of a decision is its own, whatever stands before it', () => {
+  const at = (text) => hardOf([page('decisions/contracts/A.md', text)]).map((d) => [d.line, d.title]);
+  assert.deepEqual(at(`### a-b — introduzione\n\ntesto\n${BLOCK('a-b', 'one-way')}`), [[4, 'Quale a-b?']]);
+  assert.equal(at(BLOCK('a-b', 'one-way').repeat(60)).at(-1)[0], 59 * 6 + 1);
+  assert.deepEqual(at(`\`\`\`npm i\`\`\` x\n${BLOCK('a-b', 'one-way')}`), [[2, 'Quale a-b?']]);
+  assert.deepEqual(at(`\`\`\`\`\n\`\`\`\n${BLOCK('a-b', 'one-way')}\`\`\`\`\n`), []);
+});
+
+test('a decision in either language, with its value on more lines', () => {
+  const text = '### db-engine — Which database?\n- **Choice:** PostgreSQL\n  on Azure\n- **Reversibility:** one-way\n- **Decided by:** user (2026-11-04)\n';
+  assert.deepEqual(hardOf([page('decisions/foundations/DB/DB.md', text)]), [
+    { path: 'decisions/foundations/DB/DB.md', line: 1, title: 'Which database?', choice: 'PostgreSQL on Azure', date: '2026-11-04' },
+  ]);
+});
+
+test('a closed discussion with a topic still open is done in every phase', () => {
+  const s = one({ type: 'discussion', status: 'done', topics: [{ name: 'A', done: false, phase: 'proposal', postponed: 'dopo' }] });
+  assert.deepEqual(s.segments, ['done', 'done', 'done', 'done', 'done']);
+});
+
 test('the words of the phases and types are the panel\'s', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'panel', 'text.ts'), 'utf8');
   const { wordsOf } = require('../../reader/words');
@@ -130,7 +150,7 @@ test('the words of the phases and types are the panel\'s', () => {
 
 test('a hostile decisions file is read in no time', () => {
   const N = 100_000;
-  const texts = { spaces: `### a-b — c${' '.repeat(N)}d\n- **Scelta:** x`, key: `### a-b — c\n- **${' '.repeat(N)}`, value: `### a-b — c\n- **Scelta:** x${' '.repeat(N)}y`, many: BLOCK('a-b', 'one-way').repeat(3000) };
+  const texts = { rows: `### a-b — c\n${`- a${' '.repeat(7990)}\n`.repeat(800)}`, spaces: `### a-b — c${' '.repeat(N)}d\n- **Scelta:** x`, key: `### a-b — c\n- **${' '.repeat(N)}`, value: `### a-b — c\n- **Scelta:** x${' '.repeat(N)}y`, many: BLOCK('a-b', 'one-way').repeat(3000) };
   for (const [name, text] of Object.entries(texts)) {
     const t = Date.now();
     hardOf([page('decisions/contracts/A.md', text)]);

@@ -67,7 +67,7 @@ test('boxes: done and to do are told by words too, the explanation goes below', 
 test('a decision: question as title, its id as anchor, its fields in a frame', () => {
   const text = '### db-engine — Quale database?\n- **Scelta:** PostgreSQL\n- **Reversibilità:** one-way\n- **Perché:** relazionale\n  davvero\n';
   const r = render(text, ctx({ hard: [1] }));
-  assert.match(r.html, /<h3 id="db-engine" data-l="1">Quale database\?<span class="oneway">/);
+  assert.match(r.html, /<h3 id="db-engine" data-full="db-engine-quale-database" data-l="1">Quale database\?<span class="oneway">/);
   assert.match(r.html, /<li class="field pick" data-l="2"><span>Scelta<\/span><div>PostgreSQL<\/div><\/li>/);
   assert.ok(!r.html.includes('one-way'), 'the mark already says it');
   assert.match(r.html, /relazionale davvero/);
@@ -278,6 +278,88 @@ test('lines() says which lines are code, whatever the fence', () => {
 
 test('the index of the page holds levels 2 and 3 only', () => {
   assert.deepEqual(render('## A\n### B\n#### C\n', ctx()).toc.map((t) => t.n), [2, 3]);
+});
+
+// ---------------------------------------------------------------- review round 2
+
+test('a short line of marks and spaces is read at once', () => {
+  const t = Date.now();
+  for (const [mark, n, gap] of [['+', 10, 8], ['-', 12, 8], ['*', 8, 13], ['-', 9, 10], ['1.', 12, 8], ['>', 40, 8]]) lines(`${`${mark}${' '.repeat(gap)}`.repeat(n)}x`);
+  lines(`-${' '.repeat(100_000)}x`);
+  lines(`- ${' '.repeat(1000)}\n`.repeat(1000));
+  assert.ok(Date.now() - t < 500, `${Date.now() - t} ms`);
+});
+
+test('an address in the text of a link does not eat the link', () => {
+  assert.match(at('[https://example.com](https://example.com)'), /^<a href="https:\/\/example\.com" [^>]*>https:\/\/example\.com<\/a>$/);
+  assert.match(at('[see https://a.com](plans/soci.md)'), /^<a href="#plans%2Fsoci\.md" data-open="plans\/soci\.md">see https:\/\/a\.com<\/a>$/);
+  assert.equal(at('![https://a.com](x.png)'), 'https://a.com');
+  assert.deepEqual(links('| [https://a.com](plans/soci.md) |\n|---|', 'context.md', PATHS), ['plans/soci.md']);
+});
+
+test('a backtick after a backslash opens no code', () => {
+  assert.equal(at('usa \\` e poi `codice` fine'), 'usa ` e poi <code>codice</code> fine');
+  assert.equal(at('\\``x`'), '`<code>x</code>');
+  assert.equal(at('`a\\` b'), '<code>a\\</code> b');
+});
+
+test('a comment begun in the middle of a line never swallows the rest', () => {
+  const text = 'Intro <!-- todo\n\n```mermaid\nA --> B\n```\n\ntesto dopo\n';
+  const out = bare(text);
+  assert.match(out, /Intro &lt;!-- todo/);
+  assert.match(out, /<pre><code>A --&gt; B<\/code><\/pre><p>testo dopo<\/p>/);
+  assert.equal(bare('a <!-- b\nc --> d'), '<p>a d</p>'); // the same paragraph: it is one
+  assert.equal(bare('<!--\n\n# no\n\n-->\nsi'), '<p>si</p>'); // from the beginning of a line it may be long
+});
+
+test('a long paragraph and a deep list keep their links and never become HTML', () => {
+  const long = `<img src=x> [[DB]] ${'parola '.repeat(5000)}`;
+  assert.match(at(long), /data-open="decisions\/foundations\/DB\/DB\.md"/);
+  for (const text of [long, `<img src=x>${'a'.repeat(300_000)}`]) assert.ok(!at(text).includes('<img'));
+  const deep = html(`${'- '.repeat(40)}<img src=x> in fondo`);
+  assert.ok(!deep.includes('<img'));
+  assert.match(deep, /in fondo/);
+});
+
+test('a field with no space after its key is still a field', () => {
+  assert.equal(bare('- **Choice:**x\n- **Why:** y'), '<ul class="fields"><li class="field pick"><span>Choice</span><div>x</div></li><li class="field"><span>Why</span><div>y</div></li></ul>');
+});
+
+test('a fence in a quote keeps what it holds, and ends with the quote', () => {
+  assert.equal(bare('> ```\n> <!-- x -->\n> ```\ntesto'), '<blockquote><pre><code>&lt;!-- x --&gt;</code></pre></blockquote><p>testo</p>');
+  assert.deepEqual(lines('> ```\n> a\nfuori <!-- c -->\n').map((l) => l.code), [true, true, false, false]);
+  assert.equal(lines('> ```\n> a\nfuori <!-- c -->\n')[2].t, 'fuori ');
+});
+
+test('a decision can be reached by its whole title too', () => {
+  const out = html('### db-engine — Quale database?\n- **Scelta:** x\n');
+  assert.match(out, /<h3 id="db-engine" data-full="db-engine-quale-database"/);
+});
+
+test('after a hard decision, the «two-way» of the next one is shown', () => {
+  const block = (id, rev) => `### ${id} — Q?\n- **Scelta:** x\n- **Reversibilità:** ${rev}\n`;
+  const out = html(block('a-b', 'one-way') + block('c-d', 'two-way'), { hard: [1] });
+  assert.ok(!out.includes('one-way<') && out.includes('two-way'));
+});
+
+test('small forms', () => {
+  assert.equal(bare('## A ##'), '<h2 id="a">A</h2>');
+  assert.equal(bare('# C#'), '<h1 id="c">C#</h1>');
+  assert.equal(bare('- a\nb'), '<ul><li>a b</li></ul>');
+  assert.equal(bare('- a\n1. b'), '<ul><li>a</li></ul><ol><li>b</li></ol>');
+  assert.equal(html('  ```\n    a\n   b\n  ```').match(/<code>([^]*)<\/code>/)[1], '  a\n b');
+  assert.equal(html('- a\n  ```\nx\n  ```\n- b').match(/<code>([^]*?)<\/code>/)[1], 'x');
+  assert.match(html('### a-b — T\ntesto\n### c-d — D\n- **Scelta:** x\n'), /<h3 id="a-b-t"[^>]*>a-b — T<\/h3>/);
+  assert.equal(resolve('NOTE', 'b/x.md', [...PATHS].reverse()), 'b/NOTE.md');
+  assert.equal((at('[a [b](plans/soci.md) c](decisions.md)').match(/<a /g) || []).length, 1);
+});
+
+test('many pieces of code before a comment, many files with one name: quick', () => {
+  const t = Date.now();
+  lines(`${'`a` '.repeat(25_000)}<!-- x -->`);
+  const same = Array.from({ length: 3000 }, (_, i) => `d${i}/x.md`);
+  links('[[x]] '.repeat(30_000), 'd1500/y.md', same);
+  assert.ok(Date.now() - t < 2500, `${Date.now() - t} ms`);
 });
 
 test('hostile texts: linear, never a stack overflow', () => {

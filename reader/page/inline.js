@@ -1,8 +1,8 @@
 /*
  * The text inside a block (bold, italic, struck, code, links), for the page and for Node. One scan
  * from left to right makes a list of tokens, emphasis is matched on that list (the CommonMark way),
- * and the list is drawn as safe HTML or as plain words. Every step is linear: a hostile line of a
- * hundred thousand characters takes milliseconds.
+ * and the list is drawn as safe HTML or as plain words. Every step is linear, or stops after a
+ * number of tries; a text longer than any real one (LONG) is shown as it is, without being read.
  *
  * - inline(text, ctx) → HTML. ctx: { path, paths, onLink }. Everything goes through esc(); only the
  *   reader's own files and http/https addresses become links; a link never holds another.
@@ -13,7 +13,7 @@
   const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ESCAPES[c]);
   const slugOf = (s) => String(s).toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  const LONG = 20_000; // a longer text is shown as it is: nothing real is
+  const LONG = 200_000;
   const addTo = (map, key, value) => { if (!map.has(key)) map.set(key, []); map.get(key).push(value); };
   const decoded = (s) => { try { return decodeURIComponent(s); } catch { return null; } };
 
@@ -33,7 +33,7 @@
   function indexOf(paths) {
     if (!indexes.has(paths)) {
       const byStem = new Map();
-      for (const p of [...paths].sort()) addTo(byStem, stemOf(p), p);
+      for (const p of [...paths].sort()) for (const key of [stemOf(p), `${dirOf(p)}/${stemOf(p)}`]) if (!byStem.has(key)) byStem.set(key, p);
       indexes.set(paths, { all: new Set(paths), byStem });
     }
     return indexes.get(paths);
@@ -49,8 +49,7 @@
       for (const p of [normal(`${dirOf(from)}/${name}`), normal(name), normal(name.replace(/^\.?\/?blueprint\//, ''))]) if (p && index.all.has(p)) return p;
     }
     if (clean.includes('/')) return null;
-    const same = index.byStem.get(stemOf(clean)) || [];
-    return same.find((p) => dirOf(p) === dirOf(from)) || same[0] || null;
+    return index.byStem.get(`${dirOf(from)}/${stemOf(clean)}`) || index.byStem.get(stemOf(clean)) || null;
   }
 
   /** What a target opens: { url } outside, { path, anchor } inside, or nothing. */
@@ -66,21 +65,24 @@
 
   // -------------------------------------------------------------- code
 
-  /** [start, end, length of the backticks] of every code span; a run with no twin is text. */
+  /** [start, end, length of the backticks] of every code span; a run with no twin, or behind a «\», is text. */
   function codeSpans(s) {
     const runs = [...s.matchAll(/`+/g)].map((m) => [m.index, m[0].length]);
     const byLength = new Map();
     runs.forEach(([, n], i) => addTo(byLength, n, i));
-    const next = new Map([...byLength.keys()].map((n) => [n, 0]));
+    const next = new Map(); // how far each length has been used: no twin is looked at twice
     const spans = [];
     for (let i = 0; i < runs.length; i++) {
-      const [at, n] = runs[i];
-      const twins = byLength.get(n);
-      let k = next.get(n);
+      let [from, n] = runs[i];
+      let bars = 0;
+      while (s[from - 1 - bars] === '\\') bars++;
+      if (bars % 2) { from++; n--; }
+      const twins = byLength.get(n) || [];
+      let k = next.get(n) || 0;
       while (k < twins.length && twins[k] <= i) k++;
       next.set(n, k);
       if (k === twins.length) continue;
-      spans.push([at, runs[twins[k]][0] + n, n]);
+      spans.push([from, runs[twins[k]][0] + n, n]);
       i = twins[k];
     }
     return spans;
@@ -116,7 +118,8 @@
   }
 
   /** An address ends before its closing marks, and before a «)» that closes nothing in it. */
-  function trimUrl(url) {
+  function trimUrl(whole) {
+    const url = whole.split('](')[0]; // it was the text of a link
     let end = url.length;
     let open = 0;
     for (const c of url) open += c === '(' ? 1 : c === ')' ? -1 : 0;
@@ -160,6 +163,7 @@
 
   function scan(s, ctx) {
     const out = []; const openers = [];
+    let dead = 0; // the openers below this one hold a link already: no link in a link
     const spans = codeSpans(s);
     let span = 0; let text = '';
     const flush = () => { if (text) out.push({ type: 'text', text }); text = ''; };
@@ -168,7 +172,9 @@
 
     const closeBracket = (i) => {
       const opener = openers.pop();
-      if (!opener || !opener.live) return 0;
+      const alive = opener && (opener.image || openers.length >= dead);
+      dead = Math.min(dead, openers.length);
+      if (!alive) return 0;
       const found = s[i + 1] === '(' && tries < 200 ? targetAt(s, i + 2) : null;
       if (!found) { tries += s[i + 1] === '(' ? 1 : 0; return 0; }
       flush();
@@ -177,7 +183,7 @@
       if (opener.image) out.push({ type: 'text', text: words(body) });
       else {
         out.push({ type: 'link', place: placeOf(found.target, ctx), body });
-        for (const o of openers) if (!o.image) o.live = false;
+        dead = openers.length;
       }
       return found.end - i;
     };
@@ -199,7 +205,7 @@
         i += m[0].length;
       } else if (c === '[' || (c === '!' && s[i + 1] === '[')) {
         push({ type: 'text', text: c === '!' ? '![' : '[' });
-        openers.push({ index: out.length - 1, image: c === '!', live: true });
+        openers.push({ index: out.length - 1, image: c === '!' });
         i += c === '!' ? 2 : 1;
       } else if (c === ']') {
         const length = closeBracket(i);

@@ -9,14 +9,13 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const { ownConfig, makeProject, makeWorktree, write, read, runHook, contextOf, touchFuture, cleanup } = require('./helpers');
+const { makeProject, makeWorktree, write, read, runHook, contextOf, touchFuture, cleanup } = require('./helpers');
 const { buildPage } = require('../../reader/build');
-const { isStale, stateFile } = require('../../reader/state');
+const { isStale, readerDir, stateFile } = require('../../reader/state');
 
 test.after(cleanup);
-ownConfig();
 
-const pageOf = (dir) => path.join(dir, 'blueprint', 'reader', 'index.html');
+const pageOf = (dir) => path.join(readerDir(dir), 'index.html');
 
 function project({ page = true } = {}) {
   const { dir } = makeProject({ vault: null });
@@ -48,7 +47,7 @@ test('isStale: just made no; a file changed, added, deleted or renamed yes', () 
 
 test('isStale: what is not read does not count; a Markdown file counts wherever it is', () => {
   const dir = project();
-  for (const f of ['reader/x.md', 'sessions/a.json', 'checks/b.json', 'reviews/c.json', 'x.txt']) {
+  for (const f of ['sessions/a.json', 'checks/b.json', 'reviews/c.json', 'x.txt']) {
     write(path.join(dir, 'blueprint', f), 'x');
     assert.equal(isStale(dir), false, f);
   }
@@ -87,7 +86,7 @@ test('a file saved while the page is being made: the page knows it is old', (t) 
 test('a page or a stamp changed by someone else is put right by the hook', () => {
   for (const name of ['index.html', 'stamp.svg']) {
     const dir = project();
-    const file = path.join(dir, 'blueprint', 'reader', name);
+    const file = path.join(readerDir(dir), name);
     const good = read(file);
     write(file, 'theirs');
     assert.equal(isStale(dir), true, name);
@@ -100,10 +99,23 @@ test('a page or a stamp changed by someone else is put right by the hook', () =>
 
 test('a page that came with the project is no consent: the hook leaves it alone', () => {
   const dir = project({ page: false });
-  write(pageOf(dir), 'came with the project');
+  const planted = write(path.join(dir, 'blueprint', 'reader', 'index.html'), 'came with the project');
   wrote(dir, write(path.join(dir, 'blueprint', 'context.md'), '# Nuova'));
-  assert.equal(read(pageOf(dir)), 'came with the project');
-  assert.ok(!fs.existsSync(stateFile(dir)));
+  assert.equal(read(planted), 'came with the project');
+  assert.ok(!fs.existsSync(readerDir(dir)));
+});
+
+test('nothing is ever written inside the project, whatever it holds', () => {
+  const dir = project({ page: false });
+  write(path.join(dir, 'blueprint', 'reader', 'index.html'), 'theirs');
+  const all = () => fs.readdirSync(dir, { recursive: true }).map(String).sort();
+  const before = all();
+  buildPage(dir);
+  write(path.join(dir, 'blueprint', 'context.md'), '# Altra');
+  ran(dir);
+  assert.match(read(pageOf(dir)), /# Altra/);
+  assert.deepEqual(all(), before);
+  assert.equal(read(path.join(dir, 'blueprint', 'reader', 'index.html')), 'theirs');
 });
 
 test('the consent is the person\'s, outside the project, one for each project', () => {
@@ -142,6 +154,23 @@ test('the page is made by another process, stopped after five seconds', () => {
   const source = read(path.join(__dirname, '..', 'lib', 'reader-refresh.js'));
   assert.match(source, /execFileSync\(process\.execPath/);
   assert.match(source, /timeout: 5000/);
+  assert.ok(!/cli\.js|open/i.test(source.replace(/\/\*[^]*?\*\//, '')), 'it makes the page: it never opens it');
+});
+
+test('a note that cannot be written: the page is made all the same', () => {
+  const dir = project({ page: false });
+  fs.mkdirSync(stateFile(dir), { recursive: true });
+  assert.match(read(buildPage(dir).file), /# Scheda/);
+});
+
+test('a worktree that had its page and lost its files does not make the main one', () => {
+  const dir = project({ page: false });
+  const child = makeWorktree(dir, 'soci');
+  const file = write(path.join(child, 'blueprint', 'context.md'), '# Sua');
+  buildPage(child);
+  fs.unlinkSync(file);
+  ran(child);
+  assert.ok(!fs.existsSync(readerDir(dir)));
 });
 
 test('Claude writes a file: the page has it', () => {
@@ -174,7 +203,7 @@ test('a deleted file leaves the page', () => {
 test('a page nobody asked for is never made', () => {
   const dir = project({ page: false });
   wrote(dir, write(path.join(dir, 'blueprint', 'context.md'), '# Nuova'));
-  assert.ok(!fs.existsSync(path.join(dir, 'blueprint', 'reader')));
+  assert.ok(!fs.existsSync(readerDir(dir)));
 });
 
 test('nothing changed: the page is not touched', () => {
@@ -200,7 +229,7 @@ test('a child keeps its own files out of the main page also with its own copy of
   const child = makeWorktree(dir, 'soci');
   const copy = write(path.join(child, 'blueprint', 'plans', 'soci.md'), '# Piano');
   wrote(dir, copy, child);
-  assert.ok(!fs.existsSync(path.join(child, 'blueprint', 'reader')));
+  assert.ok(!fs.existsSync(readerDir(child)));
 });
 
 test('a broken plan and an unwritable page are never heard', () => {
@@ -225,48 +254,4 @@ test('the notes of the file-watcher still arrive with a page to make', () => {
   const r = wrote(dir, write(path.join(dir, 'blueprint', 'plans', 'soci.md'), '# Piano\n\n## Figlia area-admin\n### A. X\n- [ ] A1.1 Y\n'));
   assert.match(contextOf(r), /Figlia area-admin/);
   assert.match(read(pageOf(dir)), /Figlia area-admin/);
-});
-
-// ---------------------------------------------------------------- a link where the page's folder goes
-
-/** A folder link (a junction on Windows: no special rights needed). */
-const linkFolder = (target, at) => fs.symlinkSync(target, at, process.platform === 'win32' ? 'junction' : 'dir');
-
-test('a link in place of blueprint/reader or of blueprint/: nothing is written through it', () => {
-  for (const where of ['reader', 'blueprint']) {
-    const { dir: outside } = makeProject({ vault: null });
-    const victim = where === 'reader' ? outside : path.join(outside, 'reader');
-    write(path.join(victim, 'index.html'), 'theirs');
-    write(path.join(outside, 'context.md'), '# x');
-    const { dir } = makeProject({ vault: null });
-    if (where === 'reader') { write(path.join(dir, 'blueprint', 'context.md'), '# x'); linkFolder(outside, path.join(dir, 'blueprint', 'reader')); } else linkFolder(outside, path.join(dir, 'blueprint'));
-    const before = fs.readdirSync(victim).sort();
-    const r = ran(dir);
-    assert.equal(r.status, 0);
-    assert.equal(contextOf(r), '');
-    assert.throws(() => buildPage(dir), /link/);
-    assert.equal(read(path.join(victim, 'index.html')), 'theirs');
-    assert.deepEqual(fs.readdirSync(victim).sort(), before);
-  }
-});
-
-test('a link in place of one of the files: the file it leads to is not written', (t) => {
-  for (const name of ['index.html', 'stamp.svg', '.gitignore']) {
-    const dir = project({ page: false });
-    const { dir: outside } = makeProject({ vault: null });
-    const victim = write(path.join(outside, 'theirs.txt'), 'theirs');
-    fs.mkdirSync(path.join(dir, 'blueprint', 'reader'));
-    try { fs.symlinkSync(victim, path.join(dir, 'blueprint', 'reader', name), 'file'); } catch { t.skip('file links need special rights here'); return; }
-    assert.throws(() => buildPage(dir), /link/);
-    assert.equal(read(victim), 'theirs');
-  }
-});
-
-test('a project reached through a link is still a project', () => {
-  const dir = project();
-  const { dir: outside } = makeProject({ vault: null });
-  const alias = path.join(outside, 'alias');
-  linkFolder(dir, alias);
-  write(path.join(dir, 'blueprint', 'context.md'), '# Altra');
-  assert.equal(buildPage(alias, { lang: 'it' }).changed, true);
 });

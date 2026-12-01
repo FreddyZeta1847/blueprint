@@ -63,6 +63,12 @@ test('a big folder is searched quickly, the first letter too', () => {
   assert.ok(Date.now() - t < 2500, `${Date.now() - t} ms`);
 });
 
+test('a line of a hundred thousand spaces, tabs or bars freezes nothing, and its words are found', () => {
+  const t = Date.now();
+  for (const c of [' ', '\t', '| ']) assert.equal(search([page('h.md', `a${c.repeat(100_000)}ago`)], 'ago').total, 1);
+  assert.ok(Date.now() - t < 1500, `${Date.now() - t} ms`);
+});
+
 test('a limit, and how many there were', () => {
   const r = search([page('c.md', 'x\n'.repeat(50))], 'x', 40);
   assert.equal(r.hits.length, 40);

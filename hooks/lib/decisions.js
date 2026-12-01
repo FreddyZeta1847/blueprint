@@ -67,8 +67,7 @@ const ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 // ---------------------------------------------------------------- line-level helpers
 
-const HEADING_RE = /^(#{1,6})\s+(.*)$/;
-const LONG_LINE = 8000;   // no real line is longer: the rest of one is not read (the patterns below would take minutes)
+const HEADING_RE = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
 const FENCE_RE = /^\s*(```|~~~)/;
 const TITLE_RE = /^(\S+)\s+(?:—|–|-{1,2})\s+(.+)$/;
 const BULLET_RE = /^(\s*)[-*+]\s+(.*)$/;
@@ -107,7 +106,7 @@ function headingSections(lines) {
     const heading = line.match(HEADING_RE);
     if (heading) {
       if (current) sections.push(current);
-      current = heading[1].length === 3 ? { title: heading[2].trimEnd().replace(/#+$/, '').trimEnd(), line: index + 1, body: [] } : null;
+      current = heading[1].length === 3 ? { title: heading[2], line: index + 1, body: [] } : null;
       return;
     }
     if (current) current.body.push({ text: line, line: index + 1 });
@@ -158,7 +157,7 @@ function problem(problems, source, line, id, message) {
  */
 function parseDecisionBlocks(markdown, { source = '' } = {}) {
   const text = String(markdown || '').replace(/^﻿/, '');
-  const lines = text.split(/\r?\n/).map((l) => l.slice(0, LONG_LINE));
+  const lines = text.split(/\r?\n/);
   const atoms = [];
   const problems = [];
   const seen = new Set();

@@ -13,7 +13,8 @@
   const wordsOf = (q) => fold(q).replace(/_/g, ' ').split(/\s+/).filter(Boolean);
 
   /** A line as it is shown: without its list mark, box, heading marks, table bars, inline marks and decision id. */
-  function shown(t) {
+  function shown(whole) {
+    const t = whole.slice(0, 2000); // only what is shown: the whole line is searched
     const body = t.replace(/^\s*(?:#{1,6}\s+|>\s*|(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)+/, '').replace(/^\s*\|/, '').replace(/\|\s*$/, '').replace(/\s*\|\s*/g, ' · ');
     return md.plain(body).replace(/^[a-z0-9]+(?:-[a-z0-9]+)+ — /, '');
   }

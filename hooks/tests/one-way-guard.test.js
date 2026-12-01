@@ -117,3 +117,11 @@ test('fails open on malformed input', () => {
     assert.equal(res.stdout, '');
   }
 });
+
+test('invisible line ends and very long rows hide no one-way decision of claude (3.7.0)', () => {
+  const { dir, vault } = makeProject();
+  const file = path.join(vault, 'foundations', 'DB', 'DB.md');
+  const separators = [0x2028, 0x2029].map((c) => ONE_WAY('claude').replace('engine?\n', `engine?${String.fromCharCode(c)}\n`));
+  const far = ONE_WAY('claude').replace('**Decided by:** claude', `**Decided by:**${' '.repeat(8100)}claude`);
+  for (const content of [...separators, far]) assert.ok(denied(runHook('one-way-guard.js', payload(dir, file, 'Write', { content }))));
+});
