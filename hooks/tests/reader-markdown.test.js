@@ -187,6 +187,116 @@ test('links: the files a text names, once each, code fences left out', () => {
   assert.deepEqual(links(text, 'context.md', PATHS).sort(), ['decisions.md', 'decisions/contracts/API.md', 'decisions/foundations/DB/DB.md', 'plans/soci.md'].sort());
 });
 
+// ---------------------------------------------------------------- review round 1
+
+test('three backticks closed on their own line are code, not an open fence', () => {
+  assert.equal(bare('```npm i```\n\n## T'), '<p><code>npm i</code></p><h2 id="t">T</h2>');
+});
+
+test('no link inside a link: the outer one wins', () => {
+  const one = (s) => (s.match(/<a /g) || []).length;
+  const out = at('[`decisions.md`](plans/soci.md)');
+  assert.equal(one(out), 1);
+  assert.match(out, /data-open="plans\/soci\.md"/);
+  assert.equal(one(at('[vai su https://a.it](plans/soci.md)')), 1);
+  assert.equal(one(at('[[[DB]]](plans/soci.md)')), 1);
+});
+
+test('anchors: percent-encoded and in GitHub\'s style', () => {
+  assert.match(at('[x](decisions.md#perch%C3%A9)'), /data-at="perche"/);
+  assert.match(at('[x](#larea-admin)'), /data-at="larea-admin"/);
+});
+
+test('emphasis never closes inside code', () => {
+  assert.equal(at('**`a/**/b.js`**'), '<strong><code>a/**/b.js</code></strong>');
+  assert.equal(at('*see `a/*.js` x*'), '<em>see <code>a/*.js</code> x</em>');
+  assert.equal(at('_see `a_b` x_'), '<em>see <code>a_b</code> x</em>');
+});
+
+test('nested lists with tabs and with two-digit numbers', () => {
+  assert.equal(bare('- a\n\t- b\n\t\t- c'), '<ul><li>a<ul><li>b<ul><li>c</li></ul></li></ul></li></ul>');
+  assert.equal(bare('10. a\n  - b\n    - c'), '<ol start="10"><li>a<ul><li>b<ul><li>c</li></ul></li></ul></li></ol>');
+});
+
+test('a numbered list of bold keys keeps its numbers', () => {
+  assert.equal(bare('1. **Chi:** io\n2. **Cosa:** x'), '<ol><li><strong>Chi:</strong> io</li><li><strong>Cosa:</strong> x</li></ol>');
+});
+
+test('a frame row that is hard to change carries the mark, and its key keeps its code', () => {
+  assert.match(html('- **Titolo:** x one-way', { hard: [1] }), /class="oneway"/);
+  assert.match(bare('- **`foo`:** x'), /<span><code>foo<\/code><\/span>/);
+});
+
+test('bold across the two lines of a box', () => {
+  const out = bare('- [ ] **A long\n  bold** text');
+  assert.ok(!out.includes('**'), out);
+  assert.match(out, /<strong>A long bold<\/strong> text/);
+});
+
+test('a fence on the line of its item', () => {
+  assert.equal(bare('- ```js\n  x\n  ```\n- b'), '<ul><li><pre><code>x</code></pre></li><li>b</li></ul>');
+});
+
+test('comments in the middle of a line, two on a line, and in an item', () => {
+  assert.equal(bare('a <!-- x --> b <!-- y --> c'), '<p>a  b  c</p>');
+  assert.equal(bare('- a <!-- x\ny --> b'), '<ul><li>a b</li></ul>');
+  assert.equal(at('`<!-- x -->`'), '<code>&lt;!-- x --&gt;</code>');
+  assert.equal(bare('`<!-- x -->` fine'), '<p><code>&lt;!-- x --&gt;</code> fine</p>');
+});
+
+test('common forms', () => {
+  assert.equal(at('***x***'), '<em><strong>x</strong></em>');
+  assert.equal(at('__x__'), '<strong>x</strong>');
+  assert.equal(at('\\< \\" \\$ \\:'), '&lt; &quot; $ :');
+  assert.equal(at('Projects\\.claude'), 'Projects\\.claude'); // a Windows path, not an escape
+  assert.match(at('<https://a.it/x>'), /^<a href="https:\/\/a\.it\/x"[^>]*>https:\/\/a\.it\/x<\/a>$/);
+  assert.match(at('https://x.it/a_(b)'), /href="https:\/\/x\.it\/a_\(b\)"/);
+  assert.match(at('(https://x.it/a)'), /href="https:\/\/x\.it\/a"/);
+  assert.match(at("[t](decisions.md 'titolo')"), /data-open="decisions\.md"/);
+  assert.match(at('[t](<perché no.md>)'), /data-open="perché no\.md"/);
+});
+
+test('the rows of a table end where another block begins', () => {
+  assert.match(bare('| A |\n|---|\n| 1 |\n## H | y'), /<\/table><\/div><h2/);
+  assert.match(bare('| A |\n|---|\n| 1 |\n- x | y'), /<\/table><\/div><ul>/);
+});
+
+test('every quote in an attribute is escaped, in a file name too', () => {
+  const name = 'a"onmouseover="x.md';
+  const out = at('[[a"onmouseover="x]]', { paths: [name] });
+  assert.ok(!out.includes('"onmouseover="'), out);
+});
+
+test('lines() says which lines are code, whatever the fence', () => {
+  const code = (text) => lines(text).filter((l) => l.code).map((l) => l.n);
+  assert.deepEqual(code('a\n````\n```\nb\n````\nc'), [2, 3, 4, 5]);
+  assert.deepEqual(code('~~~\n```\n~~~\nb'), [1, 2, 3]);
+  assert.deepEqual(code('```\n```js\n```\nb'), [1, 2, 3]);
+  assert.deepEqual(code('- ```js\n  x\n  ```\nb'), [1, 2, 3]);
+  assert.deepEqual(code('```npm i```\nb'), []);
+});
+
+test('the index of the page holds levels 2 and 3 only', () => {
+  assert.deepEqual(render('## A\n### B\n#### C\n', ctx()).toc.map((t) => t.n), [2, 3]);
+});
+
+test('hostile texts: linear, never a stack overflow', () => {
+  const N = 100_000;
+  const hostile = {
+    heading: `# a${' '.repeat(N)}b`, dashes: `${'- '.repeat(N / 2)}x`, rowRule: `|\n${'|-'.repeat(N / 2)}x`, url: `https://${'.'.repeat(N)}a`,
+    link: `[a](${' '.repeat(N)}`, wiki: '[[a'.repeat(N / 3), brackets: '['.repeat(N), closed: '[a]('.repeat(N / 4), image: '!['.repeat(N / 2), bold: '**a '.repeat(N / 4),
+    mixed: '*a_b~~c'.repeat(N / 7), ticks: Array.from({ length: 400 }, (_, i) => '`'.repeat(i + 1)).join(' '), comments: '<!-- a\n'.repeat(N / 7), inline: 'a <!-- '.repeat(N / 7),
+    titles: '# a\n'.repeat(N / 4), decisions: '### a — b\n'.repeat(N / 10), wide: `${'|a'.repeat(5000)}\n${'|-'.repeat(5000)}\n${'|\n'.repeat(5000)}`,
+    up: `\`${'../'.repeat(N / 3)}a.md\``, quotes: '>'.repeat(5000), nested: `${'- '.repeat(5000)}a`, deep: Array.from({ length: 1500 }, (_, i) => `${' '.repeat(i)}- a`).join('\n'),
+    under: '_a '.repeat(N / 3), tilde: '~~a '.repeat(N / 4), html: '<'.repeat(N), slash: '\\'.repeat(N), plain: `## ${'!['.repeat(N / 2)}`,
+  };
+  for (const [name, text] of Object.entries(hostile)) {
+    const t = Date.now();
+    render(text, ctx());
+    assert.ok(Date.now() - t < 1500, `${name}: ${Date.now() - t} ms`);
+  }
+});
+
 test('slugOf', () => {
   assert.equal(slugOf('Perché «no»? 3.7.0'), 'perche-no-3-7-0');
 });

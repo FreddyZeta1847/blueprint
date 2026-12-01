@@ -3,62 +3,83 @@
  * readable name and a group, and the language of the words.
  *
  * - findProject climbs from any folder to the project, never past a repository; in a worktree with
- *   no blueprint/ of its own it goes to the main checkout (unless `worktrees` is false: a hook in a
- *   child session must not write outside the child's folder).
+ *   no blueprint/ of its own it goes to the main checkout (never to one on the network: the `.git`
+ *   file of a downloaded folder may name any place).
  * - collect reads only blueprint/**\/*.md (and the stage names of plan.json); blueprint/reader/ is the
- *   page's own folder. Symbolic links are not followed.
- * Used by reader/build.js, reader/cli.js and hooks/lib/reader-refresh.js.
+ *   page's own folder. Symbolic links are not followed, nor names that hold a backslash.
+ * - str: a value of plan.json as text; anything that is not text is none.
+ * Used by reader/build.js, reader/cli.js and reader/state.js.
  */
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { worktreeOf, readPlan, readText, readJson, toPosix } = require('../hooks/lib/common');
+const { worktreeOf, readPlan, readText, readJson } = require('../hooks/lib/common');
+const { lines, headingOf, plain } = require('./page/markdown');
 const { word } = require('./words');
 
 const SIGNS = ['plan.json', 'context.md', 'decisions.md', 'decisions'];
 const GROUPS = ['gProject', 'gPlans', 'gFoundations', 'gContracts', 'gSections'];
-const FOLDER_GROUP = { plans: 'gPlans', foundations: 'gFoundations', contracts: 'gContracts', sections: 'gSections' };
+const FOLDER_GROUP = new Map([['plans', 'gPlans'], ['foundations', 'gFoundations'], ['contracts', 'gContracts'], ['sections', 'gSections']]);
 const TECH_PLAN = /^(.+?)(?:-piano-tecnico|--tecnico|-tecnico)$/;
+const str = (v) => (typeof v === 'string' ? v : '');
 
 // ---------------------------------------------------------------- the project
 
 /** A bare `blueprint/` is not enough: a repository may be called so (Projects/blueprint). */
 const isProject = (dir) => SIGNS.some((sign) => fs.existsSync(path.join(dir, 'blueprint', sign)));
 
-function findProject(start, { worktrees = true } = {}) {
+const isOnNetwork = (p) => /^[\\/]{2}/.test(p);
+
+function findProject(start) {
   for (let at = path.resolve(start); ; at = path.dirname(at)) {
     if (isProject(at)) return at;
     if (fs.existsSync(path.join(at, '.git'))) {
-      const wt = worktrees ? worktreeOf(at) : null;
-      return wt && isProject(wt.main) ? wt.main : null;
+      const wt = worktreeOf(at);
+      return wt && !isOnNetwork(wt.main) && isProject(wt.main) ? wt.main : null;
     }
     if (path.dirname(at) === at) return null;
   }
 }
 
-function langOf(projectDir, home = os.homedir()) {
-  const files = [path.join(projectDir, '.claude', 'settings.local.json'), path.join(projectDir, '.claude', 'settings.json'), path.join(home, '.claude', 'settings.json')];
+const configDir = () => process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+
+function langOf(projectDir, config = configDir()) {
+  const files = [path.join(projectDir, '.claude', 'settings.local.json'), path.join(projectDir, '.claude', 'settings.json'), path.join(config, 'settings.json')];
   const set = files.map((f) => (readJson(f, null) || {}).language).find((v) => typeof v === 'string' && v.trim());
   return set && set.trim().toLowerCase().startsWith('it') ? 'it' : 'en';
 }
 
 // ---------------------------------------------------------------- the files
 
-function markdownFiles(dir, base = dir) {
+/** A name the page cannot carry, or that is a path in disguise on Mac and Linux. */
+function isOddName(name) {
+  try { return name.includes('\\') || !encodeURIComponent(name); } catch { return true; }
+}
+
+function markdownFiles(dir, at = '') {
   let entries = [];
-  try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return []; }
-  return entries.flatMap((e) => {
-    const full = path.join(dir, e.name);
-    if (e.isDirectory()) return dir === base && e.name === 'reader' ? [] : markdownFiles(full, base);
-    return e.isFile() && /\.md$/i.test(e.name) ? [toPosix(path.relative(base, full))] : [];
+  try { entries = fs.readdirSync(path.join(dir, at), { withFileTypes: true }); } catch { return []; }
+  return entries.filter((e) => !isOddName(e.name)).flatMap((e) => {
+    const rel = at ? `${at}/${e.name}` : e.name;
+    if (e.isDirectory()) return rel.toLowerCase() === 'reader' ? [] : markdownFiles(dir, rel);
+    return e.isFile() && /\.md$/i.test(e.name) ? [rel] : [];
   });
 }
 
-const stageNames = (plan) => new Map(((plan && plan.stages) || []).filter((s) => s && s.id).map((s) => [s.id, String(s.name || s.id)]));
+const stageNames = (plan) => new Map(((plan && plan.stages) || []).filter((s) => s && str(s.id)).map((s) => [s.id, str(s.name) || s.id]));
 
 function spaced(name) {
-  const text = name.replace(/[-_]+/g, ' ').trim() || name;
+  const text = name.replace(/[-_]+/g, ' ').trim() || name || '.md';
   return text[0].toUpperCase() + text.slice(1);
+}
+
+/** The first real title of a text: not one in a fence, in a comment or in the frontmatter. */
+function titleOf(text) {
+  for (const { t, code } of lines(text)) {
+    const title = code ? null : headingOf(t);
+    if (title && title.level === 1) return plain(title.body);
+  }
+  return '';
 }
 
 function labelOf(rel, text, stages, lang) {
@@ -70,8 +91,7 @@ function labelOf(rel, text, stages, lang) {
   const tech = TECH_PLAN.exec(stem);
   if (tech && stages.has(tech[1])) return word(lang, 'techPlan', { name: stages.get(tech[1]) });
   if (stem.endsWith('--details')) return word(lang, 'details', { name: stem.slice(0, -'--details'.length) });
-  const title = /^#\s+(.+?)\s*#*\s*$/m.exec(text);
-  return title ? title[1].replace(/[*`]/g, '') : spaced(stem);
+  return titleOf(text) || spaced(stem);
 }
 
 function groupOf(rel, stages, lang) {
@@ -80,7 +100,7 @@ function groupOf(rel, stages, lang) {
   if (stem.startsWith('_')) return { rank: 99, name: word(lang, 'gService') };
   const tech = TECH_PLAN.exec(stem);
   const folder = parts[0] === 'decisions' && parts.length > 2 ? parts[1] : parts.length > 1 ? parts[0] : '';
-  const key = tech && stages.has(tech[1]) ? 'gPlans' : folder ? FOLDER_GROUP[folder] : 'gProject';
+  const key = tech && stages.has(tech[1]) ? 'gPlans' : folder ? FOLDER_GROUP.get(folder) : 'gProject';
   if (key) return { rank: GROUPS.indexOf(key), name: word(lang, key) };
   return { rank: 50, name: spaced(folder) };
 }
@@ -124,4 +144,4 @@ function collect(projectDir, lang) {
     .map(({ key, ...page }) => page);
 }
 
-module.exports = { findProject, collect, langOf };
+module.exports = { findProject, collect, langOf, markdownFiles, configDir, str };

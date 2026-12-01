@@ -66,8 +66,8 @@ const EN = {
 const wordsOf = (lang) => (lang === 'it' ? IT : EN);
 
 function word(lang, key, vars = {}) {
-  const raw = wordsOf(lang)[key];
-  return (raw === undefined ? key : raw).replace(/\{(\w+)\}/g, (hole, name) => (name in vars ? String(vars[name]) : hole));
+  const raw = Object.hasOwn(wordsOf(lang), key) ? wordsOf(lang)[key] : key;
+  return raw.replace(/\{(\w+)\}/g, (hole, name) => (Object.hasOwn(vars, name) ? String(vars[name]) : hole));
 }
 
 module.exports = { word, wordsOf };

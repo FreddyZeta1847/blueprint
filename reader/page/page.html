@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- The reader's page, made by Blueprint from the Markdown of this project's blueprint/ folder (reader/build.js). Do not edit: it is written again at every change. -->
 <html lang="{{lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' file:; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-{{hash}}'; style-src 'unsafe-inline'; font-src data:; img-src file:; base-uri 'none'; form-action 'none'">
 <title>{{title}}</title>
 <style>{{css}}</style></head><body>
 <div class="desk">
@@ -10,8 +10,8 @@
     <div class="name" data-val="project"></div>
     <label class="find"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg><input type="search" data-slot="q" data-w-label="search" role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list" autocomplete="off" spellcheck="false"><kbd>Ctrl K</kbd></label>
     <div class="quick">
-      <a href="#%3Atappe" data-open=":tappe"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h7v3h-7z M4.5 9.5h10v3h-10z"/></svg><span data-w="stagesShort"></span></a>
-      <a href="#%3Avincoli" data-open=":vincoli"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 7.5h9v7h-9z M5.5 7.5v-3a2.5 2.5 0 0 1 5 0v3"/></svg><span data-w="hardShort"></span></a>
+      <a href="#%3Atappe" data-open=":tappe" data-icon="stages"><span data-w="stagesShort"></span></a>
+      <a href="#%3Avincoli" data-open=":vincoli" data-icon="lock"><span data-w="hardShort"></span></a>
     </div>
     <div data-slot="hits" id="hits" role="listbox" data-w-label="search" hidden></div>
   </header>

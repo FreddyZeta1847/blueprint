@@ -10,11 +10,12 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const { spawnSync, execSync } = require('child_process');
-const { makeProject, makeWorktree, write, cleanup } = require('./helpers');
+const { ownConfig, makeProject, makeWorktree, write, cleanup } = require('./helpers');
 const { main, pluginCli } = require('../../reader/cli');
 const { openCommand, openPage } = require('../../reader/open');
 
 test.after(cleanup);
+ownConfig();
 
 const ROOT = path.join(__dirname, '..', '..');
 const CLI = path.join(ROOT, 'reader', 'cli.js');
@@ -141,6 +142,10 @@ test('each system has its command, and the path stays one argument', () => {
   assert.deepEqual(openCommand('linux', file), ['xdg-open', [file]]);
 });
 
+test('a command that starts is a yes', async () => {
+  assert.equal(await openPage('x.html', [process.execPath, ['--version']]), true);
+});
+
 test('a command that is not there is a no, never an error', async () => {
   assert.equal(await openPage('x.html', ['bp-no-such-command', ['x']]), false);
 });
@@ -167,14 +172,26 @@ test('no plugin, an old one, a broken or odd list: its own', () => {
   }
 });
 
+test('the first installation that is really there', () => {
+  const { dir: plugin } = makeProject({ vault: null });
+  const cli = write(path.join(plugin, 'reader', 'cli.js'), '');
+  const list = JSON.stringify({ plugins: { 'blueprint@blueprint': [{ installPath: path.join(plugin, 'manca') }, null, { installPath: plugin }] } });
+  assert.equal(pluginCli(configWith(list)), cli);
+});
+
+/** A copy of the package as npm installs it. */
+function npmCopy() {
+  const { dir: prefix } = makeProject({ vault: null });
+  const pkg = path.join(prefix, 'node_modules', 'blueprint-reader');
+  for (const part of ['reader', 'hooks/lib', 'data', 'package.json']) fs.cpSync(path.join(ROOT, part), path.join(pkg, part), { recursive: true });
+  return path.join(pkg, 'reader', 'cli.js');
+}
+
 test('a copy installed with npm runs the plugin\'s; outside node_modules it runs itself', () => {
   const { dir: plugin } = makeProject({ vault: null });
   write(path.join(plugin, 'reader', 'cli.js'), "module.exports = { main: async (argv) => { console.log('plugin', argv.join(' ')); return 7; } };");
   const env = { ...process.env, CLAUDE_CONFIG_DIR: configWith(installed(plugin)) };
-  const { dir: prefix } = makeProject({ vault: null });
-  const pkg = path.join(prefix, 'node_modules', 'blueprint-reader');
-  for (const part of ['reader', 'hooks/lib', 'data']) fs.cpSync(path.join(ROOT, part), path.join(pkg, part), { recursive: true });
-  const copy = path.join(pkg, 'reader', 'cli.js');
+  const copy = npmCopy();
   const r = spawnSync(process.execPath, [copy, '--no-open', 'x'], { encoding: 'utf8', env });
   assert.equal(r.stdout.trim(), 'plugin --no-open x');
   assert.equal(r.status, 7);
@@ -187,10 +204,7 @@ test('a copy installed with npm runs the plugin\'s; outside node_modules it runs
 test('a plugin\'s copy that breaks while loading: its own', () => {
   const { dir: plugin } = makeProject({ vault: null });
   write(path.join(plugin, 'reader', 'cli.js'), 'throw new Error("rotto")');
-  const { dir: prefix } = makeProject({ vault: null });
-  const pkg = path.join(prefix, 'node_modules', 'blueprint-reader');
-  for (const part of ['reader', 'hooks/lib', 'data']) fs.cpSync(path.join(ROOT, part), path.join(pkg, part), { recursive: true });
-  const r = spawnSync(process.execPath, [path.join(pkg, 'reader', 'cli.js'), '--no-open', project()], { encoding: 'utf8', env: { ...process.env, CLAUDE_CONFIG_DIR: configWith(installed(plugin)) } });
+  const r = spawnSync(process.execPath, [npmCopy(), '--no-open', project()], { encoding: 'utf8', env: { ...process.env, CLAUDE_CONFIG_DIR: configWith(installed(plugin)) } });
   assert.equal(r.status, 0, r.stderr);
 });
 

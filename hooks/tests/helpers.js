@@ -89,4 +89,11 @@ function makeWorktree(mainDir, name) {
   return dir;
 }
 
-module.exports = { makeProject, makeWorktree, write, read, touchFuture, runHook, contextOf, cleanup };
+/** A Claude Code configuration folder of its own, for this process and the hooks it runs. */
+function ownConfig() {
+  const { dir } = makeProject({ vault: null });
+  process.env.CLAUDE_CONFIG_DIR = dir;
+  return dir;
+}
+
+module.exports = { ownConfig, makeProject, makeWorktree, write, read, touchFuture, runHook, contextOf, cleanup };

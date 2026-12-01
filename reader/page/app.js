@@ -3,8 +3,8 @@
  * «Cited by», the search and the two generated pages, from the JSON in #data (reader/build.js).
  *
  * The address is `#<encoded path>`, so back, forward and bookmarks work. Every two seconds, while
- * the page is visible, it reads stamp.js next to it and reloads when the page was made again,
- * keeping the place and the search; a stamp already tried never reloads twice.
+ * the page is visible, it measures the image stamp.svg next to it and reloads when the page was made
+ * again, keeping the place and the search; a stamp already tried never reloads twice.
  */
 (function () {
   const md = window.BlueprintMarkdown;
@@ -15,11 +15,11 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const slot = (n) => $(`[data-slot="${n}"]`);
-  const w = (key, vars = {}) => (DATA.words[key] === undefined ? key : DATA.words[key]).replace(/\{(\w+)\}/g, (hole, k) => (k in vars ? String(vars[k]) : hole));
+  const w = (key, vars = {}) => (Object.hasOwn(DATA.words, key) ? DATA.words[key] : key).replace(/\{(\w+)\}/g, (hole, k) => (Object.hasOwn(vars, k) ? String(vars[k]) : hole));
   const icon = (d) => `<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`;
   const ICON = {
     file: icon('M3.5 1.5h6l3 3v10h-9z M9.5 1.5v3h3'), stages: icon('M1.5 3.5h7v3h-7z M4.5 9.5h10v3h-10z'),
-    lock: icon('M3.5 7.5h9v7h-9z M5.5 7.5v-3a2.5 2.5 0 0 1 5 0v3'), link: icon('M13.5 8h-11 M6.5 4l-4 4 4 4'),
+    lock: md.LOCK, link: icon('M13.5 8h-11 M6.5 4l-4 4 4 4'),
   };
   const PATHS = FILES.map((f) => f.path);
   const hrefOf = (p) => `#${esc(encodeURIComponent(p))}`;
@@ -37,7 +37,7 @@
   function stageHtml(s) {
     const bar = s.segments.map((seg, i) => `<i class="${seg}" title="${esc(`${w(`ph_${s.phases[i]}`)}: ${w(`seg_${seg}`)}`)}"></i>`).join('');
     const done = s.topics.filter((t) => t.done).length;
-    const facts = [w(`type_${s.type}`), w(`st_${s.status}`) + (s.phase ? `: ${w(`ph_${s.phase}`)}` : ''),
+    const facts = [s.type && w(`type_${s.type}`), w(`st_${s.status}`) + (s.phase ? `: ${w(`ph_${s.phase}`)}` : ''),
       s.topics.length ? w('topicsOf', { done, all: s.topics.length }) : '', s.deadline ? w('due', { d: day(s.deadline, { day: 'numeric', month: 'short' }) }) : ''];
     const topics = s.status === 'in_progress' && s.topics.length
       ? `<ul>${s.topics.map((t) => `<li><span aria-hidden="true">${t.done ? '✓' : '○'}</span> <span class="sr">${esc(t.done ? w('done') : w('todo'))}</span>${esc(t.name)}${t.postponed ? ` (${esc(w('st_postponed'))}: ${esc(t.postponed)})` : ''}</li>`).join('')}</ul>` : '';
@@ -65,7 +65,7 @@
   // -------------------------------------------------------------- drawing
 
   let current = null;
-  const boxesOf = (f) => { const t = f.text || ''; return { done: (t.match(/^\s*[-*+] \[[xX]\] /gm) || []).length, all: (t.match(/^\s*[-*+] \[[ xX]\] /gm) || []).length }; };
+  const boxesOf = (f) => { const t = f.text || ''; return { done: (t.match(/^[ \t]*[-*+] \[[xX]\] /gm) || []).length, all: (t.match(/^[ \t]*[-*+] \[[ xX]\] /gm) || []).length }; };
   const GROUPS = [...new Set(PAGES.map((p) => p.group))];
 
   function treeRow(p) {
@@ -77,11 +77,11 @@
 
   function tocHtml(toc) {
     if (!toc.length) return '';
-    return `<h3>${esc(w('onPage'))}</h3><ul>${toc.filter((t) => t.n < 4).map((t) => `<li class="l${t.n}"><a ${openAttr(current)} data-at="${esc(t.id)}">${esc(t.text)}</a></li>`).join('')}</ul>`;
+    return `<h3>${esc(w('onPage'))}</h3><ul>${toc.map((t) => `<li class="l${t.n}"><a ${openAttr(current)} data-at="${esc(t.id)}">${esc(t.text)}</a></li>`).join('')}</ul>`;
   }
   function backHtml(f) {
     if (f.html) return '';
-    const from = (Object.prototype.hasOwnProperty.call(DATA.back, f.path) ? DATA.back[f.path] : []).map(byPath).filter(Boolean);
+    const from = (Object.hasOwn(DATA.back, f.path) ? DATA.back[f.path] : []).map(byPath).filter(Boolean);
     const rows = from.map((b) => `<li><a ${openAttr(b.path)}>${ICON.link}<span>${esc(b.label)}</span></a></li>`).join('');
     return `<h3>${esc(w('citedBy'))}</h3>${rows ? `<ul>${rows}</ul>` : `<p>${esc(w('citedByNone'))}</p>`}`;
   }
@@ -137,9 +137,15 @@
     for (const el of $$('[data-l]', slot('doc'))) if (Number(el.dataset.l) <= line && (!best || Number(el.dataset.l) >= Number(best.dataset.l))) best = el;
     return best;
   }
+  /** A title of the sheet by its id; GitHub writes «larea» what is «l-area» here. */
+  function titleAt(id) {
+    const all = $$('[id]', slot('doc'));
+    const bare = (s) => s.replace(/-/g, '');
+    return all.find((e) => e.id === id) || all.find((e) => bare(e.id) === bare(id));
+  }
   function goTo({ line, id }) {
     if (line) flash(blockAt(Number(line)));
-    else if (id) flash(document.getElementById(id));
+    else if (id) flash(titleAt(id));
   }
 
   let pending = null; // where to go inside the page the address is about to show
@@ -175,12 +181,17 @@
     const a = rows()[i];
     if (a) { a.scrollIntoView({ block: 'nearest' }); q.setAttribute('aria-activedescendant', a.id); }
   }
+  function placeHits() {
+    const at = q.closest('.find').getBoundingClientRect();
+    const beside = innerWidth > 760; // on a phone the style gives it the whole width
+    box.style.left = beside ? `${at.left}px` : '';
+    box.style.width = beside ? `${at.width}px` : '';
+  }
   function showHits() {
     const asked = q.value.trim();
     if (!asked) return closeHits();
     const { hits, total } = search(FILES, asked);
-    const at = q.closest('.find').getBoundingClientRect();
-    if (innerWidth > 760) { box.style.left = `${at.left}px`; box.style.width = `${at.width}px`; } else box.style.left = box.style.width = '';
+    placeHits();
     box.hidden = false;
     q.setAttribute('aria-expanded', 'true');
     const row = (h, i) => `<a id="hit${i}" role="option" aria-selected="false" ${openAttr(h.path, h.line)}><strong>${esc(byPath(h.path).label)}${h.heading ? ` <i>${esc(h.heading)}</i>` : ''}</strong><span>${highlight(h.text, asked)}</span></a>`;
@@ -202,6 +213,8 @@
   });
   q.addEventListener('input', showHits);
   q.addEventListener('focus', showHits);
+  window.addEventListener('resize', placeHits);
+  document.addEventListener('focusin', (e) => { if (!e.target.closest('[data-slot="hits"],.find')) closeHits(); });
 
   function inSearch(e) {
     const list = rows();
@@ -218,20 +231,19 @@
 
   // -------------------------------------------------------------- staying up to date
 
-  window.blueprintStamp = (stamp) => {
-    if (stamp === DATA.stamp || store.get('tried') === stamp) return;
+  const sizeOf = (img) => [img.naturalWidth, img.naturalHeight].join();
+  function newStamp(stamp) {
+    if (stamp === DATA.stamp.join() || store.get('tried') === stamp) return;
     store.set('tried', stamp);
     if (store.get('tried') !== stamp) return; // nothing is remembered here: reloading could go on forever
     store.set('place', { path: current, top: slot('scroll').scrollTop, q: q.value, focus: document.activeElement === q });
     location.reload();
-  };
-  let round = 0;
+  }
   setInterval(() => {
     if (document.hidden) return;
-    const s = document.createElement('script');
-    s.src = `stamp.js?${Date.now()}-${++round}`;
-    s.onload = s.onerror = () => s.remove();
-    document.head.append(s);
+    const img = new Image();
+    img.onload = () => newStamp(sizeOf(img));
+    img.src = `stamp.svg?${Date.now()}`;
   }, 2000);
 
   function restore() {
@@ -245,6 +257,7 @@
 
   // -------------------------------------------------------------- start
 
+  $$('[data-icon]').forEach((e) => e.insertAdjacentHTML('afterbegin', ICON[e.dataset.icon]));
   $$('[data-w]').forEach((e) => { e.textContent = w(e.dataset.w); });
   $$('[data-w-label]').forEach((e) => { e.setAttribute('aria-label', w(e.dataset.wLabel)); });
   q.placeholder = w('search');

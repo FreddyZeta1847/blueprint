@@ -8,8 +8,8 @@
  */
 (function (root) {
   const md = typeof module !== 'undefined' ? require('./markdown') : root.BlueprintMarkdown;
-  const foldChar = (c) => c.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  const fold = (s) => [...String(s)].map(foldChar).join('');
+  const foldChar = (c) => c.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+  const fold = (s) => foldChar(String(s));
   const wordsOf = (q) => fold(q).replace(/_/g, ' ').split(/\s+/).filter(Boolean);
 
   /** A line as it is shown: without its list mark, box, heading marks, table bars, inline marks and decision id. */
@@ -19,10 +19,9 @@
   }
 
   function linesOf(page) {
-    let heading = ''; let inFence = false;
-    return md.lines(page.text).map(({ t, n }) => {
-      if (md.isFence(t)) inFence = !inFence;
-      const isHeading = !inFence && /^ {0,3}#{1,6}\s/.test(t);
+    let heading = '';
+    return md.lines(page.text).map(({ t, n, code }) => {
+      const isHeading = !code && Boolean(md.headingOf(t));
       const text = shown(t);
       if (isHeading) heading = text;
       return { n, text, isHeading, heading: isHeading ? '' : heading, key: fold(t).replace(/_/g, ' ') + ' ' + fold(text) };

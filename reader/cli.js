@@ -12,9 +12,8 @@
  * installed plugin, so that updating Blueprint updates the command too.
  */
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
-const { findProject, langOf } = require('./project');
+const { findProject, langOf, configDir } = require('./project');
 const { buildPage } = require('./build');
 const { openPage } = require('./open');
 const { word } = require('./words');
@@ -53,11 +52,11 @@ async function main(argv, { cwd = process.cwd(), open = openPage, out = console.
 // ---------------------------------------------------------------- which copy runs
 
 /** The reader of the installed plugin (Claude Code's own list of plugins), or null. */
-function pluginCli(configDir = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')) {
+function pluginCli(config = configDir()) {
   try {
-    const list = JSON.parse(fs.readFileSync(path.join(configDir, 'plugins', 'installed_plugins.json'), 'utf8')).plugins['blueprint@blueprint'];
-    const cli = path.join(list[0].installPath, 'reader', 'cli.js');
-    return fs.existsSync(cli) ? cli : null;
+    const list = JSON.parse(fs.readFileSync(path.join(config, 'plugins', 'installed_plugins.json'), 'utf8')).plugins['blueprint@blueprint'];
+    const places = list.filter((p) => p && typeof p.installPath === 'string').map((p) => path.join(p.installPath, 'reader', 'cli.js'));
+    return places.find((cli) => fs.existsSync(cli)) || null;
   } catch {
     return null;
   }

@@ -60,7 +60,7 @@ const BLOCK = (id, rev, by = 'utente (2026-11-04)') => `### ${id} — Quale ${id
 test('from the decisions folder: the one-way blocks, with their line', () => {
   const text = `---\ntags: [foundation]\n---\n# DB\n\n${BLOCK('db-engine', 'one-way')}\n${BLOCK('db-pool', 'two-way')}`;
   assert.deepEqual(hardOf([page('decisions/foundations/DB/DB.md', text)]), [
-    { path: 'decisions/foundations/DB/DB.md', line: 6, title: 'Quale db-engine?', choice: 'la db-engine', by: 'user', date: '2026-11-04' },
+    { path: 'decisions/foundations/DB/DB.md', line: 6, title: 'Quale db-engine?', choice: 'la db-engine', date: '2026-11-04' },
   ]);
 });
 
@@ -81,6 +81,61 @@ test('from the card: only under its decisions title', () => {
 
 test('the title keeps its words and loses its marks', () => {
   assert.equal(hardOf([page('decisions.md', '- **Il `db` è [[X]]** — one-way')])[0].title, 'Il db è X');
+});
+
+test('one-way with a note after it counts, as in the panel', () => {
+  assert.equal(hardOf([page('decisions/contracts/A.md', BLOCK('a-b', 'one-way (nota)'))]).length, 1);
+});
+
+test('fences of every kind: the example is left out, the real one after it stays', () => {
+  const text = '```\n```js\n- **Esempio** — one-way\n```\n- **Vera** — one-way\n';
+  assert.deepEqual(hardOf([page('decisions.md', text)]).map((d) => d.title), ['Vera']);
+});
+
+test('a decision in a comment is not one; two with the same id have each its line', () => {
+  assert.deepEqual(hardOf([page('decisions/contracts/A.md', `<!--\n${BLOCK('a-b', 'one-way')}-->\n`)]), []);
+  const two = hardOf([page('decisions/contracts/A.md', `${BLOCK('a-b', 'one-way')}\n${BLOCK('a-b', 'one-way')}`)]);
+  assert.deepEqual(two.map((d) => d.line), [1, 8]);
+});
+
+test('in the single file a «Reversibility: one-way» row gives its decision, under its title', () => {
+  const text = '## Tappa\n### Il database\n- **Scelta:** PostgreSQL\n- **Reversibilità:** one-way — i dati\n';
+  assert.deepEqual(hardOf([page('decisions.md', text)]).map((d) => [d.line, d.title]), [[4, 'Il database']]);
+});
+
+test('a discussion never has skipped phases, as in the panel; a skipped phase before the running one does', () => {
+  const d = one({ type: 'discussion', status: 'done', skipped: [{ id: 'recap', reason: 'x' }], topics: [{ name: 'A', done: true, phase: 'decision' }] });
+  assert.deepEqual(d.segments, ['done', 'done', 'done', 'done', 'done']);
+  assert.deepEqual(one({ type: 'delivery', status: 'in_progress', phase: 'deliver', skipped: [{ id: 'rehearse', reason: 'x' }] }).segments, ['done', 'done', 'skipped', 'now', 'todo']);
+});
+
+test('types and names that are objects, or keys every object has, never throw', () => {
+  for (const type of ['constructor', '__proto__', 'toString', { a: 1 }]) assert.deepEqual(one({ type, status: 'todo' }).segments, []);
+  const odd = { toString: 1, valueOf: 1 };
+  const s = stagesOf({ stages: [{ id: 's', name: odd, type: odd, status: odd, deadline: odd, topics: [{ name: odd, postponed: odd }] }] }, LOOPS, [])[0];
+  assert.equal(s.name, 's');
+  assert.deepEqual(s.topics, [{ name: '', done: false, postponed: '' }]);
+});
+
+test('the words of the phases and types are the panel\'s', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'panel', 'text.ts'), 'utf8');
+  const { wordsOf } = require('../../reader/words');
+  for (const [lang, at] of [['it', 0], ['en', 1]]) {
+    for (const [key, value] of Object.entries(wordsOf(lang)).filter(([k]) => /^(ph|type)_/.test(k))) {
+      const found = [...source.matchAll(new RegExp(`\\b${key}: '([^']*)'`, 'g'))].map((m) => m[1]);
+      assert.equal(found[at], value, `${lang} ${key}`);
+    }
+  }
+});
+
+test('a hostile decisions file is read in no time', () => {
+  const N = 100_000;
+  const texts = { spaces: `### a-b — c${' '.repeat(N)}d\n- **Scelta:** x`, key: `### a-b — c\n- **${' '.repeat(N)}`, value: `### a-b — c\n- **Scelta:** x${' '.repeat(N)}y`, many: BLOCK('a-b', 'one-way').repeat(3000) };
+  for (const [name, text] of Object.entries(texts)) {
+    const t = Date.now();
+    hardOf([page('decisions/contracts/A.md', text)]);
+    assert.ok(Date.now() - t < 2000, `${name}: ${Date.now() - t} ms`);
+  }
 });
 
 test('the rule for a bullet is the panel\'s, word by word', () => {

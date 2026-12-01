@@ -45,6 +45,24 @@ test('the text shown has no marks, and the hit says under which title it is', ()
   assert.equal(decision.text, 'Quale database?'); // found by its id, shown without it
 });
 
+test('a heading inside a fence is not a heading, whatever the fence', () => {
+  const p = [page('f.md', '# Vero\n````\n```\n# finto\n```\n````\n## Dopo\nago\n```\n# ago finto\n```\n')];
+  assert.deepEqual(search(p, 'ago').hits.map((h) => [h.line, h.heading]), [[8, 'Dopo'], [10, 'Dopo']]);
+  assert.equal(search(p, 'finto').hits[0].heading, 'Vero');
+});
+
+test('words with marks between them are found', () => {
+  assert.equal(search([page('g.md', 'il **posto** libero')], 'il posto libero').total, 1);
+  assert.equal(search([page('g.md', 'po**st**o')], 'posto').total, 1);
+});
+
+test('a big folder is searched quickly, the first letter too', () => {
+  const big = [page('big.md', 'Una riga **normale** con `codice` e [[DB]] e città.\n'.repeat(30_000))];
+  const t = Date.now();
+  assert.equal(search(big, 'citta').total, 30_000);
+  assert.ok(Date.now() - t < 2500, `${Date.now() - t} ms`);
+});
+
 test('a limit, and how many there were', () => {
   const r = search([page('c.md', 'x\n'.repeat(50))], 'x', 40);
   assert.equal(r.hits.length, 40);

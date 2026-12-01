@@ -1,12 +1,17 @@
 /*
  * Keeps the reader's page (blueprint/reader/index.html) up to date from the file-watcher hook: made
- * again when a file of blueprint/ is newer than it, by Claude, by a command or by hand. It never
- * makes a page nobody asked for (the panel's button and `blueprint-reader` make the first one), says
- * nothing (not a token) and swallows every error. A child session, whose folder has no page, never
- * reaches the main one. The reader is loaded only when there is a page to keep.
+ * again when a file of blueprint/ changed, by Claude, by a command or by hand. Only where the person
+ * asked for a page (reader/state.js: the panel's button and `blueprint-reader` note it, outside the
+ * project): a page that came with a cloned project is no consent.
+ * It says nothing (not a token) and swallows every error. The page is made by another process,
+ * stopped after five seconds, and the same files are tried once: no text can hold the session up.
+ * A child session, whose folder has no page, never reaches the main one.
  */
 const fs = require('fs');
 const path = require('path');
+const { execFileSync } = require('child_process');
+
+const CLI = path.join(__dirname, '..', '..', 'reader', 'cli.js');
 
 /** The nearest folder with a page, up to the repository's root: cheap, it runs after every command. */
 function projectWithPage(start) {
@@ -20,8 +25,10 @@ function refreshReader(start) {
   try {
     const projectDir = projectWithPage(start);
     if (!projectDir) return;
-    const { buildPage, isStale } = require('../../reader/build');
-    if (isStale(projectDir)) buildPage(projectDir);
+    const { isStale, saveTried } = require('../../reader/state');
+    if (!isStale(projectDir)) return;
+    saveTried(projectDir);
+    execFileSync(process.execPath, [CLI, '--no-open', projectDir], { cwd: path.dirname(CLI), timeout: 5000, stdio: 'ignore', windowsHide: true });
   } catch { /* the page is a convenience: never a word in the session */ }
 }
 

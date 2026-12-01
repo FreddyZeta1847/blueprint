@@ -4,7 +4,7 @@
  * The fonts come before this file, embedded by reader/build.js.
  */
 :root{--font:'Barlow Semi Condensed','Segoe UI',sans-serif;--read:Literata,Georgia,serif;--mono:'JetBrains Mono',Consolas,monospace;
---bg:#1c4fa0;--ink:#f4f8ff;--soft:#cbdaf5;--line:rgba(220,233,255,.3);--line-strong:rgba(240,246,255,.8);--link:#fff;--code:rgba(8,32,84,.3);--hover:rgba(255,255,255,.12);--pop:#143f85;--focus:#ffd479;--mark:#ffd479;--mark-ink:#10284f;--sel:#ffd479;--sel-ink:#10284f;--warn:#ffd479}
+--bg:#1c4fa0;--ink:#f4f8ff;--soft:#cbdaf5;--line:rgba(220,233,255,.3);--line-strong:rgba(240,246,255,.8);--focus:#ffd479;--mark:#ffd479;--mark-ink:#10284f;--sel:#ffd479;--sel-ink:#10284f}
 *{box-sizing:border-box;margin:0}
 html,body{height:100%}
 body{font:400 16px/1.6 var(--font);color:var(--ink);-webkit-font-smoothing:antialiased;height:100vh;overflow:hidden;background-color:var(--bg);background-image:linear-gradient(rgba(255,255,255,.15) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.15) 1px,transparent 1px);background-size:32px 32px}
@@ -109,7 +109,7 @@ nav a span{min-width:0;overflow-wrap:anywhere}
 nav a b{margin-left:auto;font-weight:500;font-size:14px;color:var(--soft);font-variant-numeric:tabular-nums}
 nav a:hover{background:#2a5fb4}nav a[aria-current]{background:#fff;color:#143f85;font-weight:600}nav a[aria-current] b{color:#4a6494}
 main{overflow:auto;padding:8px 32px 64px 0}
-.paper{--ink:#12294f;--soft:#4a6494;--line:#c9d6ea;--line-strong:#1c4fa0;--link:#174a9c;--code:#edf2fa;--hover:#e8effa;--focus:#174a9c;--mark:#ffe1a1;--mark-ink:#12294f;--warn:#174a9c;background:#fff;color:var(--ink);max-width:1180px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) 264px;box-shadow:0 10px 36px rgba(6,24,66,.38);min-height:100%;position:relative}
+.paper{--ink:#12294f;--soft:#4a6494;--line:#c9d6ea;--link:#174a9c;--code:#edf2fa;--hover:#e8effa;--focus:#174a9c;--mark:#ffe1a1;--mark-ink:#12294f;--warn:#174a9c;background:#fff;color:var(--ink);max-width:1180px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) 264px;box-shadow:0 10px 36px rgba(6,24,66,.38);min-height:100%;position:relative}
 .paper::before,.paper::after{content:"";position:absolute;width:22px;height:22px;border:solid #1c4fa0;border-width:2px 0 0 2px;top:14px;left:14px;pointer-events:none}
 .paper::after{inset:auto 14px 14px auto;border-width:0 2px 2px 0}
 .doc,.side{min-width:0}

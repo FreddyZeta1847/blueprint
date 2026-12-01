@@ -100,6 +100,7 @@
 │   │   │   ├── literata.woff2
 │   │   │   └── OFL.txt
 │   │   ├── app.js
+│   │   ├── inline.js
 │   │   ├── markdown.js
 │   │   ├── page.css
 │   │   ├── page.html
@@ -109,6 +110,7 @@
 │   ├── open.js
 │   ├── plan-pages.js
 │   ├── project.js
+│   ├── state.js
 │   └── words.js
 ├── skills/
 │   ├── create-plan/

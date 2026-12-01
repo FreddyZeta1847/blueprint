@@ -19,8 +19,8 @@
  *                                            command changed decision files
  *   blueprint/plans/ *.md, `claude --bg`  -> with or without a vault: the names that tie a child to
  *                                            its part of the plan (lib/parts.js)
- *   always, at the end                    -> the reader's page, when there is one and it is old
- *                                            (lib/reader-refresh.js), in silence
+ *   always, at the end                    -> the reader's page, when the person asked for one and it
+ *                                            is old (lib/reader-refresh.js), in silence
  *
  * The decisions folder (the "vault" in the code) is blueprint/decisions/ (legacy: vault-<project>/ at the root). No atoms.json and no
  * _full-context.md are written any more: the atoms live only in memory and in the index, and

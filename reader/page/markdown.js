@@ -1,335 +1,322 @@
 /*
  * The reader's Markdown, written for the files of a blueprint/ folder: a plain script that runs in
- * the page (reader/page/app.js) and in Node (reader/build.js finds who cites whom; the tests).
+ * the page (reader/page/app.js) and in Node (the search, the generated pages, the tests). This file
+ * knows the blocks; the text inside them is inline.js's.
  *
  * - render(text, ctx) → { html, toc }. ctx: { path, paths, words, hard, onLink } — the file being
  *   read, every file of the reader, the words, the lines that hold a hard-to-change decision, and a
  *   callback for every link that leads to another file.
+ * - lines(text) → { t, n, code }: the lines with their number, the frontmatter and the HTML comments
+ *   emptied, and which ones are code. The only place that knows what a fence is.
  * - Every block, item and row carries `data-l`, its line in the file, so that a search result can
- *   be reached.
- * - Safety: every piece of text goes through esc(); only the reader's own files and http/https
- *   addresses become links; HTML and images are never interpreted.
+ *   be reached. Every step is linear in the text, and nothing nests deeper than twenty levels.
  */
 (function (root) {
-  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const slugOf = (s) => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  const text = typeof module !== 'undefined' ? require('./inline') : root.BlueprintInline;
+  const { inline, plain, codeSpans, esc, slugOf } = text;
   const LOCK = '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 7.5h9v7h-9z M5.5 7.5v-3a2.5 2.5 0 0 1 5 0v3"/></svg>';
+  const DEEP = 20;
+  const WIDE = 100; // more columns than this is no table
 
   // -------------------------------------------------------------- the lines
 
-  const FENCE = /^(\s*)(`{3,}|~{3,})(.*)$/;
-  const closes = (line, mark) => { const t = line.trim(); return t.length >= mark.length && t === mark[0].repeat(t.length); };
+  // the marks of the items it may sit on, then the fence; backticks closed on the same line are code
+  const FENCE = /^((?:\s*(?:[-*+]|\d{1,9}[.)])\s+){0,9}\s*)(`{3,}(?=[^`]*$)|~{3,})/;
+  const closes = (t, mark) => { const s = t.trim(); return s.length >= mark.length && s === mark[0].repeat(s.length); };
 
-  /** The file's lines, with the frontmatter and the HTML comments emptied: numbers stay the file's. */
-  function lines(text) {
-    const out = String(text).split('\n').map((t, i) => ({ t: t.replace(/\r$/, ''), n: i + 1 }));
-    if (/^---\s*$/.test(out[0].t)) {
-      const end = out.findIndex((l, i) => i > 0 && /^---\s*$/.test(l.t));
-      if (end > 0) for (let i = 0; i <= end; i++) out[i].t = '';
+  function dropFrontmatter(out) {
+    if (!/^---\s*$/.test(out[0].t)) return;
+    const end = out.findIndex((l, i) => i > 0 && /^---\s*$/.test(l.t));
+    for (let i = 0; i <= end; i++) out[i].t = '';
+  }
+
+  /** The first comment of a line from a point on, outside its code; -1 when there is none. */
+  function commentAt(t, from, spans) {
+    let at = t.indexOf('<!--', from);
+    while (at >= 0) {
+      while (spans.length && spans[0][1] <= at) spans.shift();
+      if (!spans.length || spans[0][0] > at) return at;
+      at = t.indexOf('<!--', spans[0][1]);
     }
+    return -1;
+  }
+
+  /** Empties the comments that start on line i; returns the last line they reach. */
+  function dropComments(out, i, lastClose) {
+    let { t } = out[i];
+    let spans = codeSpans(t);
+    let kept = '';
+    let from = 0;
+    for (;;) {
+      const at = commentAt(t, from, spans);
+      const end = at < 0 ? -1 : t.indexOf('-->', at + 4);
+      if (at < 0 || (end < 0 && i >= lastClose)) { out[i].t = kept + t.slice(from); return i; } // never closed: it is text
+      kept += t.slice(from, at);
+      if (end >= 0) { from = end + 3; continue; }
+      out[i].t = kept;
+      for (i++; !out[i].t.includes('-->'); i++) out[i].t = '';
+      t = out[i].t.slice(out[i].t.indexOf('-->') + 3);
+      spans = codeSpans(t);
+      kept = '';
+      from = 0;
+    }
+  }
+
+  function lines(source) {
+    const out = String(source).split('\n').map((t, i) => ({ t: t.replace(/\r$/, ''), n: i + 1, code: false }));
+    dropFrontmatter(out);
+    let lastClose = -1;
+    out.forEach((l, i) => { if (l.t.includes('-->')) lastClose = i; });
     let mark = null;
     for (let i = 0; i < out.length; i++) {
+      if (mark) {
+        out[i].code = true;
+        if (closes(out[i].t, mark)) mark = null;
+        continue;
+      }
       const fence = FENCE.exec(out[i].t);
-      if (mark) { if (closes(out[i].t, mark)) mark = null; continue; }
-      if (fence) { mark = fence[2]; continue; }
-      if (!/^\s*<!--/.test(out[i].t)) continue;
-      let end = i;
-      while (end < out.length && !out[end].t.includes('-->')) end++;
-      if (end === out.length) continue; // never closed: it is text
-      const after = out[end].t.slice(out[end].t.indexOf('-->') + 3);
-      for (let k = i; k <= end; k++) out[k].t = '';
-      out[end].t = after;
-      i = end;
+      if (fence) { mark = fence[2]; out[i].code = true; } else if (out[i].t.includes('<!--')) i = dropComments(out, i, lastClose);
     }
     return out;
   }
 
-  // -------------------------------------------------------------- links
+  // -------------------------------------------------------------- what a line begins
 
-  function normal(p) {
-    const out = [];
-    for (const part of p.split('/')) {
-      if (part === '..') { if (!out.length) return null; out.pop(); } else if (part && part !== '.') out.push(part);
-    }
-    return out.join('/');
-  }
-  const dirOf = (p) => p.split('/').slice(0, -1).join('/');
-  const stemOf = (p) => p.split('/').pop().replace(/\.md$/i, '').toLowerCase();
-  function decoded(s) { try { return decodeURIComponent(s); } catch { return null; } }
-
-  /** The reader's file a target names: by path (from the file, or from blueprint/), then by name. */
-  function resolve(target, from, paths) {
-    const clean = decoded(String(target).split('#')[0].trim().replace(/\\/g, '/'));
-    if (!clean) return null;
-    const names = /\.md$/i.test(clean) ? [clean] : [clean, `${clean}.md`];
-    for (const name of names) {
-      for (const p of [normal(`${dirOf(from)}/${name}`), normal(name), normal(name.replace(/^\.?\/?blueprint\//, ''))]) {
-        if (p && paths.includes(p)) return p;
-      }
-    }
-    if (clean.includes('/')) return null;
-    const same = paths.filter((p) => stemOf(p) === stemOf(clean)).sort();
-    return same.find((p) => dirOf(p) === dirOf(from)) || same[0] || null;
-  }
-
-  function fileLink(path, anchor, body, ctx) {
-    if (ctx.onLink && path !== ctx.path) ctx.onLink(path);
-    return `<a href="#${esc(encodeURIComponent(path))}" data-open="${esc(path)}"${anchor ? ` data-at="${esc(slugOf(anchor))}"` : ''}>${body}</a>`;
-  }
-
-  function linkTo(target, body, ctx) {
-    const url = target.trim();
-    if (/^https?:\/\//i.test(url)) return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${body}</a>`;
-    if (/^[a-z][a-z0-9+.-]*:/i.test(url)) return body;
-    if (url.startsWith('#')) return fileLink(ctx.path, url.slice(1), body, ctx);
-    const path = resolve(url, ctx.path, ctx.paths);
-    return path ? fileLink(path, url.split('#')[1], body, ctx) : body;
-  }
-
-  // -------------------------------------------------------------- inside a block
-
-  /** Each rule is tried where its first character is; the first that matches wins. */
-  const RULES = [
-    ['\\', /\\([\\`*_{}[\]()#+\-.!|~>])/y, (m) => esc(m[1])],
-    ['`', /(`+)(?!`)([\s\S]*?[^`])\1(?!`)/y, (m, ctx) => codeOf(m[2], ctx)],
-    ['!', /!\[([^\]]*)\]\([^)]*\)/y, (m) => esc(m[1])],
-    ['[', /\[\[([^\]|#\n]+)(?:#([^\]|\n]*))?(?:\|([^\]\n]*))?\]\]/y, (m, ctx) => {
-      const path = resolve(m[1], ctx.path, ctx.paths);
-      const body = esc((m[3] || m[1]).trim());
-      return path ? fileLink(path, m[2], body, ctx) : body;
-    }],
-    ['[', /\[([^[\]]*(?:\[[^[\]]*\][^[\]]*)*)\]\(\s*<?([^()<>\s]*(?:[ \t]+[^()<>\s"]+)*(?:\([^()\s]*\)[^()\s]*)?)>?(?:\s+"[^"]*")?\s*\)/y, (m, ctx) => linkTo(m[2], inline(m[1], ctx), ctx)],
-    ['h', /https?:\/\/[^\s<>()[\]`"']+/y, (m) => {
-      const url = m[0].replace(/[.,;:!?*_~»]+$/, '');
-      return linkTo(url, esc(url), {}) + esc(m[0].slice(url.length));
-    }],
-    ['*', /\*\*(?=[^\s*])((?:[^*]|\*(?!\*))*?[^\s])\*\*(?!\*)/y, (m, ctx) => `<strong>${inline(m[1], ctx)}</strong>`],
-    ['*', /\*(?=[^\s*])([^*]*(?:\*\*[^*]+\*\*[^*]*)*)\*(?!\*)/y, (m, ctx) => (/\s$/.test(m[1]) ? null : `<em>${inline(m[1], ctx)}</em>`)],
-    ['~', /~~(?=\S)((?:[^~]|~(?!~))*?\S)~~/y, (m, ctx) => `<del>${inline(m[1], ctx)}</del>`],
-    ['_', /_(?=[^\s_])([^_]*[^\s_])_(?![\p{L}\p{N}])/yu, (m, ctx) => `<em>${inline(m[1], ctx)}</em>`],
-  ];
-  const SPECIAL = /[\\`![h*~_]/g;
-
-  function codeOf(raw, ctx) {
-    const text = /^ .*\S.* $/s.test(raw) ? raw.slice(1, -1) : raw;
-    const path = /\.md$/i.test(text.trim()) ? resolve(text.trim(), ctx.path, ctx.paths) : null;
-    const body = `<code>${esc(text.trim())}</code>`;
-    return path && path !== ctx.path ? fileLink(path, '', body, ctx) : body;
-  }
-
-  function inline(s, ctx) {
-    let out = ''; let from = 0; let i = 0;
-    while (i < s.length) {
-      SPECIAL.lastIndex = i;
-      const hit = SPECIAL.exec(s);
-      if (!hit) break;
-      i = hit.index;
-      const found = tryRules(s, i, ctx);
-      if (!found) { i += s[i] === '`' ? /^`+/.exec(s.slice(i, i + 4096))[0].length : 1; continue; }
-      out += esc(s.slice(from, i)) + found.html;
-      i = from = i + found.length;
-    }
-    return out + esc(s.slice(from));
-  }
-
-  function tryRules(s, i, ctx) {
-    // a word character before «_» or «http» makes it part of the word
-    if ((s[i] === '_' || s[i] === 'h') && i > 0 && /[\p{L}\p{N}]/u.test(s[i - 1])) return null;
-    for (const [first, re, make] of RULES) {
-      if (first !== s[i]) continue;
-      re.lastIndex = i;
-      const m = re.exec(s);
-      const html = m ? make(m, ctx) : null;
-      if (html !== null) return { html, length: m[0].length };
-    }
-    return null;
-  }
-
-  /** The words of a line, without its marks (the index of the page, the search results). */
-  const plain = (s) => s.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/g, (_, a, b) => b || a)
-    .replace(/\*\*|~~|`|(?<![\p{L}\p{N}])[*_](?=\S)|(?<=\S)[*_](?![\p{L}\p{N}])/gu, '').trim();
-
-  // -------------------------------------------------------------- blocks
-
-  const HEADING = /^ {0,3}(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/;
-  const ITEM = /^(\s*)([-*+]|\d{1,9}[.)])(?:\s+(.*)|\s*)$/;
-  const RULE = /^ {0,3}([-*_])(?:\s*\1){2,}\s*$/;
-  const ROW_RULE = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
-  const DECISION = /^([a-z0-9]+(?:-[a-z0-9]+)*)\s+(?:—|–|-{1,2})\s+(.+)$/;
-  const FIELD = /^\*\*([^*]+?):\*\*\s*([\s\S]*)$/;
+  const HEADING = /^ {0,3}(#{1,6})\s+(\S.*)$/;
+  const ITEM = /^(\s*)([-*+]|\d{1,9}[.)])(\s+|$)(.*)$/;
+  const DECISION = /^([a-z0-9]+(?:-[a-z0-9]+)*)\s+(?:—|–|--?)\s+(\S.*)$/;
+  const FIELD = /^\*\*([^*]{1,200}):\*\*(?:\s+|$)([^]*)$/;
   const CHOICE = /^\s*[-*+]\s+\*\*(?:Choice|Scelta|Reversibility|Reversibilità):\*\*/i;
-  const indentOf = (t) => /^\s*/.exec(t.replace(/\t/g, '    '))[0].length;
-  const isTable = (L, i) => i + 1 < L.length && L[i].t.includes('|') && L[i + 1].t.includes('|') && ROW_RULE.test(L[i + 1].t);
-  const startsBlock = (L, i) => HEADING.test(L[i].t) || FENCE.test(L[i].t) || ITEM.test(L[i].t) && !RULE.test(L[i].t) || RULE.test(L[i].t) || /^\s*>/.test(L[i].t) || isTable(L, i);
-  const isHard = (st, n) => (st.ctx.hard || []).includes(n);
-  const lockHtml = (st) => `<span class="oneway">${LOCK}${esc(st.ctx.words.hard)}</span>`;
-
-  function heading(L, i, st) {
-    const [, marks, raw] = HEADING.exec(L[i].t);
-    const n = marks.length;
-    const decision = n === 3 ? DECISION.exec(raw) : null;
-    let isDecision = false;
-    for (let k = i + 1; decision && k < L.length && !HEADING.test(L[k].t); k++) if (CHOICE.test(L[k].t)) isDecision = true;
-    const text = isDecision ? decision[2] : raw;
-    const base = isDecision ? decision[1] : slugOf(plain(raw)) || 'p';
-    let id = base;
-    for (let k = 2; st.ids.has(id); k++) id = `${base}-${k}`;
-    st.ids.add(id);
-    if (n > 1 && n < 5) st.toc.push({ n, id, text: plain(text) });
-    st.hidesReversibility = isDecision && isHard(st, L[i].n);
-    st.out.push(`<h${n} id="${esc(id)}" data-l="${L[i].n}">${inline(text, st.ctx)}${st.hidesReversibility ? lockHtml(st) : ''}</h${n}>`);
-    return i + 1;
-  }
-
-  function fence(L, i, st) {
-    const [, pad, mark] = FENCE.exec(L[i].t);
-    const body = [];
-    let k = i + 1;
-    while (k < L.length && !closes(L[k].t, mark)) body.push(L[k++].t.replace(new RegExp(`^\\s{0,${pad.length}}`), ''));
-    st.out.push(`<pre data-l="${L[i].n}"><code>${esc(body.join('\n'))}</code></pre>`);
-    return Math.min(k + 1, L.length);
+  const indentOf = (t) => t.length - t.trimStart().length;
+  const isFence = (t) => /^\s*(?:`{3,}[^`]*|~{3,}.*)$/.test(t);
+  const isRule = (t) => indentOf(t) < 4 && /^(?:-{3,}|\*{3,}|_{3,})$/.test(t.replace(/\s+/g, ''));
+  const isQuote = (t) => /^\s*>/.test(t);
+  const isItem = (t) => ITEM.test(t) && !isRule(t);
+  function headingOf(t) {
+    const m = HEADING.exec(t);
+    if (!m) return null;
+    const body = m[2].trimEnd();
+    let end = body.length;
+    while (body[end - 1] === '#') end--;
+    const closed = end < body.length && (end === 0 || /\s/.test(body[end - 1]));
+    return { level: m[1].length, body: closed ? body.slice(0, end).trimEnd() : body };
   }
 
   /** The cells of a row; `\|` is a bar inside a cell. */
   function cells(line) {
-    const row = line.trim().replace(/^\|/, '').replace(/(^|[^\\])\|$/, '$1');
+    let row = line.trim();
+    if (row[0] === '|') row = row.slice(1);
+    if (row.endsWith('|') && !row.endsWith('\\|')) row = row.slice(0, -1);
     return row.split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'));
+  }
+  function isTable(L, i) {
+    if (i + 1 >= L.length || !L[i].t.includes('|') || !L[i + 1].t.includes('|') || !/^[\s|:-]+$/.test(L[i + 1].t)) return false;
+    const rule = cells(L[i + 1].t);
+    return rule.length <= WIDE && rule.every((c) => /^:?-+:?$/.test(c));
+  }
+  const beginsBlock = (t) => HEADING.test(t) || isFence(t) || isItem(t) || isRule(t) || isQuote(t);
+  const startsBlock = (L, i) => beginsBlock(L[i].t) || isTable(L, i);
+
+  // -------------------------------------------------------------- the blocks
+
+  const isHard = (st, n) => st.hard.has(n);
+  const lockHtml = (st) => `<span class="oneway">${LOCK}${esc(st.ctx.words.hard)}</span>`;
+
+  function uniqueId(st, base) {
+    let k = st.ids.get(base) || 1;
+    let id = k === 1 ? base : `${base}-${k}`;
+    while (st.used.has(id)) id = `${base}-${++k}`;
+    st.ids.set(base, k);
+    st.used.add(id);
+    return id;
+  }
+
+  /** The lines whose heading is a decision: its fields come before the next heading. */
+  function decisionsOf(L) {
+    const found = new Set();
+    let has = false;
+    for (let k = L.length - 1; k >= 0; k--) {
+      if (HEADING.test(L[k].t)) { if (has) found.add(L[k].n); has = false; } else if (CHOICE.test(L[k].t)) has = true;
+    }
+    return found;
+  }
+
+  function heading(L, i, st) {
+    const { level, body } = headingOf(L[i].t);
+    const decision = level === 3 && st.decisions.has(L[i].n) ? DECISION.exec(body) : null;
+    const shown = decision ? decision[2] : body;
+    const words = plain(shown);
+    const id = uniqueId(st, decision ? decision[1] : slugOf(words) || 'p');
+    const hard = isHard(st, L[i].n);
+    if (level === 2 || level === 3) st.toc.push({ n: level, id, text: words });
+    st.page.hidesReversibility = Boolean(decision) && hard;
+    st.out.push(`<h${level} id="${esc(id)}" data-l="${L[i].n}">${inline(shown, st.ctx)}${hard ? lockHtml(st) : ''}</h${level}>`);
+    return i + 1;
+  }
+
+  function fence(L, i, st) {
+    const pad = indentOf(L[i].t);
+    const mark = /^(?:`+|~+)/.exec(L[i].t.trimStart())[0];
+    const body = [];
+    let k = i + 1;
+    for (; k < L.length && !closes(L[k].t, mark); k++) body.push(L[k].t.slice(Math.min(pad, indentOf(L[k].t))));
+    st.out.push(`<pre data-l="${L[i].n}"><code>${esc(body.join('\n'))}</code></pre>`);
+    return Math.min(k + 1, L.length);
   }
 
   function table(L, i, st) {
-    const head = cells(L[i].t);
-    const row = (l, tag) => head.map((_, k) => `<${tag}>${inline(cells(l.t)[k] || '', st.ctx)}</${tag}>`).join('');
-    let k = i + 2; let body = '';
-    for (; k < L.length && L[k].t.trim() && L[k].t.includes('|'); k++) body += `<tr data-l="${L[k].n}">${row(L[k], 'td')}</tr>`;
-    st.out.push(`<div class="tab"><table><thead><tr data-l="${L[i].n}">${row(L[i], 'th')}</tr></thead><tbody>${body}</tbody></table></div>`);
+    const head = cells(L[i].t).slice(0, WIDE);
+    const row = (l, tag) => { const c = cells(l.t); return head.map((_, k) => `<${tag}>${c[k] ? inline(c[k], st.ctx) : ''}</${tag}>`).join(''); };
+    const body = [];
+    let k = i + 2;
+    for (; k < L.length && L[k].t.includes('|') && !beginsBlock(L[k].t); k++) body.push(`<tr data-l="${L[k].n}">${row(L[k], 'td')}</tr>`);
+    st.out.push(`<div class="tab"><table><thead><tr data-l="${L[i].n}">${row(L[i], 'th')}</tr></thead><tbody>${body.join('')}</tbody></table></div>`);
     return k;
   }
 
   function quote(L, i, st) {
     const inner = [];
     let k = i;
-    for (; k < L.length && /^\s*>/.test(L[k].t); k++) inner.push({ t: L[k].t.replace(/^\s*> ?/, ''), n: L[k].n });
+    for (; k < L.length && isQuote(L[k].t); k++) inner.push({ ...L[k], t: L[k].t.replace(/^\s*> ?/, '') });
     st.out.push(`<blockquote>${nested(inner, st)}</blockquote>`);
     return k;
   }
 
   function paragraph(L, i, st) {
-    const text = [L[i].t.trim()];
+    const words = [L[i].t.trim()];
     let k = i + 1;
-    while (k < L.length && L[k].t.trim() && !startsBlock(L, k)) text.push(L[k++].t.trim());
-    st.out.push(`<p data-l="${L[i].n}">${inline(text.join(' '), st.ctx)}</p>`);
+    while (k < L.length && L[k].t.trim() && !startsBlock(L, k)) words.push(L[k++].t.trim());
+    st.out.push(`<p data-l="${L[i].n}">${inline(words.join(' '), st.ctx)}</p>`);
     return k;
   }
 
-  /** The lines of one item: its own, then those written deeper than its mark (blank ones included). */
+  /** One item: its own line, then the lines written deeper than its mark (blank ones included). */
   function itemLines(L, i) {
-    const m = ITEM.exec(L[i].t);
-    const depth = indentOf(L[i].t);
-    const inner = [{ t: m[3] || '', n: L[i].n }];
+    const [, pad, mark, space, rest] = ITEM.exec(L[i].t);
+    const inner = [{ ...L[i], t: rest }];
+    let shift = -1; // what the deeper lines lose: never more than the mark takes
     let k = i + 1;
     for (; k < L.length; k++) {
-      if (!L[k].t.trim()) { inner.push({ t: '', n: L[k].n }); continue; }
-      const deeper = indentOf(L[k].t) > depth;
-      const goesOn = L[k - 1].t.trim() && !startsBlock(L, k);
-      if (!deeper && !goesOn) break;
-      inner.push({ t: deeper ? L[k].t.replace(new RegExp(`^\\s{1,${m[1].length + m[2].length + 1}}`), '') : L[k].t, n: L[k].n });
+      const { t } = L[k];
+      if (!t.trim()) { inner.push(L[k]); continue; }
+      const deeper = indentOf(t) > pad.length;
+      const inCode = L[k].code && L[k - 1].code; // badly indented code is still this item's
+      if (!deeper && !inCode && (!L[k - 1].t.trim() || startsBlock(L, k))) break;
+      if (deeper && shift < 0) shift = Math.min(indentOf(t), pad.length + mark.length + Math.min(space.length, 4));
+      inner.push({ ...L[k], t: deeper ? t.slice(Math.min(shift, indentOf(t))) : t });
     }
-    while (inner.length > 1 && !inner[inner.length - 1].t) { inner.pop(); k--; }
+    while (inner.length > 1 && !inner[inner.length - 1].t.trim()) { inner.pop(); k--; }
     return { inner, next: k };
   }
 
-  function itemOf(inner, st) {
-    let k = 1;
-    while (k < inner.length && inner[k].t.trim() && !startsBlock(inner, k)) k++;
+  function itemOf(inner, ordered) {
+    const first = inner[0].t;
+    let k = isFence(first) || isQuote(first) || /^[-*+]\s/.test(first) ? 0 : 1;
+    while (k > 0 && k < inner.length && inner[k].t.trim() && !startsBlock(inner, k)) k++;
     const own = inner.slice(0, k).map((l) => l.t.trim());
-    const text = own.join(' ').trim();
-    const box = /^\[([ xX])\]\s+(.*)$/.exec(own[0]);
-    return { n: inner[0].n, text, own, box, field: box ? null : FIELD.exec(text), rest: inner.slice(k) };
+    const words = own.join(' ').trim();
+    const box = k ? /^\[([ xX])\]\s+(.*)$/.exec(own[0]) : null;
+    return { n: inner[0].n, words, own, box, field: box || ordered ? null : FIELD.exec(words), rest: inner.slice(k) };
   }
 
   function fieldHtml(it, st) {
     const key = it.field[1].trim();
-    if (st.hidesReversibility && /^reversibilit/i.test(key)) return '';
+    if (st.page.hidesReversibility && /^reversibilit/i.test(key)) return '';
     const kind = /^(choice|scelta)$/i.test(key) ? ' pick' : '';
-    return `<li class="field${kind}" data-l="${it.n}"><span>${esc(key)}</span><div>${inline(it.field[2], st.ctx)}${nested(it.rest, st)}</div></li>`;
+    return `<li class="field${kind}" data-l="${it.n}"><span>${inline(key, st.ctx)}</span><div>${inline(it.field[2], st.ctx)}${isHard(st, it.n) ? lockHtml(st) : ''}${nested(it.rest, st)}</div></li>`;
+  }
+
+  /** The words of a box, its explanation smaller below — unless a mark opens in one and closes in the other. */
+  function boxHtml(it, st) {
+    const more = it.own.slice(1).join(' ');
+    if (!more) return inline(it.box[2], st.ctx);
+    const whole = `${it.box[2]} ${more}`;
+    if (plain(whole) !== `${plain(it.box[2])} ${plain(more)}`) return inline(whole, st.ctx);
+    return `${inline(it.box[2], st.ctx)}<small>${inline(more, st.ctx)}</small>`;
   }
 
   function taskHtml(it, st) {
     const done = it.box[1] !== ' ';
-    const more = it.own.slice(1).join(' ');
     const svg = `<svg class="box" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="13"/>${done ? '<path d="M4 8.2l2.8 2.8L12 5"/>' : ''}</svg>`;
-    return `<li class="task${done ? ' done' : ''}" data-l="${it.n}">${svg}<div><span class="sr">${esc(done ? st.ctx.words.done : st.ctx.words.todo)}</span>${inline(it.box[2], st.ctx)}${more ? `<small>${inline(more, st.ctx)}</small>` : ''}${nested(it.rest, st)}</div></li>`;
+    return `<li class="task${done ? ' done' : ''}" data-l="${it.n}">${svg}<div><span class="sr">${esc(done ? st.ctx.words.done : st.ctx.words.todo)}</span>${boxHtml(it, st)}${nested(it.rest, st)}</div></li>`;
   }
 
   function itemHtml(it, st) {
     if (it.box) return taskHtml(it, st);
-    let body = inline(it.text, st.ctx);
-    if (isHard(st, it.n)) body = body.replace('</strong>', `</strong>${lockHtml(st)}`);
+    let body = inline(it.words, st.ctx);
+    if (isHard(st, it.n)) body = body.includes('</strong>') ? body.replace('</strong>', () => `</strong>${lockHtml(st)}`) : body + lockHtml(st);
     return `<li data-l="${it.n}">${body}${nested(it.rest, st)}</li>`;
   }
 
   function list(L, i, st) {
-    const first = ITEM.exec(L[i].t);
-    const depth = indentOf(L[i].t);
-    const ordered = /\d/.test(first[2]);
+    const [, pad, mark] = ITEM.exec(L[i].t);
+    const ordered = /\d/.test(mark);
     const items = [];
     let k = i;
     for (;;) {
       const { inner, next } = itemLines(L, k);
-      items.push(itemOf(inner, st));
+      items.push(itemOf(inner, ordered));
       k = next;
       let j = k;
       while (j < L.length && !L[j].t.trim()) j++;
-      const m = j < L.length && !RULE.test(L[j].t) ? ITEM.exec(L[j].t) : null;
-      if (!m || indentOf(L[j].t) < depth || /\d/.test(m[2]) !== ordered) break;
+      const m = j < L.length && isItem(L[j].t) ? ITEM.exec(L[j].t) : null;
+      if (!m || m[1].length < pad.length || /\d/.test(m[2]) !== ordered) break;
       k = j;
     }
     const fields = items.every((it) => it.field);
-    const tasks = !fields && items.some((it) => it.box);
-    const html = items.map((it) => (fields ? fieldHtml(it, st) : itemHtml(it, st))).join('');
-    const start = ordered ? Number.parseInt(first[2], 10) : 1;
+    const tasks = items.some((it) => it.box);
+    const start = ordered ? Number.parseInt(mark, 10) : 1;
     const attr = fields ? ' class="fields"' : tasks ? ' class="tasks"' : start !== 1 ? ` start="${start}"` : '';
     const tag = ordered ? 'ol' : 'ul';
-    st.out.push(`<${tag}${attr}>${html}</${tag}>`);
+    st.out.push(`<${tag}${attr}>${items.map((it) => (fields ? fieldHtml(it, st) : itemHtml(it, st))).join('')}</${tag}>`);
     return k;
   }
 
   function nested(L, st) {
     if (!L.length) return '';
-    const inner = { ...st, out: [] };
+    if (st.depth >= DEEP) return `<p>${esc(L.map((l) => l.t.trim()).join(' '))}</p>`;
+    const inner = { ...st, out: [], depth: st.depth + 1 };
     walk(L, inner);
     return inner.out.join('');
   }
 
   function walk(L, st) {
-    let i = 0;
-    while (i < L.length) {
+    for (let i = 0; i < L.length;) {
       const { t } = L[i];
       if (!t.trim()) i++;
-      else if (FENCE.test(t)) i = fence(L, i, st);
+      else if (isFence(t)) i = fence(L, i, st);
       else if (HEADING.test(t)) i = heading(L, i, st);
-      else if (RULE.test(t)) { st.out.push('<hr>'); i++; }
-      else if (isTable(L, i)) i = table(L, i, st);
-      else if (/^\s*>/.test(t)) i = quote(L, i, st);
-      else if (ITEM.test(t)) i = list(L, i, st);
+      else if (isRule(t)) { st.out.push('<hr>'); i++; } else if (isTable(L, i)) i = table(L, i, st);
+      else if (isQuote(t)) i = quote(L, i, st);
+      else if (isItem(t)) i = list(L, i, st);
       else i = paragraph(L, i, st);
     }
   }
 
-  function render(text, ctx) {
-    const st = { ctx, out: [], toc: [], ids: new Set(), hidesReversibility: false };
-    walk(lines(text), st);
+  /** A tab counts up to the next multiple of four, at the beginning of a line only. */
+  function spaced(t) {
+    if (!/^ *\t/.test(t)) return t;
+    const lead = /^[ \t]*/.exec(t)[0];
+    let n = 0;
+    for (const c of lead) n += c === '\t' ? 4 - (n % 4) : 1;
+    return ' '.repeat(n) + t.slice(lead.length);
+  }
+
+  function render(source, ctx) {
+    const L = lines(source).map((l) => ({ ...l, t: l.code ? l.t : spaced(l.t) }));
+    const st = { ctx, out: [], toc: [], ids: new Map(), used: new Set(), hard: new Set(ctx.hard), decisions: decisionsOf(L), depth: 0, page: { hidesReversibility: false } };
+    walk(L, st);
     return { html: st.out.join('\n'), toc: st.toc };
   }
 
   /** The other files a text names, once each. */
-  function links(text, from, paths) {
+  function links(source, from, paths) {
     const found = new Set();
-    render(text, { path: from, paths, words: { hard: '', done: '', todo: '' }, onLink: (p) => found.add(p) });
+    render(source, { path: from, paths, words: { hard: '', done: '', todo: '' }, onLink: (p) => found.add(p) });
     return [...found];
   }
 
-  const api = { render, inline, resolve, links, lines, plain, esc, slugOf, isFence: (t) => FENCE.test(t) };
+  const api = { ...text, render, links, lines, headingOf, LOCK };
   if (typeof module !== 'undefined') module.exports = api;
   else root.BlueprintMarkdown = api;
 })(typeof self !== 'undefined' ? self : this);
