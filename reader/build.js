@@ -59,10 +59,18 @@ function dataOf(projectDir, lang) {
 
 // ---------------------------------------------------------------- writing it
 
+/** A cloned project may hold a link where the page goes: nothing is ever written through one. */
+function refuseLinks(projectDir, dir) {
+  const isLink = (p) => { try { return fs.lstatSync(p).isSymbolicLink(); } catch { return false; } };
+  const through = [path.join(projectDir, 'blueprint'), dir, ...['index.html', 'stamp.js', '.gitignore'].map((n) => path.join(dir, n))].find(isLink);
+  if (through) throw new Error(`${through} is a link`);
+}
+
 /** Through a temporary file; Windows may refuse to rename over a file that is being read. */
 function writeWhole(file, text) {
   const temp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(temp, text, 'utf8');
+  fs.rmSync(temp, { force: true });
+  fs.writeFileSync(temp, text, { encoding: 'utf8', flag: 'wx' });
   try {
     fs.renameSync(temp, file);
   } catch {
@@ -82,6 +90,7 @@ function buildPage(projectDir, { lang = langOf(projectDir) } = {}) {
   data.stamp = crypto.createHash('sha1').update(JSON.stringify([data, source])).digest('hex').slice(0, 12);
   const stamp = `blueprintStamp(${JSON.stringify(data.stamp)})\n`;
   const result = { file, changed: false, pages: data.pages.length };
+  refuseLinks(projectDir, dir);
   fs.mkdirSync(dir, { recursive: true });
   if (!fs.existsSync(path.join(dir, '.gitignore'))) fs.writeFileSync(path.join(dir, '.gitignore'), '*\n', 'utf8');
   if (fs.existsSync(file) && stampLine(dir) === stamp) {

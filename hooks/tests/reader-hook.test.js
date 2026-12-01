@@ -160,3 +160,47 @@ test('the notes of the file-watcher still arrive with a page to make', () => {
   assert.match(contextOf(r), /Figlia area-admin/);
   assert.match(read(pageOf(dir)), /Figlia area-admin/);
 });
+
+// ---------------------------------------------------------------- a link where the page's folder goes
+
+/** A folder link (a junction on Windows: no special rights needed). */
+const linkFolder = (target, at) => fs.symlinkSync(target, at, process.platform === 'win32' ? 'junction' : 'dir');
+
+test('a link in place of blueprint/reader or of blueprint/: nothing is written through it', () => {
+  for (const where of ['reader', 'blueprint']) {
+    const { dir: outside } = makeProject({ vault: null });
+    const victim = where === 'reader' ? outside : path.join(outside, 'reader');
+    write(path.join(victim, 'index.html'), 'theirs');
+    write(path.join(outside, 'context.md'), '# x');
+    const { dir } = makeProject({ vault: null });
+    if (where === 'reader') { write(path.join(dir, 'blueprint', 'context.md'), '# x'); linkFolder(outside, path.join(dir, 'blueprint', 'reader')); } else linkFolder(outside, path.join(dir, 'blueprint'));
+    const before = fs.readdirSync(victim).sort();
+    const r = ran(dir);
+    assert.equal(r.status, 0);
+    assert.equal(contextOf(r), '');
+    assert.throws(() => buildPage(dir), /link/);
+    assert.equal(read(path.join(victim, 'index.html')), 'theirs');
+    assert.deepEqual(fs.readdirSync(victim).sort(), before);
+  }
+});
+
+test('a link in place of one of the files: the file it leads to is not written', (t) => {
+  for (const name of ['index.html', 'stamp.js', '.gitignore']) {
+    const dir = project({ page: false });
+    const { dir: outside } = makeProject({ vault: null });
+    const victim = write(path.join(outside, 'theirs.txt'), 'theirs');
+    fs.mkdirSync(path.join(dir, 'blueprint', 'reader'));
+    try { fs.symlinkSync(victim, path.join(dir, 'blueprint', 'reader', name), 'file'); } catch { t.skip('file links need special rights here'); return; }
+    assert.throws(() => buildPage(dir), /link/);
+    assert.equal(read(victim), 'theirs');
+  }
+});
+
+test('a project reached through a link is still a project', () => {
+  const dir = project();
+  const { dir: outside } = makeProject({ vault: null });
+  const alias = path.join(outside, 'alias');
+  linkFolder(dir, alias);
+  write(path.join(dir, 'blueprint', 'context.md'), '# Altra');
+  assert.equal(buildPage(alias, { lang: 'it' }).changed, true);
+});

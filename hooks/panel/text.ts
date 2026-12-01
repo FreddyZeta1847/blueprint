@@ -96,6 +96,7 @@ const IT = {
   notifySwitch: '🔔 Avvisami quando tocca a me', switchOn: 'attivo', switchOff: 'spento',
   statusLine: 'Blueprint · tappa {n}/{m}', statusYourTurn: 'Blueprint · tocca a te: tappa {n}',
   pushYourTurn: 'Blueprint: tocca a te nella tappa «{stage}»',
+  readFiles: 'Leggi i file', readerOpened: 'Pagina aperta nel browser.', readerFailed: 'La pagina non si è aperta: {why}',
   opened: 'Pannello di Blueprint aperto.', closed: 'Pannello di Blueprint chiuso.',
   cmdDescription: 'Apre o chiude il pannello di Blueprint (piano | sessioni | legenda)',
 }
@@ -193,6 +194,7 @@ const EN: Record<TextKey, string> = {
   notifySwitch: '🔔 Notify me when it is my turn', switchOn: 'on', switchOff: 'off',
   statusLine: 'Blueprint · stage {n}/{m}', statusYourTurn: 'Blueprint · your turn: stage {n}',
   pushYourTurn: 'Blueprint: your turn in stage «{stage}»',
+  readFiles: 'Read the files', readerOpened: 'Page opened in the browser.', readerFailed: 'The page did not open: {why}',
   opened: 'Blueprint panel opened.', closed: 'Blueprint panel closed.',
   cmdDescription: 'Opens or closes the Blueprint panel (plan | sessions | legend)',
 }

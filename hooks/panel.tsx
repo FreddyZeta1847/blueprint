@@ -8,6 +8,7 @@
  * - Elsewhere: the command /blueprint-panel [piano|sessioni] opens and closes the pane; with
  *   a plan, the pane opens by itself (option autoOpen, default on) and the status line says
  *   «Blueprint · tappa N/M» or «Blueprint · tocca a te: tappa N».
+ * - Under the tabs, «Read the files» makes and opens the reader's page (reader/).
  * - When it becomes the user's turn, one push notification (option notifyWhenWaiting).
  */
 import { atom, read, update } from 'claude-code'
@@ -22,6 +23,7 @@ import { Header } from './panel/header'
 import { renderPlanView } from './panel/plan-view'
 import { renderSessionsView } from './panel/sessions-view'
 import { renderLegendView } from './panel/legend-view'
+import { ReaderButton } from './panel/reader-button'
 import { sessionsSummary } from './panel/sessions-data'
 import { registerStatusWriter } from './panel/status-writer'
 import { registerTestRecorder } from './panel/checks'
@@ -190,6 +192,7 @@ export const register: Register = (on, options) => {
           <Button key="tab:sessioni" hotkey="s" variant={current === 'sessioni' ? 'primary' : 'secondary'} dimColor={current !== 'sessioni'} onPress={choose('sessioni')}>{tr(lang, 'sessioni')}</Button>
           <Button key="tab:legenda" hotkey="l" variant={current === 'legenda' ? 'primary' : 'secondary'} dimColor={current !== 'legenda'} onPress={choose('legenda')}>{tr(lang, 'legenda')}</Button>
         </Box>
+        {ReaderButton($, ctx)}
         {current === 'sessioni' ? await renderSessionsView($, ctx, lastPlan)
           : current === 'legenda' ? await renderLegendView($, ctx)
           : await renderPlanView($, ctx, lastPlan)}
