@@ -78,8 +78,9 @@ function writeWhole(file, text) {
   }
 }
 
-function stampLine(dir) {
-  try { return fs.readFileSync(path.join(dir, 'stamp.js'), 'utf8'); } catch { return ''; }
+/** A page that came with a cloned project is never trusted: the page itself is compared, not its stamp. */
+function isSame(file, text) {
+  try { return fs.readFileSync(file, 'utf8') === text; } catch { return false; }
 }
 
 function buildPage(projectDir, { lang = langOf(projectDir) } = {}) {
@@ -93,12 +94,13 @@ function buildPage(projectDir, { lang = langOf(projectDir) } = {}) {
   refuseLinks(projectDir, dir);
   fs.mkdirSync(dir, { recursive: true });
   if (!fs.existsSync(path.join(dir, '.gitignore'))) fs.writeFileSync(path.join(dir, '.gitignore'), '*\n', 'utf8');
-  if (fs.existsSync(file) && stampLine(dir) === stamp) {
+  const html = composeHtml(data, source);
+  if (isSame(file, html) && isSame(path.join(dir, 'stamp.js'), stamp)) {
     const now = new Date();
     fs.utimesSync(path.join(dir, 'stamp.js'), now, now); // seen: not stale any more
     return result;
   }
-  writeWhole(file, composeHtml(data, source));
+  writeWhole(file, html);
   writeWhole(path.join(dir, 'stamp.js'), stamp);
   return { ...result, changed: true };
 }

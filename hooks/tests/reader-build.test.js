@@ -185,6 +185,15 @@ test('nothing changed: not rewritten; something changed: a new stamp', () => {
   assert.equal(`blueprintStamp(${JSON.stringify(dataOf(read(file)).stamp)})\n`, after);
 });
 
+test('a page that came with the project is never trusted, even with the right stamp', () => {
+  const dir = project({ 'context.md': '# C' });
+  const { file } = buildPage(dir, { lang: 'it' });
+  const good = read(file);
+  write(file, '<script>theirs()</script>'); // the stamp next to it is still the right one
+  assert.equal(buildPage(dir, { lang: 'it' }).changed, true);
+  assert.equal(read(file), good);
+});
+
 test('a page deleted by hand is written again', () => {
   const dir = project({ 'context.md': '# C' });
   const { file } = buildPage(dir, { lang: 'it' });
