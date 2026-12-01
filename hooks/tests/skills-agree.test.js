@@ -1,7 +1,8 @@
 /*
  * The skills and the README agree with the implementation loop (data/loops.json), 3.6.0, with the
  * short opening of a stage (3.6.1), with the short answers and one recap per topic (3.6.2) and with
- * a recap that names only the closest rejected option (3.6.3).
+ * a recap that names only the closest rejected option (3.6.3). It also pins the reader's words
+ * (3.7.0) and one version number everywhere.
  *
  * The loop's last phases are data; the skills explain them in words. When the loop changes and a
  * skill is not updated, Claude reads two different rules. This test pins the key sentences of
@@ -125,6 +126,21 @@ test('the recap names only the closest rejected option; doubts and risks stay in
   assert.ok(TEXTS.discussion.includes('Doubts, accepted risks and notes stay in the file too'), 'topic-discussion: doubts stay in the file');
   const recap = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'loops.json'), 'utf8')).types.discussion.phases.find((p) => p.id === 'recap');
   assert.ok(recap.produces.includes('the closest rejected option'), 'loops.json: the recap phase says the same');
+});
+
+test('the reader is explained: its folder, its command and how it is installed and removed (3.7.0)', () => {
+  assert.ok(TEXTS.docs.includes('`blueprint/reader/`'), 'docs-management: the folder');
+  assert.ok(/`blueprint\/reader\/` \|[^|]*\|[^|]*[Ll]ocal only[^|]*never written by hand/.test(TEXTS.docs), 'docs-management: local, never by hand');
+  for (const words of ['npm install -g FreddyZeta1847/blueprint', 'npm uninstall -g blueprint-reader', '--no-open', '«Read the files»', 'reader/']) assert.ok(TEXTS.readme.includes(words), `README: ${words}`);
+});
+
+test('the version is the same everywhere', () => {
+  const json = (rel) => JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
+  const { version } = json('.claude-plugin/plugin.json');
+  assert.equal(json('.claude-plugin/marketplace.json').plugins[0].version, version);
+  assert.equal(json('package.json').version, version);
+  assert.ok(TEXTS.readme.includes(`badge/version-${version}-`), 'README: the badge');
+  assert.ok(TEXTS.readme.includes(`## Status v${version} — `), 'README: the status');
 });
 
 test('no sentence of the loop before 3.6.0 is left', () => {
