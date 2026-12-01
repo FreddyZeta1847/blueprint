@@ -1,0 +1,201 @@
+/*
+ * Tests of the reader's Markdown (reader/page/markdown.js): every element the real blueprint/
+ * folders use, the three kinds of links between files, and the safety rules (a text never becomes
+ * HTML or code, only http/https addresses and the reader's own files can be clicked).
+ *
+ * Run: node --test hooks/tests/reader-markdown.test.js
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { render, inline, resolve, links, esc, slugOf, lines } = require('../../reader/page/markdown');
+
+const PATHS = ['context.md', 'decisions.md', 'plans/soci.md', 'decisions/foundations/DB/DB.md', 'decisions/foundations/DB/DB--details.md', 'decisions/contracts/API.md', 'a/NOTE.md', 'b/NOTE.md', 'perché no.md'];
+const ctx = (over = {}) => ({ path: 'context.md', paths: PATHS, words: { hard: 'difficile da cambiare', done: 'fatto', todo: 'da fare' }, ...over });
+const html = (text, over) => render(text, ctx(over)).html;
+/** The HTML without line numbers, for short expectations. */
+const bare = (text, over) => html(text, over).replace(/ data-l="\d+"/g, '').replace(/\n/g, '');
+const at = (s, over) => inline(s, ctx(over));
+
+// ---------------------------------------------------------------- blocks
+
+test('headings: ids, unique ids, the index of the page', () => {
+  const r = render('# Uno\n## Due è qui\n## Due è qui\n##### Cinque\n', ctx());
+  assert.deepEqual(r.toc, [{ n: 2, id: 'due-e-qui', text: 'Due è qui' }, { n: 2, id: 'due-e-qui-2', text: 'Due è qui' }]);
+  assert.match(r.html, /<h1 id="uno" data-l="1">Uno<\/h1>/);
+  assert.match(r.html, /<h5 id="cinque" data-l="4">/);
+  assert.equal(new Set(r.html.match(/id="[^"]+"/g)).size, 4);
+});
+
+test('ids stay unique when a heading already carries a number', () => {
+  const ids = render('## A\n## A 2\n## A\n', ctx()).toc.map((t) => t.id);
+  assert.equal(new Set(ids).size, 3);
+});
+
+test('the index shows plain words, not markup', () => {
+  assert.equal(render('## **A** `b` [c](x) [[DB]]\n', ctx()).toc[0].text, 'A b c DB');
+});
+
+test('paragraphs join their lines; a blank line ends them', () => {
+  assert.equal(bare('uno\ndue\n\ntre'), '<p>uno due</p><p>tre</p>');
+});
+
+test('lists: bullets, numbers with their start, three levels', () => {
+  assert.equal(bare('- a\n- b'), '<ul><li>a</li><li>b</li></ul>');
+  assert.equal(bare('1. a\n2. b'), '<ol><li>a</li><li>b</li></ol>');
+  assert.equal(bare('3. a'), '<ol start="3"><li>a</li></ol>');
+  assert.equal(bare('- a\n  - b\n    - c\n- d'), '<ul><li>a<ul><li>b<ul><li>c</li></ul></li></ul></li><li>d</li></ul>');
+  assert.equal(bare('1. a\n   - b\n2. c'), '<ol><li>a<ul><li>b</li></ul></li><li>c</li></ol>');
+});
+
+test('lists: wrapped lines, a blank line between items, the paragraph after', () => {
+  assert.equal(bare('- a\n  continua\n- b'), '<ul><li>a continua</li><li>b</li></ul>');
+  assert.equal(bare('- a\n\n- b\n\nfine'), '<ul><li>a</li><li>b</li></ul><p>fine</p>');
+  assert.equal(bare('testo\n- a'), '<p>testo</p><ul><li>a</li></ul>');
+  assert.equal(bare('- a\n## T'), '<ul><li>a</li></ul><h2 id="t">T</h2>');
+});
+
+test('a list item may hold a fence', () => {
+  assert.equal(bare('- a\n  ```js\n  x < 1\n  ```\n- b'), '<ul><li>a<pre><code>x &lt; 1</code></pre></li><li>b</li></ul>');
+});
+
+test('boxes: done and to do are told by words too, the explanation goes below', () => {
+  const out = bare('- [x] A1.1 Fatto\n  spiegazione\n- [ ] A1.2 **No**');
+  assert.match(out, /^<ul class="tasks"><li class="task done">.*<span class="sr">fatto<\/span>.*A1\.1 Fatto<small>spiegazione<\/small>/);
+  assert.match(out, /<li class="task">.*<span class="sr">da fare<\/span>.*A1\.2 <strong>No<\/strong>/);
+});
+
+test('a decision: question as title, its id as anchor, its fields in a frame', () => {
+  const text = '### db-engine — Quale database?\n- **Scelta:** PostgreSQL\n- **Reversibilità:** one-way\n- **Perché:** relazionale\n  davvero\n';
+  const r = render(text, ctx({ hard: [1] }));
+  assert.match(r.html, /<h3 id="db-engine" data-l="1">Quale database\?<span class="oneway">/);
+  assert.match(r.html, /<li class="field pick" data-l="2"><span>Scelta<\/span><div>PostgreSQL<\/div><\/li>/);
+  assert.ok(!r.html.includes('one-way'), 'the mark already says it');
+  assert.match(r.html, /relazionale davvero/);
+  assert.match(html(text), /one-way/); // without the mark the line stays
+});
+
+test('a title that only looks like a decision keeps its words', () => {
+  assert.match(html('### regole — sezione due\ntesto'), /<h3 id="regole-sezione-due"[^>]*>regole — sezione due<\/h3>/);
+});
+
+test('a hard bullet of the single decisions file carries the mark', () => {
+  assert.match(html('- **Dati in Italia** — perché', { hard: [1] }), /<strong>Dati in Italia<\/strong><span class="oneway">/);
+  assert.ok(!html('- **Dati in Italia** — perché').includes('oneway'));
+});
+
+test('tables: cells, escaped bars, bars in code, missing cells', () => {
+  assert.equal(bare('| A | B |\n|---|:-:|\n| 1 | a\\|b |\n| `x\\|y` |'),
+    '<div class="tab"><table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>1</td><td>a|b</td></tr><tr><td><code>x|y</code></td><td></td></tr></tbody></table></div>');
+  assert.equal(bare('una | riga\nnormale'), '<p>una | riga normale</p>');
+});
+
+test('quotes, rules and fences', () => {
+  assert.equal(bare('> a\n> - b'), '<blockquote><p>a</p><ul><li>b</li></ul></blockquote>');
+  assert.equal(bare('a\n\n---\n\nb'), '<p>a</p><hr><p>b</p>');
+  assert.equal(bare('```mermaid\ngraph <x>\n# no\n```'), '<pre><code>graph &lt;x&gt;# no</code></pre>');
+  assert.equal(bare('~~~\n```\n~~~'), '<pre><code>```</code></pre>');
+  assert.equal(bare('````\n```\n````'), '<pre><code>```</code></pre>');
+  assert.equal(bare('```\nmai chiuso'), '<pre><code>mai chiuso</code></pre>');
+});
+
+test('the frontmatter and the HTML comments are not shown; line numbers stay those of the file', () => {
+  const text = '---\ntags: [index]\n---\n\n# T\n<!-- nota\nlunga -->\ntesto';
+  assert.equal(bare(text), '<h1 id="t">T</h1><p>testo</p>');
+  assert.match(html(text), /<h1 id="t" data-l="5">/);
+  assert.match(html(text), /<p data-l="8">/);
+  assert.match(bare('---\nmai chiuso'), /<hr><p>mai chiuso<\/p>/);
+  assert.match(bare('<!-- mai chiuso\ntesto'), /mai chiuso/);
+  assert.match(bare('```\n<!-- codice -->\n```'), /&lt;!-- codice --&gt;/);
+});
+
+test('every block, item and row carries its line', () => {
+  const out = html('# T\n\n- a\n- b\n\n| A |\n|---|\n| 1 |\n\n> q\n\np');
+  for (const n of [1, 3, 4, 8, 10, 12]) assert.ok(out.includes(`data-l="${n}"`), `line ${n}`);
+});
+
+test('nothing to show', () => {
+  assert.deepEqual(render('', ctx()), { html: '', toc: [] });
+  assert.equal(lines('a\nb').length, 2);
+});
+
+// ---------------------------------------------------------------- inside the blocks
+
+test('bold, italic, struck, code, one inside the other', () => {
+  assert.equal(at('**a *b* c** e *d*'), '<strong>a <em>b</em> c</strong> e <em>d</em>');
+  assert.equal(at('~~**a**~~'), '<del><strong>a</strong></del>');
+  assert.equal(at('`**x** <b>`'), '<code>**x** &lt;b&gt;</code>');
+  assert.equal(at('`` a`b ``'), '<code>a`b</code>');
+  assert.equal(at('2 * 3 * 4, a_b_c, _si_'), '2 * 3 * 4, a_b_c, <em>si</em>');
+  assert.equal(at('**a'), '**a');
+  assert.equal(at('\\*no\\*'), '*no*');
+});
+
+test('links between the files: Markdown, [[name]], a path in backticks', () => {
+  const to = (p) => `<a href="#${encodeURIComponent(p)}" data-open="${p}"`;
+  assert.equal(at('[il piano](plans/soci.md)'), `${to('plans/soci.md')}>il piano</a>`);
+  assert.equal(at('[x](blueprint/plans/soci.md)'), `${to('plans/soci.md')}>x</a>`);
+  assert.equal(at('[x](../plans/soci.md)', { path: 'decisions/x.md' }), `${to('plans/soci.md')}>x</a>`);
+  assert.equal(at('[[DB]]'), `${to('decisions/foundations/DB/DB.md')}>DB</a>`);
+  assert.equal(at('[[db--details|i dettagli]]'), `${to('decisions/foundations/DB/DB--details.md')}>i dettagli</a>`);
+  assert.equal(at('[[API#Forma dei dati]]'), `${to('decisions/contracts/API.md')} data-at="forma-dei-dati">API</a>`);
+  assert.equal(at('`plans/soci.md`'), `${to('plans/soci.md')}><code>plans/soci.md</code></a>`);
+  assert.equal(at('[x](perch%C3%A9%20no.md)'), `${to('perché no.md')}>x</a>`);
+  assert.equal(at('[x](#due-e-qui)'), `${to('context.md')} data-at="due-e-qui">x</a>`);
+});
+
+test('the same name in two folders: the same folder first, then the first path', () => {
+  assert.equal(resolve('NOTE', 'b/altro.md', PATHS), 'b/NOTE.md');
+  assert.equal(resolve('NOTE', 'context.md', PATHS), 'a/NOTE.md');
+});
+
+test('a link that leads nowhere is only text', () => {
+  assert.equal(at('[[MANCA]] [x](manca.md) `manca.md`'), 'MANCA x <code>manca.md</code>');
+  assert.equal(at('[x](%E0%A4%A)'), 'x');
+});
+
+test('addresses: http and https open outside, every other scheme is only text', () => {
+  const out = '<a href="https://a.it/x?b=1&amp;c=2" target="_blank" rel="noopener noreferrer">';
+  assert.equal(at('[sito](https://a.it/x?b=1&c=2)'), `${out}sito</a>`);
+  assert.equal(at('vai su https://a.it/x?b=1&c=2.'), `vai su ${out}https://a.it/x?b=1&amp;c=2</a>.`);
+  for (const bad of ['javascript:alert(1)', 'JaVaScRiPt:alert(1)', 'data:text/html,x', 'vbscript:x', 'file:///c:/x', ' javascript:x', 'java\tscript:x']) {
+    assert.ok(!at(`[x](${bad})`).includes('href'), bad);
+  }
+});
+
+test('a text never becomes HTML', () => {
+  assert.equal(at('<img src=x onerror=alert(1)>'), '&lt;img src=x onerror=alert(1)&gt;');
+  assert.ok(!at('[x](https://a.it/"onmouseover="x)').includes('"onmouseover'));
+  assert.ok(!at('[[DB|<b>x</b>]]').includes('<b>'));
+  assert.ok(!at('![<script>](x)').includes('<script>'));
+  assert.ok(!html('# <script>x</script>').includes('<script>'));
+  assert.ok(!html('| <b> |\n|---|\n| "<i>" |').includes('<i>'));
+  assert.ok(!html('- **<u>k</u>:** v').includes('<u>'));
+  // before, between and after a mark too
+  assert.equal(at('<b> **x** <i> `y` <u>'), '&lt;b&gt; <strong>x</strong> &lt;i&gt; <code>y</code> &lt;u&gt;');
+  assert.equal(at('<b> https://a.it/ <i>').match(/<[biu]>/), null);
+  // an address with a scheme is never looked up among the files, even if one is called so
+  assert.ok(!at('[x](javascript:x.md)', { paths: ['javascript:x.md'] }).includes('href'));
+  assert.equal(esc('<>&"\''),'&lt;&gt;&amp;&quot;&#39;');
+});
+
+test('an image is only its words', () => {
+  assert.equal(at('![il logo](logo.png)'), 'il logo');
+});
+
+test('links: the files a text names, once each, code fences left out', () => {
+  const text = '[[DB]] e `plans/soci.md` e [x](decisions.md) e [[DB]]\n```\n[[API]]\n```\n| [[API]] |\n|---|\n- `context.md`';
+  assert.deepEqual(links(text, 'context.md', PATHS).sort(), ['decisions.md', 'decisions/contracts/API.md', 'decisions/foundations/DB/DB.md', 'plans/soci.md'].sort());
+});
+
+test('slugOf', () => {
+  assert.equal(slugOf('Perché «no»? 3.7.0'), 'perche-no-3-7-0');
+});
+
+test('a long text with many marks is quick', () => {
+  const t = Date.now();
+  html('**a'.repeat(3000));
+  html('[a'.repeat(3000));
+  html('`'.repeat(3000) + 'x');
+  html(('- a\n' + '  '.repeat(20) + '- b\n').repeat(300));
+  assert.ok(Date.now() - t < 3000, `${Date.now() - t} ms`);
+});

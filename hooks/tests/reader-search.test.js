@@ -1,0 +1,89 @@
+/*
+ * Tests of the reader's search and of «Cited by» (reader/page/search.js): lines found by all their
+ * words, whatever the accents and the case, the line they are on, and who names whom.
+ *
+ * Run: node --test hooks/tests/reader-search.test.js
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { search, highlight, backlinks, fold } = require('../../reader/page/search');
+
+const page = (path, text) => ({ path, label: path, text });
+const PAGES = [
+  page('a.md', '---\ntags: [prenotazioni]\n---\n# Corsi\nPerché il posto è **libero**\n- [x] Prenotazioni dal telefono\n'),
+  page('b.md', '## Le prenotazioni\nnome_lungo qui\n| posto | libero |\n```\ncodice posto\n```\n'),
+];
+const at = (q, limit) => search(PAGES, q, limit).hits.map((h) => `${h.path}:${h.line}`);
+
+test('accents and case do not matter, either way', () => {
+  assert.deepEqual(at('PERCHE'), ['a.md:5']);
+  assert.deepEqual(at('perché'), ['a.md:5']);
+});
+
+test('every word must be on the line, in any order', () => {
+  assert.deepEqual(at('libero posto'), ['a.md:5', 'b.md:3']);
+  assert.deepEqual(at('libero telefono'), []);
+});
+
+test('headings first, then the order of the files; the frontmatter is not searched', () => {
+  assert.deepEqual(at('prenotazioni'), ['b.md:1', 'a.md:6']);
+});
+
+test('underscores and code are searched too', () => {
+  assert.deepEqual(at('lungo'), ['b.md:2']);
+  assert.deepEqual(at('nome_lungo'), ['b.md:2']);
+  assert.deepEqual(at('codice'), ['b.md:5']);
+});
+
+test('the text shown has no marks, and the hit says under which title it is', () => {
+  const [first] = search(PAGES, 'libero').hits;
+  assert.equal(first.text, 'Perché il posto è libero');
+  assert.equal(first.heading, 'Corsi');
+  assert.equal(search(PAGES, 'telefono').hits[0].text, 'Prenotazioni dal telefono');
+  assert.equal(search(PAGES, 'posto libero').hits[1].text, 'posto · libero');
+});
+
+test('a limit, and how many there were', () => {
+  const r = search([page('c.md', 'x\n'.repeat(50))], 'x', 40);
+  assert.equal(r.hits.length, 40);
+  assert.equal(r.total, 50);
+});
+
+test('nothing asked, nothing found', () => {
+  assert.deepEqual(search(PAGES, '   '), { hits: [], total: 0 });
+  assert.deepEqual(search([], 'x'), { hits: [], total: 0 });
+});
+
+test('highlight marks the words and escapes the rest', () => {
+  assert.equal(highlight('Perché <b> no', 'perche no'), '<mark>Perché</mark> &lt;b&gt; <mark>no</mark>');
+  assert.equal(highlight('a < b', '<'), 'a <mark>&lt;</mark> b');
+  assert.equal(highlight('niente', ''), 'niente');
+});
+
+test('highlight stays on its letters when a letter folds into none or two', () => {
+  assert.equal(highlight('a\u0301bc', 'bc'), 'a\u0301<mark>bc</mark>');
+  assert.equal(highlight('İstanbul posto', 'posto'), 'İstanbul <mark>posto</mark>');
+});
+
+test('a long line is cut around the first word found', () => {
+  const out = highlight(`${'parola '.repeat(60)}ago ${'coda '.repeat(60)}`, 'ago');
+  assert.ok(out.includes('<mark>ago</mark>'));
+  assert.ok(out.length < 260, String(out.length));
+  assert.match(out, /^… .* …$/s);
+});
+
+test('fold', () => {
+  assert.equal(fold('Città È'), 'citta e');
+});
+
+test('backlinks: the three kinds of links, no self, no doubles, in the order of the files', () => {
+  const pages = [page('x/DB.md', 'qui [[DB]]'), page('a.md', '[[DB]] [[DB]] e `x/DB.md`'), page('b.md', '[d](x/DB.md)'), page('c.md', '`x/DB.md`\n```\n[[a]]\n```')];
+  assert.deepEqual(backlinks(pages), { 'x/DB.md': ['a.md', 'b.md', 'c.md'] });
+});
+
+test('backlinks never trip on a file called like an object key', () => {
+  const pages = [page('constructor.md', 'x'), page('a.md', '[[constructor]] [[__proto__]]'), page('__proto__.md', 'y')];
+  const back = backlinks(pages);
+  assert.deepEqual(back['constructor.md'], ['a.md']);
+  assert.deepEqual(back['__proto__.md'], ['a.md']);
+});
