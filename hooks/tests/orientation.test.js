@@ -184,6 +184,15 @@ test('worktreeOf: a child folder points home; a normal checkout, no .git or a ga
   assert.equal(worktreeOf(wt), null);
 });
 
+test('of two parallel stages a child belongs to the one being worked on (issue 13)', () => {
+  const { dir } = makeProject({ vault: null });
+  const waiting = { ...BUILD, id: 'prima', name: 'Prima', phase: 'integrate', independent_parts: ['Altro'], topics: [{ name: 'Altro', done: false }] };
+  writePlan(dir, [waiting, BUILD]);
+  assert.match(contextOf(runHook('orientation.js', start(makeWorktree(dir, 'raccolta')))), /stage 2\/2 «Costruzione»/);
+  writePlan(dir, [waiting, { ...BUILD, phase: 'integrate' }]);
+  assert.match(contextOf(runHook('orientation.js', start(makeWorktree(dir, 'altro')))), /stage 1\/2 «Prima»/);
+});
+
 test('a child with no plan of its own reads the main folder\'s plan, never «No plan here»', () => {
   const { wt } = child();
   const ctx = contextOf(runHook('orientation.js', start(wt)));

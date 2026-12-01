@@ -126,6 +126,19 @@ test('two stages running: the children belong to the one built in parallel, not 
   expect(plan?.stages[0]!.kids).toBe(0)
 })
 
+test('of two parallel stages the children belong to the one being worked on (issue 13)', async () => {
+  const parallel = (id: string, phase: string) => ({ id, name: id, type: 'implementation', status: 'in_progress', phase, independent_parts: ['Backend'], topics: [{ name: 'Backend', done: false }] })
+  const indexOf = async (...phases: string[]) => {
+    const two = { ...PLAN, stages: phases.map((phase, i) => parallel(`s${i}`, phase)) }
+    return (await readPlan(fake({ 'blueprint/plan.json': JSON.stringify(two), 'data/loops.json': LOOPS }), MAIN, { kids: 2, blocked: [] }))?.parallelIndex
+  }
+  for (const phase of ['build', 'test', 'review']) expect(await indexOf('integrate', phase)).toBe(1)
+  expect(await indexOf('first_use', 'build')).toBe(1)
+  expect(await indexOf('build', 'build')).toBe(0)
+  expect(await indexOf('integrate', 'integrate')).toBe(0)
+  expect(await indexOf('integrate', 'plan')).toBe(0)
+})
+
 test('the simulated first use is Claude\'s: it runs, it does not wait for the user (3.6.0)', async () => {
   const atFirstUse = { ...PLAN, stages: PLAN.stages.map(s => (s.id === 'fb' ? { ...s, phase: 'first_use' } : s)) }
   const plan = await readPlan(fake({ 'blueprint/plan.json': JSON.stringify(atFirstUse), 'data/loops.json': LOOPS }), MAIN)

@@ -118,8 +118,11 @@ export async function readPlan($: any, main: string, sessions?: SessionsSummary)
   let current = stages.findIndex(s => s.status === 'in_progress')
   if (current < 0) current = stages.findIndex(s => s.status === 'todo')
   if (current < 0) current = Math.max(stages.length - 1, 0)
-  // the children belong to the running stage built in parallel, even when another stage runs too
-  const found = stages.findIndex(s => s.status === 'in_progress' && (s.independent_parts?.length ?? 0) > 0)
+  // the children belong to the running stage built in parallel, even when another stage runs too; of
+  // two, to the first being worked on: the other may only wait for the user's check (issue 13)
+  const inParallel = (s: RawStage) => s.status === 'in_progress' && (s.independent_parts?.length ?? 0) > 0
+  const worked = stages.findIndex(s => inParallel(s) && ['build', 'test', 'review'].includes(s.phase ?? ''))
+  const found = worked >= 0 ? worked : stages.findIndex(inParallel)
   const parallel = found >= 0 ? found : current
   const ready = await Promise.all(stages.map(s => plansReady($, main, s)))
   return {

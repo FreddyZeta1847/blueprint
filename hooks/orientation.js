@@ -159,10 +159,14 @@ function cardLines(projectDir, hasPlan, hasHead) {
 
 // ---------------------------------------------------------------- child sessions
 
-/** The stage built in parallel: the first running one with independent parts (as the panel's). */
+/**
+ * The stage built in parallel: of the running ones with independent parts, the first being worked on
+ * (one may only wait for the user's check, issue 13), else the first. The panel's rule (plan-data.ts).
+ */
 function parallelStage(plan) {
   const stages = plan && !plan.unreadable && Array.isArray(plan.stages) ? plan.stages : [];
-  return stages.find((s) => s && s.status === 'in_progress' && Array.isArray(s.independent_parts) && s.independent_parts.length > 0) || null;
+  const running = stages.filter((s) => s && s.status === 'in_progress' && Array.isArray(s.independent_parts) && s.independent_parts.length > 0);
+  return running.find((s) => ['build', 'test', 'review'].includes(s.phase)) || running[0] || null;
 }
 
 /** A child is a worktree named after a part of the parallel stage («Area admin» → area-admin). */
