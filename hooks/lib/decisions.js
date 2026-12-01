@@ -67,11 +67,61 @@ const ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 // ---------------------------------------------------------------- line-level helpers
 
-const HEADING_RE = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
-const FENCE_RE = /^\s*(```|~~~)/;
-const TITLE_RE = /^(\S+)\s+(?:—|–|-{1,2})\s+(.+)$/;
-const BULLET_RE = /^(\s*)[-*+]\s+(.*)$/;
-const KEY_VALUE_RE = /^\*{0,2}([^*:]+?)\*{0,2}\s*:\s*\*{0,2}\s*(.*?)\s*$/;
+// [^] and not a dot: a dot stops at U+2028, which a text copied from a chat may hold
+const LINE_END_RE = /\r\r\n|\r\n|\r|\n/;
+const HEADING_RE = /^(#{1,6})\s+([^]*)$/;
+const FENCE_RE = /^\s*(`{3,}|~{3,})([^]*)$/;
+const TITLE_RE = /^(\S+)\s+(?:—|–|-{1,2})\s+([^]+)$/;
+const BULLET_RE = /^(\s*)[-*+]\s+([^]*)$/;
+const KEY_RE = /^\*{0,2}([^*:]{1,80}?)\*{0,2}\s{0,9}:/;
+
+/** { level, title } of a heading line, or null; the closing hashes are not part of the title. */
+function headingOf(line) {
+  const m = HEADING_RE.exec(line);
+  if (!m) return null;
+  let body = m[2].trim();
+  let end = body.length;
+  while (body[end - 1] === '#') end--;
+  if (end === 0 || /\s/.test(body[end - 1] || '')) body = body.slice(0, end).trimEnd();
+  return { level: m[1].length, title: body };
+}
+
+/** The key a bullet begins with, and its value, or null. */
+function keyOf(words) {
+  const m = KEY_RE.exec(words.slice(0, 100));
+  return m ? { key: m[1], value: words.slice(m[0].length).trimStart().replace(/^\*{1,2}/, '').trim() } : null;
+}
+
+/** The mark of a fence that opens on this line; code closed on its own line opens nothing. */
+function opens(line) {
+  const m = FENCE_RE.exec(line);
+  return m && !(m[1][0] === '`' && m[2].includes('`')) ? m[1] : null;
+}
+
+/** A fence closes with its own mark, at least as long, alone on its line. */
+function closes(line, mark) {
+  const m = FENCE_RE.exec(line);
+  return Boolean(m) && m[1][0] === mark[0] && m[1].length >= mark.length && !m[2].trim();
+}
+
+/**
+ * Which lines are code. A fence nobody closes hides nothing: better to read a decision in what
+ * looks like code than to let one pass unseen.
+ */
+function codeLines(lines) {
+  const code = new Set();
+  const unclosed = new Set();
+  for (let i = 0; i < lines.length; i++) {
+    const mark = opens(lines[i]);
+    if (!mark || unclosed.has(mark)) continue;
+    let end = i + 1;
+    while (end < lines.length && !closes(lines[end], mark)) end++;
+    if (end === lines.length) { unclosed.add(mark); continue; } // nor will a later one of the same mark
+    for (let n = i; n <= end; n++) code.add(n);
+    i = end;
+  }
+  return code;
+}
 
 function normalizeKey(raw) {
   return raw.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -92,21 +142,16 @@ function splitList(field, value) {
 /** Split text into sections that start at a level-3 heading, skipping fenced code. */
 function headingSections(lines) {
   const sections = [];
+  const code = codeLines(lines);
   let current = null;
-  let inFence = false;
 
   lines.forEach((line, index) => {
-    if (FENCE_RE.test(line)) {
-      inFence = !inFence;
-      if (current) current.body.push({ text: '', line: index + 1 }); // a fence ends nothing, but its content is ignored
-      return;
-    }
-    if (inFence) return;
+    if (code.has(index)) return; // a fence ends nothing, but its content is ignored
 
-    const heading = line.match(HEADING_RE);
+    const heading = headingOf(line);
     if (heading) {
       if (current) sections.push(current);
-      current = heading[1].length === 3 ? { title: heading[2], line: index + 1, body: [] } : null;
+      current = heading.level === 3 ? { title: heading.title, line: index + 1, body: [] } : null;
       return;
     }
     if (current) current.body.push({ text: line, line: index + 1 });
@@ -124,10 +169,10 @@ function readFields(body) {
     const bullet = text.match(BULLET_RE);
     if (bullet) {
       const indent = bullet[1].length;
-      const kv = bullet[2].match(KEY_VALUE_RE);
-      const field = kv ? KEY_ALIASES[normalizeKey(kv[1])] : undefined;
+      const kv = keyOf(bullet[2]);
+      const field = kv ? KEY_ALIASES[normalizeKey(kv.key)] : undefined;
       if (field && (!last || indent <= last.indent)) {
-        fields[field] = { value: kv[2], items: [] };
+        fields[field] = { value: kv.value, items: [] };
         last = { field, indent };
         continue;
       }
@@ -157,7 +202,7 @@ function problem(problems, source, line, id, message) {
  */
 function parseDecisionBlocks(markdown, { source = '' } = {}) {
   const text = String(markdown || '').replace(/^﻿/, '');
-  const lines = text.split(/\r?\n/);
+  const lines = text.split(LINE_END_RE);
   const atoms = [];
   const problems = [];
   const seen = new Set();

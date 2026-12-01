@@ -215,6 +215,55 @@ test('a heading without the separator but with decision keys is a problem', () =
   assert.match(problems[0].message, /### <id> — <question>/);
 });
 
+// ---------------------------------------------------------------- texts that hid a whole block (issue 20)
+
+const BLOCK = '### db-engine — Which database?\n- **Choice:** PostgreSQL\n- **Reversibility:** two-way\n- **Decided by:** user\n- **Why:** x\n';
+const idsOf = (text) => parseDecisionBlocks(text).atoms.map((a) => a.id);
+
+test('code that opens nothing, or never closes, hides no block', () => {
+  for (const before of ['```npm i```\n', '   ```npm i```\n', '~~~\nx\n', '```\nx\n', '```js\nx\n~~~\n', '````\n```\n````\n', '```\na\n```\n~~~\n']) {
+    assert.deepEqual(idsOf(before + BLOCK), ['db-engine'], JSON.stringify(before));
+  }
+});
+
+test('a block in a real example stays an example', () => {
+  for (const [open, close] of [['```', '```'], ['~~~', '~~~'], ['```markdown', '```'], ['````', '`````'], ['  ```', '  ```']]) {
+    assert.deepEqual(idsOf(`${open}\n${BLOCK}${close}\n`), [], open);
+  }
+  assert.deepEqual(idsOf(`\`\`\`\`\n\`\`\`\n${BLOCK}\`\`\`\n\`\`\`\`\n`), [], 'a fence inside a longer one');
+  assert.deepEqual(idsOf(`\`\`\`\n${BLOCK}\`\`\`\n${BLOCK.replace('db-engine', 'other')}`), ['other']);
+});
+
+test('every line ending is one: LF, CRLF, lone CR, CR CR LF', () => {
+  for (const end of ['\n', '\r\n', '\r', '\r\r\n']) {
+    const { atoms, problems } = parseDecisionBlocks(BLOCK.replace(/\n/g, end));
+    assert.deepEqual([atoms.length, atoms[0] && atoms[0].choice, problems.length], [1, 'PostgreSQL', 0], JSON.stringify(end));
+  }
+});
+
+test('U+2028 and U+2029 end nothing: in the title, the key, the value', () => {
+  for (const c of [0x2028, 0x2029].map((n) => String.fromCharCode(n))) {
+    assert.deepEqual(idsOf(BLOCK.replace('Which database', `Which${c}database`)), ['db-engine']);
+    assert.equal(parseDecisionBlocks(BLOCK.replace('PostgreSQL', `Postgre${c}SQL`)).atoms[0].choice, 'Postgre SQL');
+  }
+});
+
+test('a title keeps its words: closing hashes go, a hash inside stays', () => {
+  const question = (t) => parseDecisionBlocks(BLOCK.replace('### db-engine — Which database?', t)).atoms[0].question;
+  assert.equal(question('### db-engine — Which database? ###'), 'Which database?');
+  assert.equal(question('### db-engine — Which C# version?'), 'Which C# version?');
+});
+
+test('very long lines are read in a moment', () => {
+  const long = 200000;
+  const texts = [`### ${'#'.repeat(long)}x`, `### ${' '.repeat(long)}x`, `- ${'*'.repeat(long)}`, `- ${'a'.repeat(long)}`, `- **Choice${' '.repeat(long)}x`, `### a ${'- '.repeat(long / 2)}`, '```\n'.repeat(1) + '~~~\n'.repeat(20000)];
+  for (const text of texts) {
+    const from = Date.now();
+    parseDecisionBlocks(`${text}\n${BLOCK}`);
+    assert.ok(Date.now() - from < 500, `${text.slice(0, 12)}… ${Date.now() - from} ms`);
+  }
+});
+
 test('unitOf maps vault-relative paths to scope, folder and unit', () => {
   assert.deepEqual(unitOf('foundations/DB/DB.md'), { scope: 'foundation', folder: 'foundations/DB', unit: 'foundations/DB' });
   assert.deepEqual(unitOf('foundations/DB/DB--details.md'), { scope: 'foundation', folder: 'foundations/DB', unit: 'foundations/DB' });

@@ -110,6 +110,77 @@ test('legacy v1: an atoms.json with one-way + agent-approved is still blocked', 
   assert.ok(denied(runHook('one-way-guard.js', payload(dir, file, 'Write', { content }))));
 });
 
+// ---------------------------------------------------------------- the single decisions file (3.7.1)
+
+const HARD = '- **Solo GitHub** — si installa da lì. Difficile da cambiare: chi lo installa dipende dal posto. Claude; 2026-12-01';
+const EASY = '- **Font dentro la pagina** — senza internet. Facile da cambiare: solo stile. Claude; 2026-12-01';
+
+/** Writes `after` over a decisions.md that holds `before`; the reason of the refusal, or null. */
+function single(after, before, file = ['blueprint', 'decisions.md']) {
+  const { dir } = makeProject({ vault: null });
+  const abs = path.join(dir, ...file);
+  if (before !== undefined) write(abs, before);
+  return denied(runHook('one-way-guard.js', payload(dir, abs, 'Write', { content: after })));
+}
+
+test('the single file: a hard decision decided by Claude is refused, and named', () => {
+  const reason = single(`# Decisioni\n\n## Lettore\n\n${EASY}\n${HARD}\n`);
+  assert.match(reason, /^\[Blueprint\] One-way floor/);
+  assert.match(reason, /«Solo GitHub»/);
+  assert.doesNotMatch(reason, /Font/);
+});
+
+test('the single file: every way Claude is written as who decided', () => {
+  const who = (tail) => single(`- **Solo GitHub** — perché sì. ${tail}\n`);
+  for (const tail of [
+    'Difficile da cambiare; Claude; 2026-12-01', 'Difficile da cambiare. Deciso da Claude; 2026-12-01', 'Difficile da cambiare; decisa da Claude, detto a Federico; 2026-12-01',
+    'one-way; decided by Claude; 2026-12-01', 'One-way; Decided by: claude; 2026-12-01', 'Hard to change — Claude (2026-12-01)', 'Difficile da cambiare; Claude.', 'Difficile da cambiare; Claude',
+  ]) assert.ok(who(tail), tail);
+});
+
+test('the single file: what must pass passes', () => {
+  const line = (tail) => `- **Solo GitHub** — perché sì. ${tail}\n`;
+  for (const tail of [
+    'Difficile da cambiare; Federico; 2026-12-01', 'Difficile da cambiare; Federico, proposto da Claude; 2026-12-01', 'one-way; decided by user; 2026-12-01',
+    'two-way; decided by Claude; 2026-12-01', 'Difficile da cambiare: Claude lo legge a ogni avvio; Federico; 2026-12-01', 'Difficile da cambiare. Claude Code lo chiede; Federico',
+    'Facile da cambiare; Claude; 2026-12-01',
+  ]) assert.equal(single(line(tail)), null, tail);
+  assert.equal(single('Difficile da cambiare; Claude; 2026-12-01\n'), null, 'no bullet, no decision');
+  assert.equal(single(`\`\`\`\n${HARD}\n\`\`\`\n`), null, 'an example');
+});
+
+test('the single file: only what this write adds; an old line may be read again or corrected', () => {
+  assert.equal(single(`${HARD}\n${EASY}\n`, `${HARD}\n`), null);
+  assert.equal(single(`${HARD.replace('si installa', 'si scarica')}\n`, `${HARD}\n`), null);
+  assert.match(single(`${HARD}\n- **Altro** — x. Difficile da cambiare; Claude\n`, `${HARD}\n`), /«Altro»/);
+  assert.ok(single(`${HARD}\n`, `${HARD.replace('Claude;', 'Federico;')}\n`), 'the decider changed into Claude');
+  assert.ok(single(`${HARD}\n`, `${HARD.replace('Difficile', 'Facile')}\n`), 'it became hard to change');
+});
+
+test('the single file: an Edit is checked on the file it makes; another decisions.md is not ours', () => {
+  const { dir } = makeProject({ vault: null });
+  const file = write(path.join(dir, 'blueprint', 'decisions.md'), `${EASY}\n`);
+  const edit = { old_string: 'Facile da cambiare: solo stile', new_string: 'Difficile da cambiare' };
+  assert.ok(denied(runHook('one-way-guard.js', payload(dir, file, 'Edit', edit))));
+  assert.equal(single(`${HARD}\n`, undefined, ['docs', 'decisions.md']), null);
+  assert.equal(single(`${HARD}\n`, undefined, ['blueprint', 'ripresa.md']), null);
+});
+
+test('issue 20: no text hides a one-way decision of claude from the guard', () => {
+  const { dir, vault } = makeProject();
+  const file = path.join(vault, 'foundations', 'DB', 'DB.md');
+  const block = ONE_WAY('claude');
+  const texts = {
+    'code closed on its own line': `\`\`\`npm i\`\`\`\n${block}`,
+    'a fence never closed': `~~~\nx\n${block}`,
+    'closed by a different mark': `\`\`\`\`\n\`\`\`\n\`\`\`\`\n${block}`,
+    'lone CR': block.replace(/\n/g, '\r'),
+    'CR CR LF': block.replace(/\n/g, '\r\r\n'),
+    'U+2028 in the title': block.replace('Which database', `Which${String.fromCharCode(0x2028)}database`),
+  };
+  for (const [name, content] of Object.entries(texts)) assert.ok(denied(runHook('one-way-guard.js', payload(dir, file, 'Write', { content }))), name);
+});
+
 test('fails open on malformed input', () => {
   for (const raw of ['', 'nope', '﻿{']) {
     const res = runHook('one-way-guard.js', null, { raw });
