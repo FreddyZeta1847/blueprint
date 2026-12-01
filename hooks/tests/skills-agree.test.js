@@ -23,10 +23,20 @@ const ROOT = path.join(__dirname, '..', '..');
 const LOOPS = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'loops.json'), 'utf8')).types;
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\s+/g, ' ');
 
+/** A skill's pieces: every Markdown file of its folder (3.7.1: the two long skills are split). */
+function piecesOf(skill, dir = '') {
+  return fs.readdirSync(path.join(ROOT, 'skills', skill, dir), { withFileTypes: true }).flatMap((e) => {
+    const rel = dir ? `${dir}/${e.name}` : e.name;
+    return e.isDirectory() ? piecesOf(skill, rel) : rel.endsWith('.md') ? [rel] : [];
+  });
+}
+const readAll = (skill) => piecesOf(skill).map((f) => read(`skills/${skill}/${f}`)).join(' ');
+const sizeOf = (skill, f) => fs.readFileSync(path.join(ROOT, 'skills', skill, f), 'utf8').replace(/\r\n/g, '\n').length;
+
 const TEXTS = {
-  createPlan: read('skills/create-plan/SKILL.md'),
+  createPlan: readAll('create-plan'),
   getContext: read('skills/get-context/SKILL.md'),
-  docs: read('skills/docs-management/SKILL.md'),
+  docs: readAll('docs-management'),
   readme: read('README.md'),
   panel: read('hooks/panel/text.ts'),
   using: read('skills/using-blueprint/SKILL.md'),
@@ -179,6 +189,41 @@ test('the README says every phase of every loop in words, with «(you)» where i
 
 test('no sentence of the loop before 3.6.0 is left', () => {
   assert.deepEqual(oldLeft(TEXTS), []);
+});
+
+// ---------------------------------------------------------------- the pieces (3.7.1)
+
+test('the two long skills are short maps; no piece is cut after a compaction (20,000 characters)', () => {
+  assert.ok(sizeOf('create-plan', 'SKILL.md') < 10000, 'create-plan');
+  assert.ok(sizeOf('docs-management', 'SKILL.md') < 7000, 'docs-management');
+  for (const skill of fs.readdirSync(path.join(ROOT, 'skills'))) {
+    for (const f of piecesOf(skill)) assert.ok(sizeOf(skill, f) < 20000, `${skill}/${f}`);
+  }
+});
+
+test('the pieces a skill names exist, and every piece is named', () => {
+  for (const skill of ['create-plan', 'docs-management']) {
+    const map = read(`skills/${skill}/SKILL.md`);
+    const pieces = piecesOf(skill).filter((f) => f !== 'SKILL.md');
+    const named = [...map.matchAll(/`((?:phases|formats)\/[\w-]+\.md|planning\.md)`/g)].map((m) => m[1]);
+    for (const f of named) assert.ok(pieces.includes(f), `${skill}: ${f} does not exist`);
+    const inFamily = (f) => f.startsWith('phases/') && map.includes('`phases/<phase>.md`') && map.includes(`\`${path.posix.basename(f, '.md')}\``);
+    for (const f of pieces) assert.ok(named.includes(f) || inFamily(f), `${skill}: nobody is told of ${f}`);
+  }
+});
+
+test('every phase of an implementation after the context check has its rules, short enough to be delivered', () => {
+  for (const { id } of LOOPS.implementation.phases.filter((p) => p.id !== 'clarify')) {
+    assert.ok(sizeOf('create-plan', `phases/${id}.md`) <= 3300, id);
+  }
+});
+
+test('a «docs-management §N» of another skill leads to a section that is there or in the map', () => {
+  const map = read('skills/docs-management/SKILL.md');
+  const others = ['create-plan', 'topic-discussion', 'get-context', 'using-blueprint', 'discovery'].map(readAll).join(' ') + read('commands/blueprint.md');
+  const numbers = [...others.matchAll(/docs-management`? §(\d+)/g)].map((m) => m[1]);
+  assert.ok(numbers.length > 5);
+  for (const n of numbers) assert.ok(map.includes(`## ${n}. `) || new RegExp(`§${n}(?:,| \\|)`).test(map), `§${n}`);
 });
 
 test('the check catches an old sentence put back', () => {

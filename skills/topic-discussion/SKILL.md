@@ -91,7 +91,7 @@ reason told to the user. Topics finished at `decision` before Blueprint 3.1.0 st
 - **Brief them** with: the card's goal and constraints, this item's scope, what is already locked
   (the areas it depends on), the user's tool answer, and the open questions. Ask for, per
   question: real options, trade-offs, a recommendation, and whether the choice is **one-way**,
-  judged with the test in `blueprint:using-blueprint` concept 3 (copy its four questions into the
+  judged with the test in `blueprint:using-blueprint` concept 1 (copy its four questions into the
   brief).
 - **Fixed points are not options.** The decisions live in the same repository as the code (hard
   rule 7). Don't let a specialist's proposal move them elsewhere.
