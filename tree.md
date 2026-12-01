@@ -15,12 +15,14 @@
 │   └── loops.json
 ├── hooks/
 │   ├── lib/
+│   │   ├── build-gate.js
 │   │   ├── card.js
 │   │   ├── common.js
 │   │   ├── decisions.js
 │   │   ├── edits.js
 │   │   ├── ignore.js
 │   │   ├── parts.js
+│   │   ├── phase-rules.js
 │   │   ├── plan.js
 │   │   ├── reader-refresh.js
 │   │   └── vault.js
@@ -70,6 +72,7 @@
 │   │   ├── tree-view.tsx
 │   │   └── types.ts
 │   ├── tests/
+│   │   ├── build-gate.test.js
 │   │   ├── decisions.test.js
 │   │   ├── file-watcher.test.js
 │   │   ├── helpers.js
@@ -77,6 +80,7 @@
 │   │   ├── one-way-guard.test.js
 │   │   ├── orientation.test.js
 │   │   ├── parts.test.js
+│   │   ├── phase-rules.test.js
 │   │   ├── plan-guard.test.js
 │   │   ├── reader-build.test.js
 │   │   ├── reader-cli.test.js
@@ -85,7 +89,8 @@
 │   │   ├── reader-pages.test.js
 │   │   ├── reader-search.test.js
 │   │   ├── skills-agree.test.js
-│   │   └── step-close.test.js
+│   │   ├── step-close.test.js
+│   │   └── subfolder.test.js
 │   ├── file-watcher.js
 │   ├── hooks.json
 │   ├── one-way-guard.js
@@ -117,10 +122,25 @@
 │   └── words.js
 ├── skills/
 │   ├── create-plan/
+│   │   ├── phases/
+│   │   │   ├── build.md
+│   │   │   ├── corrections.md
+│   │   │   ├── first_use.md
+│   │   │   ├── integrate.md
+│   │   │   ├── plan.md
+│   │   │   ├── review.md
+│   │   │   └── test.md
+│   │   ├── planning.md
 │   │   └── SKILL.md
 │   ├── discovery/
 │   │   └── SKILL.md
 │   ├── docs-management/
+│   │   ├── formats/
+│   │   │   ├── checks.md
+│   │   │   ├── decisions-folder.md
+│   │   │   ├── plain-plan.md
+│   │   │   ├── reviews.md
+│   │   │   └── templates.md
 │   │   └── SKILL.md
 │   ├── get-context/
 │   │   └── SKILL.md

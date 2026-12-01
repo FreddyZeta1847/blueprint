@@ -83,6 +83,9 @@ const OLD = [
   ['readme', 'the choice and the rejected options from what was written'],
   ['panel', 'scelta e opzioni scartate da ciò che ha scritto'],
   ['panel', 'the choice and the rejected options from what it wrote'],
+  // before 3.7.1 the page was in the person's folder
+  ['docs', 'kept in `~/.claude/blueprint/reader/`'],
+  ['readme', 'The page is in `~/.claude/blueprint/reader/`'],
 ];
 
 /** Where an old sentence is still written, as «file: sentence» lines. */
@@ -143,8 +146,9 @@ test('the recap names only the closest rejected option; doubts and risks stay in
 });
 
 test('the reader is explained: its folder, its command and how it is installed and removed (3.7.0)', () => {
-  assert.ok(TEXTS.docs.includes('`~/.claude/blueprint/reader/`'), 'docs-management: where the page is');
-  assert.ok(/outside the project[^.]*never read it as a source/.test(TEXTS.docs), 'docs-management: outside the project, no source');
+  assert.ok(TEXTS.docs.includes('`blueprint/reader/index.html`, out of git'), 'docs-management: where the page is (3.7.1)');
+  assert.ok(TEXTS.docs.includes('never read it as a source'), 'docs-management: no source');
+  assert.ok(TEXTS.readme.includes('The page is `blueprint/reader/index.html`, in the project'), 'README: where the page is (3.7.1)');
   for (const words of ['npm install -g FreddyZeta1847/blueprint', 'npm uninstall -g blueprint-reader', '--no-open', '«Read the files»', '~/.claude/blueprint/reader/']) assert.ok(TEXTS.readme.includes(words), `README: ${words}`);
 });
 

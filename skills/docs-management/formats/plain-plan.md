@@ -76,7 +76,7 @@ Sette colonne, una per giorno, con i posti liberi di ogni corso.
   by using the work («every button of the booking page works and the console stays clean», «the
   device lights up when the real doorbell rings»), not general goals. What can be checked
   automatically goes in the `Test` line instead; graphics and taste are the user's, at the check.
-- Tick a sub-task (`- [x]`) as soon as it is finished. **Each session ticks only its own section, in its
+- Tick a sub-task (`- [x]`) as soon as it is finished: the plan-guard refuses to leave `build` while a box is open. **Each session ticks only its own section, in its
   own copy of the file**: the main session in the project; a child in its own folder
   (`<worktree>/blueprint/plans/<stage id>.md`, the panel reads it there), never outside it. When
   `blueprint/` is not committed the worktree has no copy: the main session puts one there before

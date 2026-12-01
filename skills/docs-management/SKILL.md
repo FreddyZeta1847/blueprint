@@ -31,11 +31,11 @@ Everything Blueprint keeps in a project sits in one folder at the repo root:
 | `blueprint/reviews/<stage id>.json` | the main session, in the `review` phase | the findings of the review tools, one round at a time; the panel marks the ones it sends to be fixed. Local only (`.gitignore`). Format below |
 | `blueprint/notes.json` | the user (optional) | notes per stage: `{ "notes": [{ "stage": "<id>", "text": "...", "read": false }] }`. Read them when a stage opens; mark them `read` once told to the user |
 | `blueprint/decisions/` | Claude, checked by the hooks | **only decisions**: those taken in discussions, and the corrections an implementation or a delivery forces on them — filed by shared area, contract and section. Created **only when the card's `documentation` answer says a decisions folder is needed** |
-| `blueprint/decisions.md` | Claude | the **single decisions file**, when the card's `documentation` answer chose it: one `## <stage name>` section per stage, one bullet per decision (`- **<the choice>** — why; one-way/two-way; decided by user/Claude; date`). Every stage type writes here: discussions, implementation corrections, the choices a delivery's feedback rounds settle ("warmer colours, no dark backgrounds"), quick tasks. Not parsed by the hooks |
+| `blueprint/decisions.md` | Claude | the **single decisions file**, when the card's `documentation` answer chose it: one `## <stage name>` section per stage, one bullet per decision (`- **<the choice>** — why; one-way/two-way; decided by user/Claude; date`). Every stage type writes here: discussions, implementation corrections, the choices a delivery's feedback rounds settle ("warmer colours, no dark backgrounds"), quick tasks. The hooks read only one thing in it: a hard-to-change decision decided by Claude is refused |
 
 **The reader's page.** The panel's button and the `blueprint-reader` command show this folder to the
-user as a page, kept in `~/.claude/blueprint/reader/`, outside the project: it is a copy of these files,
-so never read it as a source.
+user as a page, `blueprint/reader/index.html`, out of git: it is a copy of these files, so never read it
+as a source, nor write in its folder.
 
 **Where a stage writes its decisions**, by the card's `documentation` answer: decisions folder →
 `blueprint/decisions/`; single file → `blueprint/decisions.md`; card alone → the card's
