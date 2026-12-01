@@ -3,6 +3,9 @@
 │   ├── marketplace.json
 │   └── plugin.json
 ├── assets/
+│   ├── how-it-works-phone.svg
+│   ├── how-it-works.js
+│   ├── how-it-works.svg
 │   └── logo.png
 ├── commands/
 │   ├── blueprint.md

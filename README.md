@@ -26,28 +26,18 @@ Blueprint plans and discusses. **How** a stage is built (your tools, sessions, g
 
 ## How it works
 
-```mermaid
-flowchart TD
-    A[Your request] --> C[get-context]
-    A -. code Claude does not know .-> X[Discovery reads it first]
-    X -.-> C
-    C --> B{Size?}
-    B -- tiny --> T[One line, do it]
-    B -- fits the plan --> R[Re-plan: before to after]
-    B -- new work --> K[Context card: you confirm]
-    K --> P[create-plan: the stages, you confirm]
-    R --> O
-    P --> O[Open a stage: you say OK]
-    O --> Y{Type of stage}
-    Y --> DI["discussion, for each topic:<br/>clarify, proposal,<br/>choice (you), decision,<br/>recap (you)"]
-    Y --> IM["implementation:<br/>clarify, plan (you), build,<br/>test, review, first use,<br/>check and publish (you).<br/>Until you say publish, a problem<br/>in first use or in your check<br/>goes back to build"]
-    Y --> DE["delivery:<br/>clarify, prepare,<br/>rehearse (you),<br/>deliver (you), feedback"]
-    Y --> QT["quick task:<br/>clarify, do, check,<br/>report (you)"]
-```
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/how-it-works-phone.svg">
+  <img src="assets/how-it-works.svg" width="100%" alt="From a request to a plan (get-context, its size, the card, create-plan), then the loop of the stages: open a stage, run the loop of its type, close it, next stage, until the plan is done. The steps are written below.">
+</picture>
 
-1. **Context.** `get-context` works out what a plan needs from the repo and the conversation. It asks only what is missing, then states the size, difficulty and pace. The result is the card `blueprint/context.md`, which you confirm. On code Claude does not know, `/blueprint:blueprint` first offers Discovery.
+1. **Context.** `get-context` works out what a plan needs from the repo and the conversation. It asks only what is missing, then states the size, difficulty and pace. The result is the card `blueprint/context.md`, which you confirm. On code Claude does not know, `/blueprint:blueprint` first offers Discovery. A tiny request gets no card and no plan: one line of confirmation and it is done. One that fits the plan changes it, before → after, and you confirm.
 2. **Plan.** `create-plan` proposes stages with one-line topics, built on written best practices. After your OK it writes `blueprint/plan.json`.
-3. **Stages.** Each stage runs the fixed loop of its type. Every loop starts with a context check: does Claude know enough to do this stage alone? A phase marked **(you)** waits for your answer.
+3. **Stages.** Each stage runs the fixed loop of its type. Every loop starts with a context check: does Claude know enough to do this stage alone? A phase marked **(you)** waits for your answer. When a stage closes, its result is written and the next one opens with your OK, until the plan is done.
+   - **Discussion**, for each topic: context check, proposal, choice (you), decision, recap (you).
+   - **Implementation**: context check, plan (you), build, test, review, first use, check and publish (you). Until you say publish, a problem in first use or in your check goes back to build.
+   - **Delivery**: context check, prepare, rehearse (you, optional), deliver (you), feedback.
+   - **Quick task**: context check, do, check, report (you).
 4. **Hooks.** Plain Node scripts check the plan, the decisions and the phase changes. No model is involved, so they cost nothing.
 
 ## The panel
@@ -296,7 +286,7 @@ hooks/            hooks.json, the Node hooks, lib/, tests/ (node --test hooks/te
 hooks/panel.tsx   the panel (TSX), with its parts and tests in hooks/panel/ (claude plugin test .)
 reader/           the reader: the blueprint-reader command and its page (package.json lets npm install it)
 types/            the panel's types
-assets/           the logo
+assets/           the logo, the picture of «How it works» and the script that draws it
 PROGRESS.md       log of design milestones
 TEST-FINDINGS.md  what the live test runs found, and what was fixed
 ```
