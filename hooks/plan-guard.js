@@ -6,7 +6,9 @@
  * applied), compares it with the plan on disk and enforces the stage loops of data/loops.json:
  * valid shape, known types and phases, phases that move in order (optional ones skipped only
  * with a written reason, going back only to `back_to`), `done` only after the last mandatory
- * phase, done stages untouched, no stage born done. The rules live in hooks/lib/plan.js.
+ * phase, done stages untouched, no stage born done. The rules live in hooks/lib/plan.js. Rule 7
+ * (3.7.1, hooks/lib/build-gate.js): no stage leaves `build` with an open box in its plain plan or
+ * with a child's ticks not carried over.
  *
  * Output (stdout, PreToolUse JSON): permissionDecision "deny" with the broken rules and how to
  * fix them; or "ask" when only a done stage would change (the user may have asked for it);
@@ -19,6 +21,7 @@ const path = require('path');
 const { readStdinJson, toPosix, readText } = require('./lib/common');
 const { contentAfter } = require('./lib/edits');
 const { loadLoops, validatePlan } = require('./lib/plan');
+const { gateProblems } = require('./lib/build-gate');
 
 const MAX_LISTED = 4;
 
@@ -60,6 +63,8 @@ function main() {
   const previous = onDisk === null ? null : parse(onDisk).value || null;
   const { deny, ask } = validatePlan(next.value, previous, loops);
   if (deny.length) return decide('deny', deny);
+  const gate = gateProblems(next.value, previous, path.dirname(path.dirname(abs)), loops);
+  if (gate.length) return decide('deny', gate);
   if (ask.length) return decide('ask', ask);
   return undefined;
 }
