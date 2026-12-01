@@ -69,23 +69,32 @@ In a project with a plan, Blueprint opens a pane beside the chat. It rereads `bl
 
 The plan, the decisions and the card are Markdown files. The reader turns them into one page you open in the browser: no server, no internet, no tokens. It has readable names instead of paths, links you can click, a search in every file that takes you to the line, an index, «Cited by», and two pages it makes by itself: the stages, and the decisions that are hard to change.
 
-**From the panel:** press «Read the files».
+**From the panel:** press «Read the files». Nothing to install: the plugin has it (3.7.0 or later).
 
-**From any terminal:** install the command once (it needs Node.js and git):
+**From any terminal:** the `blueprint-reader` command. The plugin does not install it, so do it once, from any folder (it needs Node.js 18 or later and git):
 
 ```
 npm install -g FreddyZeta1847/blueprint
 ```
 
-npm downloads this repository from GitHub, copies only the reader (`reader/`, `hooks/lib/`, `data/`) into its global folder and puts a `blueprint-reader` launcher next to it. That folder is in your PATH, so the command works everywhere:
+It ends with «added 1 package». Then go to a project (any folder inside it will do) and run it:
 
 ```
-blueprint-reader                  from a project, or any folder inside it
-blueprint-reader path/to/project  another project
-blueprint-reader --no-open        make the page without opening it
+cd path/to/your-project
+blueprint-reader
 ```
 
-To update it, run the install again. With the Blueprint plugin installed there is no need: the command uses the plugin's copy. To remove it: `npm uninstall -g blueprint-reader`, and delete `~/.claude/blueprint/reader/` for the pages.
+| To | Run |
+|---|---|
+| read another project | `blueprint-reader path/to/project` |
+| make the page without opening it | `blueprint-reader --no-open` |
+| see the options | `blueprint-reader --help` |
+| update the command | `npm install -g FreddyZeta1847/blueprint` |
+| remove it | `npm uninstall -g blueprint-reader` |
+
+- «`blueprint-reader` is not recognized» or «command not found»: the install above has not been run. If it has, open a new terminal; if it still fails, the folder that `npm prefix -g` prints (on Mac and Linux its `bin/`) is missing from your PATH.
+- npm downloads this repository from GitHub, copies only the reader (`reader/`, `hooks/lib/`, `data/`) into its global folder and puts a `blueprint-reader` launcher next to it. With the Blueprint plugin installed the command uses the plugin's copy, so it needs no updating of its own.
+- Removing the command leaves the pages already made: delete `~/.claude/blueprint/reader/` for those.
 
 The page is in `~/.claude/blueprint/reader/` (or in the folder `CLAUDE_CONFIG_DIR` names), one folder per project: never inside the project, because it holds all its texts. It is made only when you ask for it; from then on a hook makes it again when a file of `blueprint/` changes while Claude works, and an open page reloads by itself where you were. A file changed by hand shows up at Claude's next write or command, or when you run the command again. Mermaid diagrams stay text.
 
