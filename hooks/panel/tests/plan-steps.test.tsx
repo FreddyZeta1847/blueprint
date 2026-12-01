@@ -5,7 +5,7 @@
  * Run: claude plugin test .   (from the repository root)
  */
 import { expect, test } from 'claude-code/testing'
-import { nodeState, parseSteps, splitId } from '../plan-steps'
+import { nodeState, parseSteps, readSteps, splitId } from '../plan-steps'
 import { engine, MAIN, PANE, defaultFiles } from './harness'
 
 const PLAN = '# Piano — Frontend e backend\n\n## Area admin\n- [x] 1. Corsi e iscritti.\n- [ ] 2. Chiusure.\n- Test: un corso chiuso non si prenota.\n\n## Area clienti\n- [ ] 1. Calendario.\n- [ ] 2. Prenotazione.\n\n## Madre\n- [ ] Unione, test d\'integrazione, prova, PR.\n'
@@ -90,7 +90,7 @@ test('one session: several ## sections are its groups, one column with one runni
 
 test('in parallel, ### groups stay inside their session: one column per session, no group titles', async ($, on) => {
   const plan = PLAN.replace('## Area admin\n', '## Area admin\n### Corsi\n').replace('- [ ] 2. Chiusure.', '### Chiusure\n- [ ] 2. Chiusure.')
-  engine(on, { files: { ...defaultFiles(), 'blueprint/plans/fb.md': plan } })
+  engine(on, { files: { ...defaultFiles(), 'blueprint/plans/fb.md': plan, '.claude/worktrees/area-admin/blueprint/plans/fb.md': plan } })
   await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
   const ui = await $.ui.mount(PANE('terminal'))
   expect((await ui.findAll({ text: /^Area admin · \d+ di \d+$/ })).length).toBe(1) // the session's name with how far it is
@@ -115,7 +115,7 @@ test('desktop: each step is real text that wraps to the pane, beside a drawn mar
 })
 
 test('the open stage shows one column of steps per session; a child\'s ticks come from its worktree', async ($, on) => {
-  engine(on, { files: { ...defaultFiles(), 'blueprint/plans/fb.md': PLAN, '.claude/worktrees/area-clienti/blueprint/plans/fb.md': CHILD } })
+  engine(on, { files: { ...defaultFiles(), 'blueprint/plans/fb.md': PLAN, '.claude/worktrees/area-admin/blueprint/plans/fb.md': PLAN, '.claude/worktrees/area-clienti/blueprint/plans/fb.md': CHILD } })
   await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
   const terminal = await $.ui.mount(PANE('terminal'))
   expect(await terminal.find({ text: /^Passi$/ })).toBeDefined()
@@ -176,4 +176,51 @@ test('the plan phase shows the skeleton: letters with their words and no checkbo
   const has = async (re: RegExp) => (await ui.find({ text: re })) !== undefined
   expect([await has(/^○ A Scheda$/), await has(/^In cima al Piano\.$/), await has(/^○ B Albero$/), await has(/^Una pallina per Task\.$/)]).toEqual([true, true, true, true])
   await ui.unmount()
+})
+
+// a child works only once its worktree is there: until then the main session prepares the contract
+const PREP = PLAN.replace('## Madre\n', '## Madre\n- [ ] Contratto.\n')
+const copyIn = (wt: string) => `.claude/worktrees/${wt}/blueprint/plans/fb.md`
+async function beads($: any, on: any, files: Record<string, string>): Promise<string[]> {
+  engine(on, { files: { ...defaultFiles(), 'blueprint/plans/fb.md': PREP, ...files } })
+  await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount(PANE('terminal'))
+  const live: string[] = []
+  for (const name of ['2\\. Chiusure', '1\\. Calendario', 'Contratto', 'Unione']) {
+    if ((await ui.find({ text: new RegExp(`^│ ● ${name}`) })) !== undefined) live.push(name.replace('\\', ''))
+  }
+  await ui.unmount()
+  return live
+}
+
+test('before the children are launched, only the main session is at work (3.6.4)', async ($, on) => {
+  expect(await beads($, on, {})).toEqual(['Contratto'])
+})
+
+test('one child launched: it is at work, the other is not yet, the main session waits (3.6.4)', async ($, on) => {
+  expect(await beads($, on, { [copyIn('area-admin')]: PREP })).toEqual(['2. Chiusure'])
+})
+
+test('a worktree with no copy of the plan is a child at work all the same (3.6.4)', async ($, on) => {
+  expect(await beads($, on, { '.claude/worktrees/area-clienti/package.json': '{}' })).toEqual(['1. Calendario'])
+})
+
+test('an empty folder left by a removed worktree is no child at work (3.6.4)', async () => {
+  const stage: any = { id: 'fb', type: 'implementation', status: 'in_progress', phase: 'build', phases: [], waitingOn: [], independentParts: ['Area admin', 'Area clienti'] }
+  const fs = { read: async (p: string) => { if (p !== `${MAIN}/blueprint/plans/fb.md`) throw new Error('ENOENT'); return PREP }, list: async () => [] }
+  const live = (await readSteps({ fs }, MAIN, stage)).flatMap(s => s.steps).filter(s => s.state === 'running').map(s => s.text)
+  expect(live).toEqual(['Contratto.'])
+})
+
+test('the launched child has finished and the other is not launched yet: the main session is at work (3.6.4)', async ($, on) => {
+  expect(await beads($, on, { [copyIn('area-admin')]: PREP.replace('- [ ] 2. Chiusure', '- [x] 2. Chiusure') })).toEqual(['Contratto'])
+})
+
+test('before the build phase no step is in progress: the now card names the phase (3.6.4)', async ($, on) => {
+  for (const phase of ['clarify', 'plan', 'build']) {
+    const stage: any = { id: 'fb', type: 'implementation', status: 'in_progress', phase, phases: [], waitingOn: [], independentParts: ['Area admin', 'Area clienti'] }
+    const fs = { read: async (p: string) => { if (p !== `${MAIN}/blueprint/plans/fb.md`) throw new Error('ENOENT'); return PREP }, list: async () => { throw new Error('ENOENT') } }
+    const live = (await readSteps({ fs }, MAIN, stage)).flatMap(s => s.steps).filter(s => s.state === 'running').map(s => s.text)
+    expect(live).toEqual(phase === 'build' ? ['Contratto.'] : [])
+  }
 })

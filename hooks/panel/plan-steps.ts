@@ -144,6 +144,18 @@ function toSections(name: string, role: StepRole, groups: RawGroup[], live: Phas
   })
 }
 
+/** Nothing is being built before the build phase: the plan is still being written or approved. */
+const BEFORE_BUILD = new Set(['clarify', 'plan'])
+
+/**
+ * Whether the child has its worktree: before the launch there is none, and a removal on Windows may
+ * leave its folder behind, empty.
+ * shortcut: an old worktree still whole counts as launched, until a stage reuses a part's name.
+ */
+async function launched($: any, main: string, wt: string): Promise<boolean> {
+  return (await $.fs.list(`${main}/.claude/worktrees/${wt}`).catch(() => [])).length > 0
+}
+
 /** In progress, or stopped while the stage's phase waits for the user. */
 const liveOf = (stage: StageModel): PhaseState => (stage.phases.some(p => p.state === 'stopped') ? 'stopped' : 'running')
 
@@ -152,14 +164,14 @@ export async function readSteps($: any, main: string, stage: StageModel): Promis
   const text: string | null = await $.fs.read(`${main}/${file}`).catch(() => null)
   if (text === null) return []
   const sections = parseSteps(text)
-  const running = stage.status === 'in_progress'
+  const running = stage.status === 'in_progress' && !BEFORE_BUILD.has(stage.phase ?? '')
   if (stage.independentParts.length === 0) {
     // one session: every ## section is one of its groups
     const groups = sections.flatMap(s => s.groups.map(g => ({ ...g, title: g.title ?? (sections.length > 1 ? s.name : undefined) })))
     return toSections('', 'single', groups, running ? liveOf(stage) : null, true)
   }
   const parts = new Set(stage.independentParts.map(slug))
-  const read: { raw: RawSection; role: StepRole }[] = []
+  const read: { raw: RawSection; role: StepRole; there: boolean }[] = []
   for (const section of sections) {
     const wt = slug(section.name)
     const child = parts.has(wt) && !isMother(section.name)
@@ -169,15 +181,17 @@ export async function readSteps($: any, main: string, stage: StageModel): Promis
       const copy: string | null = await $.fs.read(`${main}/.claude/worktrees/${wt}/${file}`).catch(() => null)
       raw = (copy && parseSteps(copy).find(s => s.name === section.name)) || section
     }
-    read.push({ raw, role: child ? 'child' : 'mother' })
+    read.push({ raw, role: child ? 'child' : 'mother', there: child && (await launched($, main, wt)) })
   }
-  // the mother's own steps (merge, checks) start only once every child has finished its section
-  const childrenDone = read.every(r => r.role !== 'child' || stepsOf(r.raw).every(s => s.done))
+  // the mother waits while a child is at work; before the launch and after the last child it works.
+  // shortcut: with its preparation ticked and no child launched yet, its next step (the merge) shows
+  // as in progress until the launch: the plan has no step for it.
+  const childAtWork = read.some(r => r.there && stepsOf(r.raw).some(s => !s.done))
   const waiting = new Set(stage.waitingOn)
-  const live = (raw: RawSection, role: StepRole): PhaseState | null => {
-    if (!running || (role === 'mother' && !childrenDone)) return null
+  const live = ({ raw, role, there }: (typeof read)[number]): PhaseState | null => {
+    if (!running || (role === 'mother' ? childAtWork : !there)) return null
     if (role === 'child') return waiting.has(slug(raw.name)) ? 'stopped' : 'running'
     return liveOf(stage)
   }
-  return read.flatMap(({ raw, role }) => toSections(raw.name, role, raw.groups, live(raw, role), true))
+  return read.flatMap(r => toSections(r.raw.name, r.role, r.raw.groups, live(r), true))
 }

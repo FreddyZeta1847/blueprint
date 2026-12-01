@@ -8,7 +8,8 @@
  * and the short id for `claude attach`. State of a row:
  *   blocked — the list says `blocked`, or a tool has been running for more than 10 minutes
  *   done    — the list says `done`
- *   ended   — updatedAt older than 60 s and the session absent from the list or not running
+ *   ended   — the list had the session and no longer has it (`claude rm`), or updatedAt older
+ *             than 60 s and the session absent from the list or not running
  *   running — otherwise
  * Files with updatedAt older than 7 days are ignored; a half-written file keeps its last value.
  */
@@ -46,14 +47,16 @@ const STUCK_TOOL_MS = 10 * 60_000
 const BLOCKED_FRESH_MS = 24 * 3_600_000
 
 // shortcut: one cache per module (one project per session); keyed by main to stay correct anyway
-let listCache: { main: string; at: number; agents: Promise<Agent[]> } | null = null
+let listCache: { main: string; at: number; agents: Promise<Agent[] | null> } | null = null
+/** The sessions the list has shown: one of them missing later was removed, it is not just starting. */
+const listed = new Set<string>()
 const lastGood = new Map<string, StatusFile>()
 
 export function currentParts(plan: PlanModel | null): string[] {
   return plan?.stages[plan.parallelIndex]?.independentParts ?? []
 }
 
-async function listAgents($: any, main: string, now: number): Promise<Agent[]> {
+async function listAgents($: any, main: string, now: number): Promise<Agent[] | null> {
   // the promise is cached too, so a refresh and a redraw never run two lists at once
   if (listCache && listCache.main === main && now - listCache.at < LIST_CACHE_MS) return listCache.agents
   const agents = runList($, main)
@@ -61,12 +64,19 @@ async function listAgents($: any, main: string, now: number): Promise<Agent[]> {
   return agents
 }
 
-async function runList($: any, main: string): Promise<Agent[]> {
+/** The last list that could be read, per project: a list that fails must not change any state. */
+const lastList = new Map<string, Agent[]>()
+
+/** The sessions list; when it cannot be read, the last good one (null with none: the files alone speak). */
+async function runList($: any, main: string): Promise<Agent[] | null> {
   try {
     const out = await $.process.run(['claude', 'agents', '--json', '--all', '--cwd', main], { timeoutMs: 10_000 })
-    const parsed = JSON.parse(out?.stdout ?? '[]')
-    return Array.isArray(parsed) ? parsed : []
-  } catch { return [] } // no list: rows keep their file data, stale ones show «terminata»
+    const parsed = JSON.parse(out.stdout)
+    if (out.exitCode || !Array.isArray(parsed)) throw new Error('no sessions list')
+    for (const a of parsed) if (a?.sessionId) listed.add(a.sessionId)
+    lastList.set(main, parsed)
+  } catch { /* the last good list stays */ }
+  return lastList.get(main) ?? null
 }
 
 async function readStatus($: any, path: string): Promise<StatusFile | null> {
@@ -103,14 +113,16 @@ function agentFor(file: StatusFile, agents: Agent[], main?: string): Agent | und
   return agents.filter(here).sort((a, b) => Number((b as any).startedAt ?? 0) - Number((a as any).startedAt ?? 0))[0]
 }
 
-export function toRow(file: StatusFile, agents: Agent[], now: number, main?: string): SessionRow {
-  const agent = agentFor(file, agents, main)
+export function toRow(file: StatusFile, list: Agent[] | null, now: number, main?: string): SessionRow {
+  const agent = agentFor(file, list ?? [], main)
+  const removed = list !== null && !agent && listed.has(file.sessionId)
   const updatedAt = Date.parse(file.updatedAt)
   const toolFor = file.tool && file.since ? now - Date.parse(file.since) : 0
   // a session left «blocked» for days is dead, not waiting: only a recent file can wait for you
   const recent = now - updatedAt <= BLOCKED_FRESH_MS
   let state: RowState = 'running'
   if (agent?.state === 'done') state = 'done'
+  else if (removed) state = 'ended'
   else if (now - updatedAt > STALE_MS && !isRunning(agent) && !(agent?.state === 'blocked' && recent)) state = 'ended'
   else if ((agent?.state === 'blocked' && recent) || toolFor > STUCK_TOOL_MS) state = 'blocked'
   return {
