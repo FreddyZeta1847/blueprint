@@ -127,6 +127,19 @@ test('the consent is the person\'s, outside the project, one for each project', 
   assert.equal(isStale(b), false, 'nobody asked: nothing to do');
 });
 
+test('a blueprint/ that became a link after the consent is not even walked', (t) => {
+  const dir = project();
+  const { dir: outside } = makeProject({ vault: null });
+  write(path.join(outside, 'context.md'), '# x');
+  fs.rmSync(path.join(dir, 'blueprint'), { recursive: true });
+  fs.symlinkSync(outside, path.join(dir, 'blueprint'), process.platform === 'win32' ? 'junction' : 'dir');
+  const listed = [];
+  const list = fs.readdirSync;
+  t.mock.method(fs, 'readdirSync', (p, o) => { listed.push(String(p)); return list(p, o); });
+  assert.equal(isStale(dir), false);
+  assert.deepEqual(listed, []);
+});
+
 test('a spoiled note of the consent is as if there were none', () => {
   for (const text of ['', '{ rotto', 'null', '[]', '3']) {
     const dir = project();
@@ -153,7 +166,7 @@ test('a page that cannot be made is tried once, until something changes', () => 
 test('the page is made by another process, stopped after five seconds', () => {
   const source = read(path.join(__dirname, '..', 'lib', 'reader-refresh.js'));
   assert.match(source, /execFileSync\(process\.execPath/);
-  assert.match(source, /timeout: 5000/);
+  assert.match(source, /timeout: 5000,/);
   assert.ok(!/cli\.js|open/i.test(source.replace(/\/\*[^]*?\*\//, '')), 'it makes the page: it never opens it');
 });
 

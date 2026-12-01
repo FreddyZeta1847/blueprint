@@ -19,7 +19,7 @@ const crypto = require('crypto');
 const { readPlan } = require('../hooks/lib/common');
 const { loadLoops } = require('../hooks/lib/plan');
 const { collect, langOf, str } = require('./project');
-const { saveMade, sourceMark, readerDir, dropOrphans, writeWhole } = require('./state');
+const { saveMade, sourceMark, readerDir, isLinked, writeWhole } = require('./state');
 const { stagesOf, hardOf } = require('./plan-pages');
 const { backlinks } = require('./page/search');
 const { esc } = require('./page/inline');
@@ -74,7 +74,7 @@ function stampOf(data, source) {
 }
 
 function buildPage(projectDir, { lang = langOf(projectDir) } = {}) {
-  if (fs.lstatSync(path.join(projectDir, 'blueprint')).isSymbolicLink()) throw new Error('blueprint/ is a link');
+  if (isLinked(projectDir)) throw new Error('blueprint/ is a link');
   const dir = readerDir(projectDir);
   const file = path.join(dir, 'index.html');
   const stampFile = path.join(dir, 'stamp.svg');
@@ -89,7 +89,6 @@ function buildPage(projectDir, { lang = langOf(projectDir) } = {}) {
   if (changed) writeWhole(file, html);
   if (!isSame(stampFile, stamp)) writeWhole(stampFile, stamp);
   saveMade(projectDir, made);
-  dropOrphans();
   return { file, changed, pages: data.pages.length };
 }
 

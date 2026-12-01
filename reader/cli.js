@@ -13,7 +13,8 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { findProject, langOf, configDir } = require('./project');
+const { configDir } = require('../hooks/lib/common');
+const { findProject, langOf } = require('./project');
 const { buildPage } = require('./build');
 const { openPage } = require('./open');
 const { word } = require('./words');

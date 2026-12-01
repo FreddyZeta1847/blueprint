@@ -7,26 +7,26 @@
  *
  * - isStale(projectDir): asked for, and something is different from the last time (a file of
  *   blueprint/, the page itself, the reader's version). False when nobody asked. Dates and sizes
- *   only: no file is read.
+ *   only: no file is read, and a blueprint/ that is a link is not walked (isLinked).
  * - saveTried: the hook is about to try; if it fails, the same files are not tried again.
- * - dropOrphans: the pages of projects that are gone, with their texts, go too.
  * - writeWhole: writes a file through a temporary one, so nobody ever reads half of it.
  */
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { markdownFiles, configDir } = require('./project');
+const { configDir } = require('../hooks/lib/common');
+const { markdownFiles } = require('./project');
 const pkg = require('../package.json');
 
 const sha = (text) => crypto.createHash('sha1').update(text).digest('hex');
-const rootDir = () => path.join(configDir(), 'blueprint', 'reader');
 
 function readerDir(projectDir) {
   let real = path.resolve(projectDir);
   try { real = fs.realpathSync.native(real); } catch { /* the path as it is */ }
-  return path.join(rootDir(), sha(process.platform === 'win32' ? real.toLowerCase() : real).slice(0, 16));
+  return path.join(configDir(), 'blueprint', 'reader', sha(process.platform === 'win32' ? real.toLowerCase() : real).slice(0, 16));
 }
 const stateFile = (projectDir) => path.join(readerDir(projectDir), 'state.json');
+const isLinked = (projectDir) => fs.lstatSync(path.join(projectDir, 'blueprint')).isSymbolicLink();
 
 /** Windows may refuse to rename over a file that is being read. */
 function writeWhole(file, text) {
@@ -65,27 +65,18 @@ function readState(file) {
   }
 }
 
-function save(projectDir, source) {
+/** The page has just been written from the files `source` tells of (taken before reading them). */
+function saveMade(projectDir, source) {
   try {
-    writeWhole(stateFile(projectDir), JSON.stringify({ project: path.resolve(projectDir), seen: withPage(projectDir, source) }));
+    writeWhole(stateFile(projectDir), JSON.stringify({ seen: withPage(projectDir, source) }));
   } catch { /* without it the page is still there: it only stops keeping itself up to date */ }
 }
 
-/** The page has just been written from the files `source` tells of (taken before reading them). */
-const saveMade = save;
-const saveTried = (projectDir) => save(projectDir, sourceMark(projectDir));
+const saveTried = (projectDir) => saveMade(projectDir, sourceMark(projectDir));
 
 function isStale(projectDir) {
   const state = readState(stateFile(projectDir));
-  return Boolean(state) && state.seen !== withPage(projectDir, sourceMark(projectDir));
+  return Boolean(state) && !isLinked(projectDir) && state.seen !== withPage(projectDir, sourceMark(projectDir));
 }
 
-function dropOrphans() {
-  for (const name of fs.readdirSync(rootDir())) {
-    const dir = path.join(rootDir(), name);
-    const state = /^[0-9a-f]{16}$/.test(name) ? readState(path.join(dir, 'state.json')) : null;
-    if (state && typeof state.project === 'string' && !fs.existsSync(state.project)) try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* the next time */ }
-  }
-}
-
-module.exports = { isStale, saveMade, saveTried, sourceMark, stateFile, readerDir, rootDir, dropOrphans, writeWhole };
+module.exports = { isStale, saveMade, saveTried, sourceMark, stateFile, readerDir, isLinked, writeWhole };

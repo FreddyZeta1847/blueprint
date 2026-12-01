@@ -61,16 +61,21 @@ function isOddName(name) {
 }
 
 const MOST = 2000; // shortcut: more files than this are not shown, when a project really has them
+const FOLDERS = 500; // shortcut: nor more folders than this, for the same reason
 
-function markdownFiles(dir, at = '', found = []) {
-  let entries = [];
-  try { entries = fs.readdirSync(path.join(dir, at), { withFileTypes: true }); } catch { return found; }
-  for (const e of entries) {
-    if (found.length >= MOST) break;
-    if (isOddName(e.name)) continue;
-    const rel = at ? `${at}/${e.name}` : e.name;
-    if (e.isDirectory()) markdownFiles(dir, rel, found);
-    else if (e.isFile() && /\.md$/i.test(e.name)) found.push(rel);
+const entriesOf = (dir) => { try { return fs.readdirSync(dir, { withFileTypes: true }); } catch { return []; } };
+
+/** The files nearest to the top first: the limits never leave out the card. */
+function markdownFiles(dir) {
+  const found = [];
+  const folders = [''];
+  for (let k = 0; k < folders.length && found.length < MOST; k++) {
+    for (const e of entriesOf(path.join(dir, folders[k]))) {
+      if (isOddName(e.name)) continue;
+      const rel = folders[k] ? `${folders[k]}/${e.name}` : e.name;
+      if (e.isDirectory() && folders.length < FOLDERS) folders.push(rel);
+      else if (e.isFile() && /\.md$/i.test(e.name) && found.length < MOST) found.push(rel);
+    }
   }
   return found;
 }
@@ -153,4 +158,4 @@ function collect(projectDir, lang) {
     .map(({ key, ...page }) => page);
 }
 
-module.exports = { findProject, nearestProject, collect, langOf, markdownFiles, configDir, str };
+module.exports = { findProject, nearestProject, collect, langOf, markdownFiles, str };

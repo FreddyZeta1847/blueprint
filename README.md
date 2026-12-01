@@ -87,7 +87,7 @@ blueprint-reader --no-open        make the page without opening it
 
 To update it, run the install again. With the Blueprint plugin installed there is no need: the command uses the plugin's copy. To remove it: `npm uninstall -g blueprint-reader`, and delete `~/.claude/blueprint/reader/` for the pages.
 
-The page is in `~/.claude/blueprint/reader/`, one folder per project: never inside the project, because it holds all its texts. It is made only when you ask for it; from then on a hook makes it again when a file of `blueprint/` changes while Claude works, and an open page reloads by itself where you were. A file changed by hand shows up at Claude's next write or command, or when you run the command again. Mermaid diagrams stay text.
+The page is in `~/.claude/blueprint/reader/` (or in the folder `CLAUDE_CONFIG_DIR` names), one folder per project: never inside the project, because it holds all its texts. It is made only when you ask for it; from then on a hook makes it again when a file of `blueprint/` changes while Claude works, and an open page reloads by itself where you were. A file changed by hand shows up at Claude's next write or command, or when you run the command again. Mermaid diagrams stay text.
 
 ## Install
 

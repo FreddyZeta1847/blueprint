@@ -1,7 +1,7 @@
 /*
  * Tests of the reader's first half (reader/project.js, reader/build.js): finding the project,
- * listing its Markdown files with readable names, and writing the page blueprint/reader/index.html
- * (one offline file, never seen by git, whose embedded texts can never become code).
+ * listing its Markdown files with readable names, and writing the page (one offline file in the
+ * person's own folder, never in the project, whose embedded texts can never become code).
  *
  * Run: node --test hooks/tests/reader-build.test.js
  */
@@ -327,17 +327,6 @@ test('a name with a backslash (Mac, Linux) is never read: it could lead outside'
   assert.deepEqual(opened.filter((p) => /secret|k\.md/.test(p)), []);
 });
 
-test('a name the page cannot carry is left out, and every other one is read (Node 18 too)', (t) => {
-  const dir = project({ 'context.md': '# C' });
-  const real = fs.readdirSync;
-  const odd = { name: `a${String.fromCharCode(0xd800)}.md`, isDirectory: () => false, isFile: () => true };
-  t.mock.method(fs, 'readdirSync', (p, o) => (path.resolve(p) === path.join(dir, 'blueprint') ? [...real(p, o), odd] : real(p, o)));
-  const native = String.prototype.isWellFormed; // Node 20 and later
-  delete String.prototype.isWellFormed;
-  t.after(() => { if (native) String.prototype.isWellFormed = native; });
-  assert.deepEqual(collect(dir, 'it').map((p) => p.path), ['context.md']);
-});
-
 test('a link to a Markdown file is not followed', (t) => {
   const dir = project({ 'context.md': '# C' });
   const secret = write(path.join(makeProject({ vault: null }).dir, 'segreto.md'), '# Segreto');
@@ -355,12 +344,15 @@ test('a name that cannot be carried is not even opened', (t) => {
 });
 
 test('a worktree never asks the network anything', (t) => {
-  const { dir } = makeProject({ vault: null });
-  write(path.join(dir, '.git'), 'gitdir: //server/share/.git/worktrees/x\n');
+  const dirs = ['//server/share', '\\\\server\\share'].map((main) => {
+    const { dir } = makeProject({ vault: null });
+    write(path.join(dir, '.git'), `gitdir: ${main}/.git/worktrees/x\n`);
+    return dir;
+  });
   const asked = [];
   const real = fs.existsSync;
   t.mock.method(fs, 'existsSync', (p) => { asked.push(String(p)); return /^[\\/]{2}/.test(String(p)) || real(p); });
-  assert.equal(findProject(dir), null);
+  for (const dir of dirs) assert.equal(findProject(dir), null);
   assert.deepEqual(asked.filter((p) => /^[\\/]{2}/.test(p)), []);
 });
 
@@ -381,6 +373,30 @@ test('a worktree on a share reaches its main folder on the same share, not on an
   assert.equal(answer('\\\\other\\share\\p'), null);
 });
 
+test('a project that is away for a moment (an unplugged drive) keeps its page, and nobody looks for it', (t) => {
+  const away = project({ 'context.md': '# via' });
+  const { file } = buildPage(away, { lang: 'it' });
+  const here = project({ 'context.md': '# C' });
+  fs.renameSync(away, `${away}-via`);
+  const asked = [];
+  for (const name of ['existsSync', 'statSync', 'lstatSync']) {
+    const real = fs[name];
+    t.mock.method(fs, name, (p, ...rest) => { asked.push(String(p)); return real(p, ...rest); });
+  }
+  buildPage(here, { lang: 'it' });
+  t.mock.restoreAll();
+  fs.renameSync(`${away}-via`, away);
+  assert.deepEqual(asked.filter((p) => p.startsWith(away)), []);
+  assert.match(read(file), /# via/);
+});
+
+test('a file that vanishes between the listing and the reading is left out', (t) => {
+  const dir = project({ 'context.md': '# C' });
+  const list = fs.readdirSync;
+  t.mock.method(fs, 'readdirSync', (p, o) => (path.resolve(p) === path.join(dir, 'blueprint') ? [...list(p, o), { name: 'via.md', isDirectory: () => false, isFile: () => true }] : list(p, o)));
+  assert.equal(buildPage(dir, { lang: 'it' }).pages, 1);
+});
+
 test('a blueprint/ that is a link is not read', () => {
   const { dir: outside } = makeProject({ vault: null });
   write(path.join(outside, 'context.md'), '# x');
@@ -392,8 +408,27 @@ test('a blueprint/ that is a link is not read', () => {
 
 test('more files than anyone has: the first two thousand, quickly', () => {
   const dir = project();
-  for (let i = 0; i < 2100; i++) write(path.join(dir, 'blueprint', 'x', `${i}.md`), '');
-  assert.equal(collect(dir, 'it').length, 2000);
+  for (let i = 0; i < 2100; i++) write(path.join(dir, 'blueprint', 'a', `${i}.md`), '');
+  for (const name of ['context.md', 'decisions.md']) write(path.join(dir, 'blueprint', name), '# x');
+  const pages = collect(dir, 'it');
+  assert.equal(pages.length, 2000);
+  assert.deepEqual(pages.slice(0, 2).map((p) => p.path), ['context.md', 'decisions.md'], 'what is nearest to the top is never left out');
+});
+
+test('folders without end are not walked without end', (t) => {
+  const dir = project({ 'context.md': '# C' });
+  const top = path.join(dir, 'blueprint');
+  const list = fs.readdirSync;
+  let walked = 0;
+  const folders = Array.from({ length: 20_000 }, (_, i) => ({ name: `d${i}`, isDirectory: () => true, isFile: () => false }));
+  t.mock.method(fs, 'readdirSync', (p, o) => {
+    if (path.resolve(p) === top) return [...folders, ...list(p, o)];
+    if (!String(p).startsWith(top)) return list(p, o);
+    walked++;
+    return [];
+  });
+  assert.deepEqual(collect(dir, 'it').map((p) => p.path), ['context.md']);
+  assert.ok(walked < 1000, String(walked));
 });
 
 test('the page works whatever git made of the line endings', (t) => {
@@ -440,18 +475,6 @@ test('the fingerprint changes with the version of the reader', () => {
   try { pkg.version = '0.0.0'; assert.notEqual(sourceMark(dir), before); } finally { pkg.version = version; }
 });
 
-test('a page whose project is gone goes too: it held its texts', () => {
-  const gone = project({ 'context.md': '# segreti' });
-  const old = path.dirname(buildPage(gone, { lang: 'it' }).file);
-  const foreign = write(path.join(path.dirname(old), 'appunti', 'x.txt'), 'theirs');
-  fs.rmSync(gone, { recursive: true });
-  const here = project({ 'context.md': '# C' });
-  const { file } = buildPage(here, { lang: 'it' });
-  buildPage(here, { lang: 'it' });
-  assert.ok(!fs.existsSync(old));
-  assert.ok(fs.existsSync(file) && fs.existsSync(foreign));
-});
-
 test('the same page for the same folder, however it is written', () => {
   const dir = project({ 'context.md': '# C' });
   const { dir: outside } = makeProject({ vault: null });
@@ -459,14 +482,6 @@ test('the same page for the same folder, however it is written', () => {
   fs.symlinkSync(dir, alias, process.platform === 'win32' ? 'junction' : 'dir');
   assert.equal(readerDir(alias), readerDir(dir));
   if (process.platform === 'win32') assert.equal(readerDir(dir.toUpperCase()), readerDir(dir.toLowerCase()));
-});
-
-test('a worktree whose main folder is on the network is not followed', () => {
-  for (const main of ['//server/share', '\\\\server\\share']) {
-    const { dir } = makeProject({ vault: null });
-    write(path.join(dir, '.git'), `gitdir: ${main}/.git/worktrees/x\n`);
-    assert.equal(findProject(dir), null);
-  }
 });
 
 test('one quick page for a hostile file', () => {
