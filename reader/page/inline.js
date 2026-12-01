@@ -163,7 +163,7 @@
 
   function scan(s, ctx) {
     const out = []; const openers = [];
-    let dead = 0; // the openers below this one hold a link already: no link in a link
+    let dead = 0; // the openers below this one hold a link already: no link in a link, and never a deep tree of them
     const spans = codeSpans(s);
     let span = 0; let text = '';
     const flush = () => { if (text) out.push({ type: 'text', text }); text = ''; };

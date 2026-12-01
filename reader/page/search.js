@@ -19,13 +19,21 @@
     return md.plain(body).replace(/^[a-z0-9]+(?:-[a-z0-9]+)+ — /, '');
   }
 
+  /** A line too long to be shown whole: the part where a word asked for is. */
+  function around(l, words) {
+    const far = l.long ? words.find((w) => !fold(l.text).includes(w)) : undefined;
+    if (far === undefined) return l.text;
+    const at = l.key.indexOf(far);
+    return shown(l.long.slice(Math.max(0, at - 1000), at + 1000));
+  }
+
   function linesOf(page) {
     let heading = '';
     return md.lines(page.text).map(({ t, n, code }) => {
       const isHeading = !code && Boolean(md.headingOf(t));
       const text = shown(t);
       if (isHeading) heading = text;
-      return { n, text, isHeading, heading: isHeading ? '' : heading, key: fold(t).replace(/_/g, ' ') + ' ' + fold(text) };
+      return { n, text, long: t.length > 2000 ? t : '', isHeading, heading: isHeading ? '' : heading, key: fold(t).replace(/_/g, ' ') + ' ' + fold(text) };
     });
   }
 
@@ -43,11 +51,12 @@
     for (const page of pages) {
       for (const l of prepared(page)) {
         if (!l.text || !words.every((w) => l.key.includes(w))) continue;
-        (l.isHeading ? titles : others).push({ path: page.path, line: l.n, text: l.text, heading: l.heading });
+        (l.isHeading ? titles : others).push({ page, l });
       }
     }
     const all = [...titles, ...others];
-    return { hits: all.slice(0, limit), total: all.length };
+    const hit = ({ page, l }) => ({ path: page.path, line: l.n, text: around(l, words), heading: l.heading });
+    return { hits: all.slice(0, limit).map(hit), total: all.length };
   }
 
   /** Where each word sits in the text, letter by letter: folding may shorten or lengthen a letter. */

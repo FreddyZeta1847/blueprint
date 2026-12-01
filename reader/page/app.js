@@ -141,7 +141,7 @@
   function titleAt(id) {
     const all = $$('[id]', slot('doc'));
     const bare = (s) => s.replace(/-/g, '');
-    return all.find((e) => e.id === id || e.dataset.full === id) || all.find((e) => bare(e.id) === bare(id));
+    return all.find((e) => e.id === id) || all.find((e) => e.dataset.full === id) || all.find((e) => bare(e.id) === bare(id));
   }
   function goTo({ line, id }) {
     if (line) flash(blockAt(Number(line)));

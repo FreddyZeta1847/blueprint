@@ -30,17 +30,24 @@
     for (let i = 0; i <= end; i++) out[i].t = '';
   }
 
-  /** The first comment of a line from a point on, outside its code; -1 when there is none. */
-  function commentAt(t, from, spans) {
-    let at = t.indexOf('<!--', from);
-    let k = 0;
-    while (at >= 0) {
-      while (k < spans.length && spans[k][1] <= at) k++;
-      if (k === spans.length || spans[k][0] > at) return at;
-      at = t.indexOf('<!--', spans[k][1]);
-    }
-    return -1;
+  /** The comments of a line: each call says where the next one is from a point on, outside its code; -1 when there is none. */
+  function commentsOf(t) {
+    const spans = codeSpans(t);
+    let k = 0; // the code left behind is not looked at again
+    return (from) => {
+      let at = t.indexOf('<!--', from);
+      while (at >= 0) {
+        while (k < spans.length && spans[k][1] <= at) k++;
+        if (k === spans.length || spans[k][0] > at) return at;
+        at = t.indexOf('<!--', spans[k][1]);
+      }
+      return -1;
+    };
   }
+
+  // nothing before it but the marks of an item, of its box, of a quote
+  const STARTS = /^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s+)?|>\s*){0,9}$/;
+  const isStart = (before) => before.length < 200 && STARTS.test(before);
 
   /** How far a comment may look for its end: from the middle of a line, not past its paragraph. */
   function endOfComment(out, i, startsLine, memo) {
@@ -57,20 +64,19 @@
   /** Empties the comments that start on line i; returns the last line they reach. */
   function dropComments(out, i, memo) {
     let { t } = out[i];
-    let spans = codeSpans(t);
+    let next = commentsOf(t);
     let kept = '';
     let from = 0;
     for (;;) {
-      const at = commentAt(t, from, spans);
+      const at = next(from);
       const end = at < 0 ? -1 : t.indexOf('-->', at + 4);
-      const startsLine = !kept && /^\s*(?:[-*+>]\s*)?$/.test(t.slice(0, Math.max(0, at)).slice(0, 200));
-      if (at < 0 || (end < 0 && endOfComment(out, i, startsLine, memo) <= i)) { out[i].t = kept + t.slice(from); return i; } // never closed: it is text
+      if (at < 0 || (end < 0 && endOfComment(out, i, isStart(kept + t.slice(from, at)), memo) <= i)) { out[i].t = kept + t.slice(from); return i; } // never closed: it is text
       kept += t.slice(from, at);
       if (end >= 0) { from = end + 3; continue; }
       out[i].t = kept;
       for (i++; !out[i].t.includes('-->'); i++) out[i].t = '';
       t = out[i].t.slice(out[i].t.indexOf('-->') + 3);
-      spans = codeSpans(t);
+      next = commentsOf(t);
       kept = '';
       from = 0;
     }
@@ -97,9 +103,10 @@
 
   // -------------------------------------------------------------- what a line begins
 
-  const HEADING = /^ {0,3}(#{1,6})\s+(\S.*)$/;
-  const ITEM = /^(\s*)([-*+]|\d{1,9}[.)])(\s+|$)(.*)$/;
-  const DECISION = /^([a-z0-9]+(?:-[a-z0-9]+)*)\s+(?:—|–|--?)\s+(\S.*)$/;
+  // [^] and not a dot: a dot stops at U+2028, which a text copied from a chat may hold
+  const HEADING = /^ {0,3}(#{1,6})\s+(\S[^]*)$/;
+  const ITEM = /^(\s*)([-*+]|\d{1,9}[.)])(\s+|$)([^]*)$/;
+  const DECISION = /^([a-z0-9]+(?:-[a-z0-9]+)*)\s+(?:—|–|--?)\s+(\S[^]*)$/;
   const FIELD = /^\*\*([^*]{1,200}):\*\*\s*([^]*)$/;
   const CHOICE = /^\s*[-*+]\s+\*\*(?:Choice|Scelta|Reversibility|Reversibilità):\*\*/i;
   const indentOf = (t) => t.length - t.trimStart().length;
@@ -230,7 +237,7 @@
     while (k > 0 && k < inner.length && inner[k].t.trim() && !startsBlock(inner, k)) k++;
     const own = inner.slice(0, k).map((l) => l.t.trim());
     const words = own.join(' ').trim();
-    const box = k ? /^\[([ xX])\]\s+(.*)$/.exec(own[0]) : null;
+    const box = k ? /^\[([ xX])\]\s+([^]*)$/.exec(own[0]) : null;
     return { n: inner[0].n, words, own, box, field: box || ordered ? null : FIELD.exec(words), rest: inner.slice(k) };
   }
 

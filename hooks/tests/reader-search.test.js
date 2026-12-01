@@ -98,6 +98,14 @@ test('a long line is cut around the first word found', () => {
   assert.match(out, /^… .* …$/s);
 });
 
+test('in a line longer than what is shown, the words found are shown', () => {
+  const p = [page('l.md', `inizio ${'riga '.repeat(3000)}ago\u0020nel pagliaio ${'coda '.repeat(3000)}`)];
+  const [hit] = search(p, 'ago inizio').hits;
+  assert.match(highlight(hit.text, 'ago'), /<mark>ago<\/mark> nel pagliaio/);
+  assert.ok(hit.text.length <= 2000);
+  assert.match(search(p, 'inizio').hits[0].text, /^inizio/);
+});
+
 test('fold', () => {
   assert.equal(fold('Città È'), 'citta e');
 });

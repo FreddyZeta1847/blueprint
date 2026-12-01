@@ -301,6 +301,7 @@ test('a backtick after a backslash opens no code', () => {
   assert.equal(at('usa \\` e poi `codice` fine'), 'usa ` e poi <code>codice</code> fine');
   assert.equal(at('\\``x`'), '`<code>x</code>');
   assert.equal(at('`a\\` b'), '<code>a\\</code> b');
+  assert.equal(at('\\\\`x`'), '\\<code>x</code>', 'an even number of them hides nothing');
 });
 
 test('a comment begun in the middle of a line never swallows the rest', () => {
@@ -310,6 +311,29 @@ test('a comment begun in the middle of a line never swallows the rest', () => {
   assert.match(out, /<pre><code>A --&gt; B<\/code><\/pre><p>testo dopo<\/p>/);
   assert.equal(bare('a <!-- b\nc --> d'), '<p>a d</p>'); // the same paragraph: it is one
   assert.equal(bare('<!--\n\n# no\n\n-->\nsi'), '<p>si</p>'); // from the beginning of a line it may be long
+  assert.match(bare('a <!-- b\n\nc --> d'), /a &lt;!-- b/, 'a blank line ends the paragraph');
+  assert.match(bare('a <!-- b\n```\nc --> d\n```'), /a &lt;!-- b/, 'a fence does too');
+});
+
+test('a comment at the beginning of an item, of a box, of a quote or after another comment may be long', () => {
+  for (const before of ['1. ', '10) ', '- ', '- [ ] ', '* [x] ', '> ', '<!-- y --> ']) {
+    const out = bare(`${before}<!-- a\n\nb -->\n\nfine`);
+    assert.ok(!/&lt;!--|b --/.test(out) && out.endsWith('<p>fine</p>'), `${before}: ${out}`);
+  }
+});
+
+test('a separator inside a line (copied from a chat) hides neither a title nor an item', () => {
+  const LS = String.fromCharCode(0x2028);
+  assert.match(html(`## a${LS}b`), /^<h2 /);
+  assert.match(html(`## a${LS}`), /^<h2 /);
+  assert.match(html(`- a${LS}b`), /^<ul><li /);
+  assert.match(html(`- [x] a${LS}b`), /class="task done"/);
+  assert.match(html(`### a-b — Q${LS}x\n- **Choice:** c\n`), /<h3 id="a-b"/);
+});
+
+test('links inside links, without end, never exhaust the memory of the calls', () => {
+  const out = at(`${'['.repeat(20_000)}x${'](#)'.repeat(20_000)}`);
+  assert.equal((out.match(/<a /g) || []).length, 1);
 });
 
 test('a long paragraph and a deep list keep their links and never become HTML', () => {
@@ -329,6 +353,7 @@ test('a fence in a quote keeps what it holds, and ends with the quote', () => {
   assert.equal(bare('> ```\n> <!-- x -->\n> ```\ntesto'), '<blockquote><pre><code>&lt;!-- x --&gt;</code></pre></blockquote><p>testo</p>');
   assert.deepEqual(lines('> ```\n> a\nfuori <!-- c -->\n').map((l) => l.code), [true, true, false, false]);
   assert.equal(lines('> ```\n> a\nfuori <!-- c -->\n')[2].t, 'fuori ');
+  assert.deepEqual(lines('> ```\n> a\n> ```\n> dopo').map((l) => l.code), [true, true, true, false]);
 });
 
 test('a decision can be reached by its whole title too', () => {
@@ -351,6 +376,7 @@ test('small forms', () => {
   assert.equal(html('- a\n  ```\nx\n  ```\n- b').match(/<code>([^]*?)<\/code>/)[1], 'x');
   assert.match(html('### a-b — T\ntesto\n### c-d — D\n- **Scelta:** x\n'), /<h3 id="a-b-t"[^>]*>a-b — T<\/h3>/);
   assert.equal(resolve('NOTE', 'b/x.md', [...PATHS].reverse()), 'b/NOTE.md');
+  assert.equal(resolve('note', 'b/x.md', PATHS), 'b/NOTE.md');
   assert.equal((at('[a [b](plans/soci.md) c](decisions.md)').match(/<a /g) || []).length, 1);
 });
 
@@ -359,6 +385,7 @@ test('many pieces of code before a comment, many files with one name: quick', ()
   lines(`${'`a` '.repeat(25_000)}<!-- x -->`);
   const same = Array.from({ length: 3000 }, (_, i) => `d${i}/x.md`);
   links('[[x]] '.repeat(30_000), 'd1500/y.md', same);
+  lines('<!-- a --> `x` '.repeat(70_000)); // a megabyte of comments and code on one line
   assert.ok(Date.now() - t < 2500, `${Date.now() - t} ms`);
 });
 
@@ -370,6 +397,8 @@ test('hostile texts: linear, never a stack overflow', () => {
     mixed: '*a_b~~c'.repeat(N / 7), ticks: Array.from({ length: 400 }, (_, i) => '`'.repeat(i + 1)).join(' '), comments: '<!-- a\n'.repeat(N / 7), inline: 'a <!-- '.repeat(N / 7),
     titles: '# a\n'.repeat(N / 4), decisions: '### a — b\n'.repeat(N / 10), wide: `${'|a'.repeat(5000)}\n${'|-'.repeat(5000)}\n${'|\n'.repeat(5000)}`,
     up: `\`${'../'.repeat(N / 3)}a.md\``, quotes: '>'.repeat(5000), nested: `${'- '.repeat(5000)}a`, deep: Array.from({ length: 1500 }, (_, i) => `${' '.repeat(i)}- a`).join('\n'),
+    // just under the length that is shown as it is: they are really read
+    pairs: '*a '.repeat(33_000) + 'b_ '.repeat(30_000), apart: '` \''.repeat(66_000), open: '[a]('.repeat(49_000),
     under: '_a '.repeat(N / 3), tilde: '~~a '.repeat(N / 4), html: '<'.repeat(N), slash: '\\'.repeat(N), plain: `## ${'!['.repeat(N / 2)}`,
   };
   for (const [name, text] of Object.entries(hostile)) {
