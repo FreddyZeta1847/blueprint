@@ -15,6 +15,8 @@ const { makeProject, write, runHook, contextOf, cleanup } = require('./helpers')
 
 test.after(cleanup);
 
+// the rules of the phase (3.7.1) come after the orientation, outside its budget: phase-rules.test.js
+const withoutRules = (ctx) => ctx.split('\n[Blueprint] Stage «')[0];
 const start = (dir) => ({ session_id: 's', hook_event_name: 'SessionStart', source: 'startup', cwd: dir });
 
 function bigIndex(n) {
@@ -51,7 +53,7 @@ test('an in_progress per_stage stage: position, phase, topics, overdue deadline,
   assert.match(first, /deadline 2000-01-01 \(overdue\)/);
   assert.match(first, /2 new notes/);
   assert.doesNotMatch(ctx, /Not opened yet/);
-  assert.ok(ctx.split('\n').length <= 3, ctx);
+  assert.ok(withoutRules(ctx).split('\n').length <= 3, ctx);
 });
 
 test('a todo current stage gets the "not opened yet" line; per_step shows topics, a future deadline is not overdue', () => {
@@ -195,7 +197,7 @@ test('a child without the copy of the plain plan is told to warn the main sessio
   const ctx = contextOf(runHook('orientation.js', start(wt)));
   assert.match(ctx, /No copy of the plain plan in this folder \(blueprint\/plans\/raccolta-e-pannello\.md\)/);
   assert.match(ctx, /main session/);
-  assert.ok(ctx.length <= 1500, `context is ${ctx.length} characters`);
+  assert.ok(withoutRules(ctx).length <= 1500, `context is ${ctx.length} characters`);
 });
 
 test('with the copy, or outside the build phase, the warning is silent', () => {

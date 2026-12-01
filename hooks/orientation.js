@@ -20,6 +20,8 @@
  *     stage built in parallel: one line says so and, while it builds without its copy of the plain
  *     plan, one line tells it to warn the main session (it cannot write outside its folder). Any
  *     other worktree (the main session opened in one) only learns where the plan is;
+ *   - apart from that budget, the rules of the phase an implementation stage is in (3.7.1,
+ *     lib/phase-rules.js): a compaction takes them away, so they are told again after it.
  * The current stage is the first `in_progress` one, else the first `todo` one.
  * Errors never fail the session (exit 0).
  *
@@ -32,6 +34,7 @@ const path = require('path');
 const { readStdinJson, projectDirOf, findVaultRoot, blueprintDirOf, worktreeOf, slug, readPlan, relInside, readText, readJson, toPosix } = require('./lib/common');
 const { loadLoops, currentStage } = require('./lib/plan');
 const { readCard, openList } = require('./lib/card');
+const { deliver, ROOM } = require('./lib/phase-rules');
 
 const BUDGET = 1500;
 const LOAD_SKILL = 'Load `blueprint:using-blueprint` before any Blueprint step.';
@@ -194,15 +197,31 @@ function copyLines(wt, plan) {
 
 // ---------------------------------------------------------------- assembly
 
-function buildContext(projectDir) {
-  // a child reads the main folder's live plan (only the main session writes it; its own copy, if
-  // blueprint/ is committed, is as old as its first commit). Any other worktree (the main session
-  // opened in one) keeps its own plan, and falls back to the main folder's when it has none.
+/**
+ * The plan this session goes by. A child reads the main folder's live plan (only the main session
+ * writes it; its own copy, if blueprint/ is committed, is as old as its first commit). Any other
+ * worktree (the main session opened in one) keeps its own plan, and falls back to the main folder's
+ * when it has none.
+ */
+function planFor(projectDir) {
   const wt = worktreeOf(projectDir);
   const mainPlan = wt ? readPlan(wt.main) : null;
   const ownPlan = readPlan(projectDir);
   const plan = isChild(wt, mainPlan) ? mainPlan : ownPlan || mainPlan;
-  const own = Boolean(plan) && plan === ownPlan;
+  return { wt, plan, own: Boolean(plan) && plan === ownPlan };
+}
+
+/** The rules of the phase the work is in (3.7.1): told at every start, and at a resume only if never told. */
+function phaseRules(input, projectDir, room) {
+  const { wt, plan } = planFor(projectDir);
+  if (!plan || plan.unreadable) return [];
+  const stages = isChild(wt, plan) ? [parallelStage(plan)] : plan.stages;
+  const options = { session: input && input.session_id, dir: projectDir, always: !input || input.source !== 'resume', room };
+  return deliver(stages, options).map((text) => `[Blueprint] ${text}`);
+}
+
+function buildContext(projectDir) {
+  const { wt, plan, own } = planFor(projectDir);
   const planDir = plan && !own ? wt.main : projectDir;
   const vaultRoot = findVaultRoot(projectDir);
   let lines = [];
@@ -221,7 +240,10 @@ function buildContext(projectDir) {
 try {
   const input = readStdinJson();
   const projectDir = projectDirOf(input);
-  const additionalContext = buildContext(projectDir);
+  const orientation = buildContext(projectDir);
+  let rules = [];
+  try { rules = phaseRules(input, projectDir, ROOM - orientation.length); } catch { /* never fail the session */ }
+  const additionalContext = [orientation, ...rules].filter(Boolean).join('\n');
   if (additionalContext) {
     process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));
   }
