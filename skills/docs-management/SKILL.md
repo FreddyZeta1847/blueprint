@@ -92,8 +92,11 @@ Sette colonne, una per giorno, con i posti liberi di ogni corso.
   main session's merge letter has no `Test` line). Test, review, first use and the pull request
   are phases of the loop, never letters or Tasks (`blueprint:create-plan` §7).
 - **A `## ` section is a session**: one per independent part, named **exactly as the part in
-  `plan.json`**, plus `## Madre` (in English `## Mother`) for the main session's own letters. A
-  stage built in one session has no `## ` section: it starts with its letters.
+  `plan.json`** (no «Figlia …» or other word added), plus `## Madre` (in English `## Mother`) for the
+  main session's own letters. The child's worktree is the part's name in lowercase with dashes
+  («Corsi e orari» → `corsi-e-orari`, no word dropped). With another title the panel draws the section as the main session's work; with
+  another worktree it never reads the child's ticks. A `[Blueprint]` note says so when the file is
+  written with Write or Edit, or when a plain `claude --bg -w <name>` command launches the child. A stage built in one session has no `## ` section: it starts with its letters.
 - **The older format still reads**: letters with checkbox steps and no `#### ` Tasks are drawn as a
   plain column. New plans use the four levels.
 - **A `Test` line says which tests are its group's**, in parentheses: the command that runs only
@@ -373,7 +376,7 @@ conversation, since it is the only writer.
 | `orientation` | SessionStart | A few lines: current stage, phase, deadline, new notes; a discussion to resume; a draft card to resume; with no plan, "new requests start with get-context" |
 | `plan-guard` | PreToolUse on `blueprint/plan.json` | Refuses a plan that breaks the shape (topics included), the loop order or a skip without a reason; asks before a done stage changes |
 | `one-way-guard` | PreToolUse on the decisions folder | Refuses a `one-way` block with `Decided by: claude` |
-| `file-watcher` | PostToolUse | Reads the decision blocks and runs the checks (§10), keeps the audit |
+| `file-watcher` | PostToolUse | Reads the decision blocks and runs the checks (§10), keeps the audit; notes the plan titles and the worktrees that are no part of a parallel stage |
 | `step-close` | Stop | At the end of a turn: is the context card still a draft, is a phase finished, did the work change a written decision? |
 
 **Findings are presented, never resolved alone.** Explain each finding to the user in one plain line

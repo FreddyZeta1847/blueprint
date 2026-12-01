@@ -59,7 +59,7 @@ test('a Task\'s button opens and shuts its sub-tasks', async ($, on) => {
 test('children: the one waiting for the user is «!» up to its session, the plain words on its path', async ($, on) => {
   const plan = '# Piano\n## Area admin\n### A. Corsi\n#### A1. Elenco\n- [x] A1.1 Elenco\n## Area clienti\n### C. Calendario\n#### C1. Settimana\nLa settimana del socio.\n- [ ] C1.1 Settimana\n  Sette colonne.\n## Madre\n### M. Unione\n#### M1. Unione\n- [ ] M1.1 Unione\n'
   const world = sessionsWorld()
-  engine(on, { ...world, files: { ...world.files, 'blueprint/plans/fb.md': plan } })
+  engine(on, { ...world, files: { ...world.files, 'blueprint/plans/fb.md': plan, '.claude/worktrees/area-clienti/blueprint/plans/fb.md': plan } })
   await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
   const ui = await $.ui.mount(PANE('terminal'))
   const has = async (re: RegExp) => (await ui.find({ text: re })) !== undefined
@@ -87,7 +87,7 @@ test('the plan phase shows the same tree, nothing in progress', async ($, on) =>
 })
 
 test('a long plain-words line is cut to about two lines in the build phase', async ($, on) => {
-  const long = 'Una piccola app usa e getta e alcuni script provano, uno per uno, i punti che nessuno ha ancora visto funzionare sulla nostra versione del programma.'
+  const long = 'Il socio apre la pagina dei corsi dal telefono, vede la settimana con i posti liberi di ogni corso e ne prenota uno con un tocco solo.'
   const files = (phase?: string) => {
     const plan = JSON.parse(single())
     if (phase) plan.stages[2].phase = phase
@@ -96,7 +96,7 @@ test('a long plain-words line is cut to about two lines in the build phase', asy
   engine(on, { files: files() })
   await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
   const ui = await $.ui.mount(PANE('terminal'))
-  expect(await ui.find({ text: /^Una piccola app .{0,60}…$/ })).toBeDefined() // 48 columns: (48 - 14) × 2 = 68 characters at most
+  expect(await ui.find({ text: /^Il socio apre .{0,60}…$/ })).toBeDefined() // 48 columns: (48 - 14) × 2 = 68 characters at most
   expect(await ui.find({ text: long })).toBeUndefined()
   await ui.unmount()
 })
@@ -108,7 +108,7 @@ test('twoLines: short text whole; a cut ends at a word, keeps its last letter an
 })
 
 test('the plan phase keeps the whole plain words of a letter', async ($, on) => {
-  const long = 'Una piccola app usa e getta e alcuni script provano, uno per uno, i punti che nessuno ha ancora visto funzionare sulla nostra versione del programma.'
+  const long = 'Il socio apre la pagina dei corsi dal telefono, vede la settimana con i posti liberi di ogni corso e ne prenota uno con un tocco solo.'
   const plan = JSON.parse(single())
   plan.stages[2].phase = 'plan'
   engine(on, { files: { ...defaultFiles(), 'blueprint/plan.json': JSON.stringify(plan), 'blueprint/plans/fb.md': FOUR.replace('Legge il piano.', long) } })
@@ -116,4 +116,24 @@ test('the plan phase keeps the whole plain words of a letter', async ($, on) => 
   const ui = await $.ui.mount(PANE('terminal'))
   expect(await ui.find({ text: long })).toBeDefined()
   await ui.unmount()
+})
+
+test('a child whose session has ended is not shown at work with its last tool (3.6.4)', async ($, on) => {
+  const plan = '# Piano\n## Area admin\n### A. Corsi\n#### A1. Elenco\n- [ ] A1.1 Elenco\n## Area clienti\n### C. Calendario\n#### C1. Settimana\n- [ ] C1.1 Settimana\n'
+  const world = sessionsWorld()
+  const file = 'blueprint/sessions/area-clienti.json'
+  const old = JSON.stringify({ ...JSON.parse(world.files![file]!), updatedAt: '2026-11-16T09:00:00Z' })
+  const rows = async () => {
+    const ui = await $.ui.mount(PANE('terminal'))
+    const seen = (await ui.find({ text: /Bash/ })) !== undefined
+    await ui.unmount()
+    return seen
+  }
+  const running = world.agents!.map(a => ({ ...a, state: 'running' }))
+  const seen = engine(on, { ...world, agents: running, files: { ...world.files, 'blueprint/plans/fb.md': plan, [file]: old.replace('"since":"', '"since":"2026-11-16T09:59:00Z","was":"') } })
+  await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
+  expect(await rows()).toBe(true) // at work: the tool shows
+  running.length = 0
+  await seen.clock.advance(6_000)
+  expect(await rows()).toBe(false)
 })

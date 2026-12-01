@@ -170,3 +170,21 @@ test('B3: English labels when the language setting is English', async ($, on) =>
   expect(await ui.find({ text: /\bmadre\b/ })).toBeUndefined()
   await ui.unmount()
 })
+
+test('the mother waits only while a child works or waits: not for finished ones (3.6.4)', async ($, on) => {
+  const world = sessionsWorld()
+  const states: Record<string, string> = { 'cccccccc-2222': 'blocked' }
+  const file = 'blueprint/sessions/area-clienti.json'
+  world.files![file] = JSON.stringify({ ...JSON.parse(world.files![file]!), tool: null, since: null }) // a tool 20 minutes old would count as blocked
+  world.agents = world.agents!.map(a => ({ ...a, get state() { return states[a.sessionId] ?? 'done' } }))
+  const seen = engine(on, world)
+  await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
+  for (const [state, waits] of [['blocked', true], ['running', true], ['done', false]] as const) {
+    states['cccccccc-2222'] = state
+    await seen.clock.advance(6_000) // past the list's cache
+    const ui = await $.ui.mount(PANE('terminal'))
+    await ui.press({ key: 'tab:sessioni' })
+    expect((await ui.find({ text: /attende le figlie/ })) !== undefined).toBe(waits)
+    await ui.unmount()
+  }
+})

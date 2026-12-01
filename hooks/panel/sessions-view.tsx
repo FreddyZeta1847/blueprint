@@ -92,7 +92,7 @@ export async function renderSessionsView($: any, ctx: ViewCtx, plan: PlanModel |
   const mother: Line = {
     key: 'mother', mark: 'running', name: tr(lang, 'mother'), percent: usage?.context?.percent ?? 0,
     time: duration(now - (usage?.startedAt ?? now)), cost: money(lang, motherCost),
-    detail: `${tr(lang, 'thisSession')} · ${sessions.kids.length > 0 ? tr(lang, 'waitingKids')
+    detail: `${tr(lang, 'thisSession')} · ${sessions.kids.some(k => k.state === 'running' || k.state === 'blocked') ? tr(lang, 'waitingKids')
       : me.tool && me.since !== null ? `${me.tool} ${tr(lang, 'nowSince', { t: duration(now - me.since) })}` : tr(lang, 'idleMother')}`, amber: false,
   }
   const enter = (row: SessionRow) => row.id === null ? undefined : async () => {

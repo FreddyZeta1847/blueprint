@@ -154,7 +154,7 @@ function doingText(ctx: ViewCtx, role: StepSection['role'], name: string, state:
     const kid = kids.find(k => k.worktree === slug(name))
     if (!kid) return ''
     if (kid.state === 'blocked') return tr(ctx.lang, 'stoppedFor', { t: duration(now - kid.updatedAt) })
-    return kid.tool ? tr(ctx.lang, 'atWorkTool', { tool: kid.tool }) : ''
+    return kid.state === 'running' && kid.tool ? tr(ctx.lang, 'atWorkTool', { tool: kid.tool }) : ''
   }
   const me = activity()
   if (me.tool && me.since !== null) return tr(ctx.lang, 'atWork', { tool: me.tool, t: duration(now - me.since) })

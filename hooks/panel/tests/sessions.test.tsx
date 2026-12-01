@@ -124,3 +124,40 @@ test('with no child status file the sessions list is never run: rows come only f
   expect(s.kids).toEqual([])
   expect(runs.count).toBe(0)
 })
+
+test('a session the list no longer has is ended at once, even with a fresh file; a failed list changes nothing (3.6.4)', async () => {
+  const clock = { now: NOW }
+  const agents = [agent('area-admin', 'gone-1', 'done')]
+  const { $ } = fake('C:/r10', { 'area-admin.json': status('area-admin', 'gone-1', { tool: 'Bash' }) }, agents, clock)
+  const state = async () => { clock.now += 6_000; return (await readSessions($, 'C:/r10', plan(['Area admin']))).kids[0]!.state }
+  expect(await state()).toBe('done')
+  const run = $.process.run
+  const failures: (() => Promise<any>)[] = [
+    async () => { throw new Error('timeout') },
+    async () => ({ exitCode: 1, stdout: '[]' }),
+    async () => ({ exitCode: 0 }),
+    async () => ({ exitCode: 0, stdout: '{}' }),
+  ]
+  for (const fail of failures) {
+    $.process.run = fail
+    expect(await state()).toBe('done') // the last good list stays
+  }
+  $.process.run = run
+  agents.length = 0 // `claude rm`
+  expect(await state()).toBe('ended')
+  for (const fail of failures) {
+    $.process.run = fail
+    expect(await state()).toBe('ended')
+  }
+})
+
+test('with no list ever read, the files alone speak (3.6.4)', async () => {
+  const { $ } = fake('C:/r12', { 'area-admin.json': status('area-admin', 'x-1') }, [])
+  $.process.run = async () => { throw new Error('no claude') }
+  expect((await readSessions($, 'C:/r12', plan(['Area admin']))).kids[0]!.state).toBe('running')
+})
+
+test('a session just started, not in the list yet, is running (3.6.4)', async () => {
+  const { $ } = fake('C:/r11', { 'area-admin.json': status('area-admin', 'new-1') }, [])
+  expect((await readSessions($, 'C:/r11', plan(['Area admin']))).kids[0]!.state).toBe('running')
+})

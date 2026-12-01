@@ -17,6 +17,7 @@
 │   │   ├── decisions.js
 │   │   ├── edits.js
 │   │   ├── ignore.js
+│   │   ├── parts.js
 │   │   ├── plan.js
 │   │   └── vault.js
 │   ├── panel/
@@ -69,6 +70,7 @@
 │   │   ├── hooks-json.test.js
 │   │   ├── one-way-guard.test.js
 │   │   ├── orientation.test.js
+│   │   ├── parts.test.js
 │   │   ├── plan-guard.test.js
 │   │   ├── skills-agree.test.js
 │   │   └── step-close.test.js
