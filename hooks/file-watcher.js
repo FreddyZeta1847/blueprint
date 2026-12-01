@@ -19,6 +19,8 @@
  *                                            command changed decision files
  *   blueprint/plans/ *.md, `claude --bg`  -> with or without a vault: the names that tie a child to
  *                                            its part of the plan (lib/parts.js)
+ *   always, at the end                    -> the reader's page, when the person asked for one and it
+ *                                            is old (lib/reader-refresh.js), in silence
  *
  * The decisions folder (the "vault" in the code) is blueprint/decisions/ (legacy: vault-<project>/ at the root). No atoms.json and no
  * _full-context.md are written any more: the atoms live only in memory and in the index, and
@@ -36,6 +38,7 @@ const { unitOf } = require('./lib/decisions');
 const { isIgnoredSourcePath } = require('./lib/ignore');
 const vault = require('./lib/vault');
 const { titleNotes, launchNotes } = require('./lib/parts');
+const { refreshReader } = require('./lib/reader-refresh');
 
 const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
 
@@ -112,9 +115,7 @@ function notesOf(check, ...args) {
   try { return check(...args); } catch { return []; }
 }
 
-function main() {
-  const input = readStdinJson();
-  if (!input) return;
+function main(input) {
   const projectDir = projectDirOf(input);
   const vaultRoot = findVaultRoot(projectDir);   // no vault — only the plan's names are checked
   const toolInput = input.tool_input || {};
@@ -125,9 +126,11 @@ function main() {
   }
 }
 
+const input = readStdinJson();
 try {
-  main();
+  if (input) main(input);
 } catch (e) {
   // Never let a hook failure interrupt the session. PostToolUse cannot block anyway.
   process.stderr.write(`Blueprint file-watcher error: ${e && e.message}\n`);
 }
+if (input) refreshReader(projectDirOf(input)); // last, and whatever happened before

@@ -1,0 +1,97 @@
+/*
+ * Makes the reader's page: index.html, one offline file with everything inside (texts, style, fonts,
+ * scripts), and next to it stamp.svg, an image nobody looks at whose width and height say which
+ * version the page is: an open page measures it every two seconds and reloads when it changes. They
+ * are in a folder of the person's, never in the project (reader/state.js).
+ *
+ * - buildPage(projectDir, { lang }) → { file, changed, pages }. Nothing is rewritten when nothing
+ *   changed. The page is written before the stamp, each through a temporary file: an open page
+ *   never reloads a half-written one. The files' dates are in the page but not in its version: the
+ *   same text saved again does not reload it.
+ * - The texts travel as JSON with «<» escaped: they can never close their script or become code;
+ *   and the only script the page may run is its own, named by its hash.
+ * Used by reader/cli.js (the command and the panel's button); run by itself, as the hook does
+ * (hooks/lib/reader-refresh.js), it makes the page of exactly the folder it is given.
+ */
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { readPlan } = require('../hooks/lib/common');
+const { loadLoops } = require('../hooks/lib/plan');
+const { collect, langOf, str } = require('./project');
+const { saveMade, sourceMark, readerDir, isLinked, writeWhole } = require('./state');
+const { stagesOf, hardOf } = require('./plan-pages');
+const { backlinks } = require('./page/search');
+const { esc } = require('./page/inline');
+const { wordsOf } = require('./words');
+
+const PAGE_DIR = path.join(__dirname, 'page');
+const FONTS = [
+  ['Literata', '200 900', 'literata'], ['Barlow Semi Condensed', '400', 'barlow-400'], ['Barlow Semi Condensed', '500', 'barlow-500'],
+  ['Barlow Semi Condensed', '600', 'barlow-600'], ['JetBrains Mono', '400', 'jetbrains-mono-400'],
+];
+const SCRIPTS = ['inline.js', 'markdown.js', 'search.js', 'app.js'];
+// one kind of line ending, whatever git made of the files: the browser hashes what it reads
+const partOf = (name) => fs.readFileSync(path.join(PAGE_DIR, name), 'utf8').replace(/\r\n/g, '\n');
+
+// ---------------------------------------------------------------- the page
+
+function fontCss() {
+  return FONTS.map(([family, weight, file]) => {
+    const data = fs.readFileSync(path.join(PAGE_DIR, 'fonts', `${file}.woff2`)).toString('base64');
+    return `@font-face{font-family:'${family}';font-weight:${weight};src:url(data:font/woff2;base64,${data}) format('woff2')}`;
+  }).join('\n');
+}
+
+const parts = () => ({ html: partOf('page.html'), css: fontCss() + partOf('page.css'), js: SCRIPTS.map(partOf).join('\n') });
+
+const jsonForHtml = (data) => JSON.stringify(data).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+
+function composeHtml(data, { html, css, js }) {
+  const hash = crypto.createHash('sha256').update(js).digest('base64');
+  const holes = { title: esc(data.project), lang: data.lang, css, js, hash, data: jsonForHtml(data) };
+  return html.replace(/\{\{(title|lang|css|js|hash|data)\}\}/g, (_, name) => holes[name]);
+}
+
+function dataOf(projectDir, lang) {
+  const plan = readPlan(projectDir);
+  const pages = collect(projectDir, lang);
+  return {
+    lang, project: str(plan && plan.project) || path.basename(projectDir), words: wordsOf(lang), pages,
+    back: backlinks(pages), stages: stagesOf(plan, loadLoops(), pages), hard: hardOf(pages),
+  };
+}
+
+// ---------------------------------------------------------------- writing it
+
+const isSame = (file, text) => { try { return fs.readFileSync(file, 'utf8') === text; } catch { return false; } };
+
+/** Two numbers that change with what the page says; the dates of its files do not count. */
+function stampOf(data, source) {
+  const pages = data.pages.map(({ date, ...page }) => page);
+  const hash = crypto.createHash('sha1').update(JSON.stringify([{ ...data, pages }, source])).digest();
+  return [1 + hash.readUInt16BE(0), 1 + hash.readUInt16BE(2)];
+}
+
+function buildPage(projectDir, { lang = langOf(projectDir) } = {}) {
+  if (isLinked(projectDir)) throw new Error('blueprint/ is a link');
+  const dir = readerDir(projectDir);
+  const file = path.join(dir, 'index.html');
+  const stampFile = path.join(dir, 'stamp.svg');
+  const made = sourceMark(projectDir); // before reading: what is saved meanwhile makes the page old
+  const data = dataOf(projectDir, lang);
+  const source = parts();
+  data.stamp = stampOf(data, source);
+  const html = composeHtml(data, source);
+  const stamp = `<svg xmlns="http://www.w3.org/2000/svg" width="${data.stamp[0]}" height="${data.stamp[1]}"/>\n`;
+  fs.mkdirSync(dir, { recursive: true });
+  const changed = !isSame(file, html);
+  if (changed) writeWhole(file, html);
+  if (!isSame(stampFile, stamp)) writeWhole(stampFile, stamp);
+  saveMade(projectDir, made);
+  return { file, changed, pages: data.pages.length };
+}
+
+module.exports = { buildPage, fontCss };
+
+if (require.main === module) buildPage(process.argv[2]);

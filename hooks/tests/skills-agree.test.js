@@ -1,7 +1,9 @@
 /*
  * The skills and the README agree with the implementation loop (data/loops.json), 3.6.0, with the
  * short opening of a stage (3.6.1), with the short answers and one recap per topic (3.6.2) and with
- * a recap that names only the closest rejected option (3.6.3).
+ * a recap that names only the closest rejected option (3.6.3). It also pins the reader's words
+ * (3.7.0), one version number everywhere, and the README's picture: it is the one the loops draw,
+ * and the README says the same phases in words.
  *
  * The loop's last phases are data; the skills explain them in words. When the loop changes and a
  * skill is not updated, Claude reads two different rules. This test pins the key sentences of
@@ -15,7 +17,10 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 
+const { draw } = require('../../assets/how-it-works');
+
 const ROOT = path.join(__dirname, '..', '..');
+const LOOPS = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'loops.json'), 'utf8')).types;
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\s+/g, ' ');
 
 const TEXTS = {
@@ -125,6 +130,51 @@ test('the recap names only the closest rejected option; doubts and risks stay in
   assert.ok(TEXTS.discussion.includes('Doubts, accepted risks and notes stay in the file too'), 'topic-discussion: doubts stay in the file');
   const recap = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'loops.json'), 'utf8')).types.discussion.phases.find((p) => p.id === 'recap');
   assert.ok(recap.produces.includes('the closest rejected option'), 'loops.json: the recap phase says the same');
+});
+
+test('the reader is explained: its folder, its command and how it is installed and removed (3.7.0)', () => {
+  assert.ok(TEXTS.docs.includes('`~/.claude/blueprint/reader/`'), 'docs-management: where the page is');
+  assert.ok(/outside the project[^.]*never read it as a source/.test(TEXTS.docs), 'docs-management: outside the project, no source');
+  for (const words of ['npm install -g FreddyZeta1847/blueprint', 'npm uninstall -g blueprint-reader', '--no-open', '«Read the files»', '~/.claude/blueprint/reader/']) assert.ok(TEXTS.readme.includes(words), `README: ${words}`);
+});
+
+test('the version is the same everywhere', () => {
+  const json = (rel) => JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
+  const { version } = json('.claude-plugin/plugin.json');
+  assert.equal(json('.claude-plugin/marketplace.json').plugins[0].version, version);
+  assert.equal(json('package.json').version, version);
+  assert.ok(TEXTS.readme.includes(`badge/version-${version}-`), 'README: the badge');
+  assert.ok(TEXTS.readme.includes(`## Status v${version} — `), 'README: the status');
+});
+
+test('the picture of the README is the one the loops draw, and loads nothing (3.7.0)', () => {
+  const { wide, phone } = draw();
+  for (const [name, drawn] of [['how-it-works.svg', wide], ['how-it-works-phone.svg', phone]]) {
+    assert.ok(fs.readFileSync(path.join(ROOT, 'assets', name), 'utf8').replace(/\r\n/g, '\n') === drawn, `${name}: run node assets/how-it-works.js`);
+    assert.ok(TEXTS.readme.includes(`assets/${name}"`), `README: ${name}`);
+    const urls = drawn.match(/(?:href|src|url)\s*[=(]\s*["']?[^"')]{0,40}/g);
+    assert.deepEqual(urls.filter((u) => !/^(?:src:)?url\((?:data:font|#)/.test(u)), [], name);
+    assert.ok(!/<script|undefined|NaN/.test(drawn), name);
+  }
+});
+
+test('a phase added, renamed or given to the user changes the picture', () => {
+  const now = draw();
+  const changes = [(l) => l.delivery.phases.push({ id: 'archive' }), (l) => { l.quick_task.phases[1].id = 'act'; }, (l) => { l.implementation.phases[3].user = true; }, (l) => { delete l.implementation.phases[5].back_to; }];
+  for (const change of changes) {
+    const loops = structuredClone(LOOPS);
+    change(loops);
+    const then = draw(loops);
+    assert.ok(then.wide !== now.wide && then.phone !== now.phone, String(change));
+  }
+});
+
+test('the README says every phase of every loop in words, with «(you)» where it waits', () => {
+  const name = { clarify: 'context check', convergence: 'choice', first_use: 'first use', integrate: 'check and publish' };
+  for (const [id, title] of [['discussion', 'Discussion**, for each topic'], ['implementation', 'Implementation**'], ['delivery', 'Delivery**'], ['quick_task', 'Quick task**']]) {
+    const words = LOOPS[id].phases.map((p) => (name[p.id] || p.id) + (p.user ? (p.optional ? ' (you, optional)' : ' (you)') : '')).join(', ');
+    assert.ok(TEXTS.readme.includes(`**${title}: ${words}.`), `README: ${title}: ${words}`);
+  }
 });
 
 test('no sentence of the loop before 3.6.0 is left', () => {

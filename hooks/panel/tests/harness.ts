@@ -52,6 +52,8 @@ export type World = {
   language?: string
   /** what $.session.id() answers (default: the mother's id) */
   sessionId?: string
+  /** how reader/cli.js ends ('missing': node cannot start); it succeeds when not said */
+  reader?: { exitCode: number; stderr: string } | 'missing'
   /** stdout of a Bash / PowerShell command, by the command as typed */
   toolOut?: Record<string, string>
   /** a Bash / PowerShell command that ends with an error: the text the model reads, by the command */
@@ -62,6 +64,10 @@ export type Seen = {
   commands: string[]; opened: string[]; closed: string[]; status: (string | undefined)[]; pushes: string[]
   writes: { path: string; text: string }[]; copies: string[]; toasts: string[]; config: { key: string; value: unknown }[]
   agentRuns: number
+  /** every reader/cli.js run, as its argv */
+  runs: string[][]
+  /** the folder each of them ran in */
+  runCwds: (string | undefined)[]
   /** the prompts the mod submitted ($.prompt.submit) */
   prompts: string[]
   /** where the session works now (what $.session.cwd() answers); a test may move it */
@@ -84,7 +90,7 @@ const norm = (p: string) => p.replace(/\\/g, '/')
 export function engine(on: any, world: World = {}): Seen {
   const clock = mock.clock(on, { now: NOW })
   const files: Record<string, string | undefined> = { ...defaultFiles(), ...(world.files ?? {}) }
-  const seen: Seen = { commands: [], opened: [], closed: [], status: [], pushes: [], writes: [], copies: [], toasts: [], config: [], agentRuns: 0, prompts: [], clock, cwd: world.cwd ?? MAIN, files }
+  const seen: Seen = { commands: [], opened: [], closed: [], status: [], pushes: [], writes: [], copies: [], toasts: [], config: [], agentRuns: 0, runs: [], runCwds: [], prompts: [], clock, cwd: world.cwd ?? MAIN, files }
   // exact paths under MAIN; the plugin's loops.json and a worktree's .git by their ending
   const rel = (p: string): string | undefined => {
     const n = norm(p)
@@ -144,6 +150,12 @@ export function engine(on: any, world: World = {}): Seen {
     if (argv.includes('agents') && argv.includes('--json') && argv.includes('--all')) {
       seen.agentRuns++
       return { value: { exitCode: 0, stdout: JSON.stringify(world.agents ?? []), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    }
+    if (String(argv[1] ?? '').endsWith('cli.js')) {
+      seen.runs.push(argv)
+      seen.runCwds.push(e.init?.cwd ?? e.cwd)
+      if (world.reader === 'missing') throw new Error('spawn node ENOENT')
+      return { value: { stdout: '', ...(world.reader ?? { exitCode: 0, stderr: '' }), isStdoutTruncated: false, isStderrTruncated: false } }
     }
     return { value: { exitCode: 1, stdout: '', stderr: 'not stubbed', isStdoutTruncated: false, isStderrTruncated: false } }
   })

@@ -53,6 +53,11 @@ function findVaultRoot(projectDir) {
   }
 }
 
+/** Claude Code's own folder in this person's home. */
+function configDir() {
+  return process.env.CLAUDE_CONFIG_DIR || path.join(require('os').homedir(), '.claude');
+}
+
 /** `<project>/blueprint/` — the folder holding context.md, plan.json, notes.json and decisions/. */
 function blueprintDirOf(projectDir) {
   return path.join(projectDir, 'blueprint');
@@ -181,6 +186,7 @@ module.exports = {
   readStdinJson,
   projectDirOf,
   findVaultRoot,
+  configDir,
   blueprintDirOf,
   worktreeOf,
   slug,

@@ -15,6 +15,10 @@ const HOOKS_DIR = path.join(__dirname, '..');
 const PREFIX = 'bp-hooks-test-';
 const created = new Set();
 
+// no test, and no hook a test runs, may ever write in the person's own ~/.claude
+process.env.CLAUDE_CONFIG_DIR = fs.mkdtempSync(path.join(os.tmpdir(), PREFIX));
+created.add(process.env.CLAUDE_CONFIG_DIR);
+
 function makeProject({ vault = 'vault-demo', git = false } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), PREFIX));
   created.add(dir);

@@ -5,14 +5,14 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-3.6.4-1F4E8C?style=for-the-badge" />
+  <img src="https://img.shields.io/badge/version-3.7.0-1F4E8C?style=for-the-badge" />
   <img src="https://img.shields.io/badge/Claude_Code-Plugin-D97757?style=for-the-badge&logo=anthropic&logoColor=white" />
   <img src="https://img.shields.io/badge/Node.js-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" />
   <img src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white" />
   <img src="https://img.shields.io/badge/Obsidian-readable-7C3AED?style=for-the-badge&logo=obsidian&logoColor=white" />
 </p>
 
-**Contents:** [Why](#why) · [How it works](#how-it-works) · [The panel](#the-panel) · [Install](#install) · [Reference](#reference) · [Status](#status)
+**Contents:** [Why](#why) · [How it works](#how-it-works) · [The panel](#the-panel) · [Read the files](#read-the-files) · [Install](#install) · [Reference](#reference) · [Status](#status)
 
 ## Why
 
@@ -26,28 +26,18 @@ Blueprint plans and discusses. **How** a stage is built (your tools, sessions, g
 
 ## How it works
 
-```mermaid
-flowchart TD
-    A[Your request] --> C[get-context]
-    A -. code Claude does not know .-> X[Discovery reads it first]
-    X -.-> C
-    C --> B{Size?}
-    B -- tiny --> T[One line, do it]
-    B -- fits the plan --> R[Re-plan: before to after]
-    B -- new work --> K[Context card: you confirm]
-    K --> P[create-plan: the stages, you confirm]
-    R --> O
-    P --> O[Open a stage: you say OK]
-    O --> Y{Type of stage}
-    Y --> DI["discussion, for each topic:<br/>clarify, proposal,<br/>choice (you), decision,<br/>recap (you)"]
-    Y --> IM["implementation:<br/>clarify, plan (you), build,<br/>test, review, first use,<br/>check and publish (you).<br/>Until you say publish, a problem<br/>in first use or in your check<br/>goes back to build"]
-    Y --> DE["delivery:<br/>clarify, prepare,<br/>rehearse (you),<br/>deliver (you), feedback"]
-    Y --> QT["quick task:<br/>clarify, do, check,<br/>report (you)"]
-```
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/how-it-works-phone.svg">
+  <img src="assets/how-it-works.svg" width="100%" alt="From a request to a plan (get-context, its size, the card, create-plan), then the loop of the stages: open a stage, run the loop of its type, close it, next stage, until the plan is done. The steps are written below.">
+</picture>
 
-1. **Context.** `get-context` works out what a plan needs from the repo and the conversation. It asks only what is missing, then states the size, difficulty and pace. The result is the card `blueprint/context.md`, which you confirm. On code Claude does not know, `/blueprint:blueprint` first offers Discovery.
+1. **Context.** `get-context` works out what a plan needs from the repo and the conversation. It asks only what is missing, then states the size, difficulty and pace. The result is the card `blueprint/context.md`, which you confirm. On code Claude does not know, `/blueprint:blueprint` first offers Discovery. A tiny request gets no card and no plan: one line of confirmation and it is done. One that fits the plan changes it, before → after, and you confirm.
 2. **Plan.** `create-plan` proposes stages with one-line topics, built on written best practices. After your OK it writes `blueprint/plan.json`.
-3. **Stages.** Each stage runs the fixed loop of its type. Every loop starts with a context check: does Claude know enough to do this stage alone? A phase marked **(you)** waits for your answer.
+3. **Stages.** Each stage runs the fixed loop of its type. Every loop starts with a context check: does Claude know enough to do this stage alone? A phase marked **(you)** waits for your answer. When a stage closes, its result is written and the next one opens with your OK, until the plan is done.
+   - **Discussion**, for each topic: context check, proposal, choice (you), decision, recap (you).
+   - **Implementation**: context check, plan (you), build, test, review, first use, check and publish (you). Until you say publish, a problem in first use or in your check goes back to build.
+   - **Delivery**: context check, prepare, rehearse (you, optional), deliver (you), feedback.
+   - **Quick task**: context check, do, check, report (you).
 4. **Hooks.** Plain Node scripts check the plan, the decisions and the phase changes. No model is involved, so they cost nothing.
 
 ## The panel
@@ -64,6 +54,39 @@ In a project with a plan, Blueprint opens a pane beside the chat. It rereads `bl
 - **Sessions and Legend.** The mother session and one child per parallel part. A legend of the marks and of every stage type.
 
 `/blueprint-panel` opens or closes it (`/blueprint-panel piano | sessioni | legenda` picks a screen). Two plugin options: `autoOpen` (on) opens it where there is a plan; `notifyWhenWaiting` (off) sends a phone notification when something waits for you. The panel follows Claude Code's language setting (Italian or English).
+
+## Read the files
+
+The plan, the decisions and the card are Markdown files. The reader turns them into one page you open in the browser: no server, no internet, no tokens. It has readable names instead of paths, links you can click, a search in every file that takes you to the line, an index, «Cited by», and two pages it makes by itself: the stages, and the decisions that are hard to change.
+
+**From the panel:** press «Read the files». Nothing to install: the plugin has it (3.7.0 or later).
+
+**From any terminal:** the `blueprint-reader` command. The plugin does not install it, so do it once, from any folder (it needs Node.js 18 or later and git):
+
+```
+npm install -g FreddyZeta1847/blueprint
+```
+
+It ends with «added 1 package». Then go to a project (any folder inside it will do) and run it:
+
+```
+cd path/to/your-project
+blueprint-reader
+```
+
+| To | Run |
+|---|---|
+| read another project | `blueprint-reader path/to/project` |
+| make the page without opening it | `blueprint-reader --no-open` |
+| see the options | `blueprint-reader --help` |
+| update the command | `npm install -g FreddyZeta1847/blueprint` |
+| remove it | `npm uninstall -g blueprint-reader` |
+
+- «`blueprint-reader` is not recognized» or «command not found»: the install above has not been run. If it has, open a new terminal; if it still fails, the folder that `npm prefix -g` prints (on Mac and Linux its `bin/`) is missing from your PATH.
+- npm downloads this repository from GitHub, copies only the reader (`reader/`, `hooks/lib/`, `data/`) into its global folder and puts a `blueprint-reader` launcher next to it. With the Blueprint plugin installed the command uses the plugin's copy, so it needs no updating of its own.
+- Removing the command leaves the pages already made: delete `~/.claude/blueprint/reader/` for those.
+
+The page is in `~/.claude/blueprint/reader/` (or in the folder `CLAUDE_CONFIG_DIR` names), one folder per project: never inside the project, because it holds all its texts. It is made only when you ask for it; from then on a hook makes it again when a file of `blueprint/` changes while Claude works, and an open page reloads by itself where you were. A file changed by hand shows up at Claude's next write or command, or when you run the command again. Mermaid diagrams stay text.
 
 ## Install
 
@@ -208,7 +231,7 @@ You get one place for decisions, chosen with the card: the folder, the single fi
 |---|---|---|
 | `orientation` | SessionStart | Claude reads where the work stands: a few short lines from `plan.json`, new notes, plus any discussion to resume or draft card to finish. In a child session: the main folder's plan, and a warning when the child has no copy of the plain plan |
 | `plan-guard` | PreToolUse on `plan.json` | A valid plan: known types and phases, phases in order, optional ones skipped only with a reason, done only after the last mandatory phase with every topic done. A finished stage cannot be changed without asking you |
-| `file-watcher` | PostToolUse | Saved decisions are indexed and checked for contradictions and broken links. In a stage built in parallel, Claude is told when a plan title or a child's worktree does not carry its part's name |
+| `file-watcher` | PostToolUse | Saved decisions are indexed and checked for contradictions and broken links. In a stage built in parallel, Claude is told when a plan title or a child's worktree does not carry its part's name. The reader's page, if you made one, is made again when a file of `blueprint/` changed |
 | `one-way-guard` | PreToolUse on the decisions folder | A hard-to-change decision is never saved as decided by Claude alone. No permission mode bypasses it |
 | `step-close` | Stop | At the end of a turn: is the card still a draft? Is a phase finished? Did the work change a decision? Each asked once |
 
@@ -261,8 +284,9 @@ data/             context-questions.json, loops.json
 skills/           6 skills (one folder each, SKILL.md)
 hooks/            hooks.json, the Node hooks, lib/, tests/ (node --test hooks/tests/*.test.js)
 hooks/panel.tsx   the panel (TSX), with its parts and tests in hooks/panel/ (claude plugin test .)
+reader/           the reader: the blueprint-reader command and its page (package.json lets npm install it)
 types/            the panel's types
-assets/           the logo
+assets/           the logo, the picture of «How it works» and the script that draws it
 PROGRESS.md       log of design milestones
 TEST-FINDINGS.md  what the live test runs found, and what was fixed
 ```
@@ -271,4 +295,4 @@ TEST-FINDINGS.md  what the live test runs found, and what was fixed
 
 ## Status
 
-v3.6.4 — children recognised: Claude is told when a title of a parallel plan or a child's worktree does not carry its part's name (with a wrong title the panel drew the child as the main session's work); in the panel a child is at work only once its worktree exists, the main session is at work until the children start, nothing is in progress before the build, and a removed session is shown ended at once. v3.6.3 — shorter recaps and step words: a topic's recap names only the closest rejected option, while doubts and risks stay in the file; in the build view of the panel a step's plain words take about two lines, whole in the plan view. v3.6.2 — shorter answers: a new hard rule asks Claude to say only what changed, what it found or what it needs from you, with details when you ask; a discussion topic has a shorter proposal and one recap of what was written instead of a summary before and a recap after. v3.6.1 — shorter stage openings: Claude names the stage and its topics and asks only what it needs from you (missing context, a real choice); it no longer explains phases, discussion steps, specialists or a context check that came out fine. v3.6.0 — an implementation stage ends with your «check and publish»: until you say publish, a problem found in the first use or by you is a correction in the same stage (a new letter of the plan, the usual round, no confirmations, a test for each fixed error, a stop after three rounds in a row with the problem still there); the first use has concrete checks chosen for the kind of project. v3.5.3 — the same as v3.5.1 (the 3.5.2 work tree is withdrawn for now). v3.5.1 — fixes from a real parallel build: the plan holds only the build and is approved whole, red test runs are counted, child sessions tick a copy of the plan and are warned when it is missing, a contract is tried before the children start, and a lighter panel and skill list. v3.5.0 — the panel as a dashboard. Older versions: see [PROGRESS.md](PROGRESS.md).
+v3.7.0 — the reader: one offline page for every Markdown file of `blueprint/`, with clickable links, search, index, «Cited by» and two generated pages (the stages, the hard-to-change decisions); made by the panel's «Read the files» button or by `blueprint-reader` from any terminal, kept up to date by a hook, without tokens. v3.6.4 — children recognised: Claude is told when a title of a parallel plan or a child's worktree does not carry its part's name (with a wrong title the panel drew the child as the main session's work); in the panel a child is at work only once its worktree exists, the main session is at work until the children start, nothing is in progress before the build, and a removed session is shown ended at once. v3.6.3 — shorter recaps and step words: a topic's recap names only the closest rejected option, while doubts and risks stay in the file; in the build view of the panel a step's plain words take about two lines, whole in the plan view. v3.6.2 — shorter answers: a new hard rule asks Claude to say only what changed, what it found or what it needs from you, with details when you ask; a discussion topic has a shorter proposal and one recap of what was written instead of a summary before and a recap after. v3.6.1 — shorter stage openings: Claude names the stage and its topics and asks only what it needs from you (missing context, a real choice); it no longer explains phases, discussion steps, specialists or a context check that came out fine. v3.6.0 — an implementation stage ends with your «check and publish»: until you say publish, a problem found in the first use or by you is a correction in the same stage (a new letter of the plan, the usual round, no confirmations, a test for each fixed error, a stop after three rounds in a row with the problem still there); the first use has concrete checks chosen for the kind of project. v3.5.3 — the same as v3.5.1 (the 3.5.2 work tree is withdrawn for now). v3.5.1 — fixes from a real parallel build: the plan holds only the build and is approved whole, red test runs are counted, child sessions tick a copy of the plan and are warned when it is missing, a contract is tried before the children start, and a lighter panel and skill list. v3.5.0 — the panel as a dashboard. Older versions: see [PROGRESS.md](PROGRESS.md).

@@ -3,6 +3,9 @@
 │   ├── marketplace.json
 │   └── plugin.json
 ├── assets/
+│   ├── how-it-works-phone.svg
+│   ├── how-it-works.js
+│   ├── how-it-works.svg
 │   └── logo.png
 ├── commands/
 │   ├── blueprint.md
@@ -19,6 +22,7 @@
 │   │   ├── ignore.js
 │   │   ├── parts.js
 │   │   ├── plan.js
+│   │   ├── reader-refresh.js
 │   │   └── vault.js
 │   ├── panel/
 │   │   ├── tests/
@@ -33,6 +37,7 @@
 │   │   │   ├── plan-steps.test.tsx
 │   │   │   ├── plan-view.accept.test.tsx
 │   │   │   ├── plan-view.test.tsx
+│   │   │   ├── reader-button.test.tsx
 │   │   │   ├── reviews.test.tsx
 │   │   │   ├── sessions.accept.test.tsx
 │   │   │   ├── sessions.test.tsx
@@ -52,6 +57,7 @@
 │   │   ├── plan-extras.ts
 │   │   ├── plan-steps.ts
 │   │   ├── plan-view.tsx
+│   │   ├── reader-button.tsx
 │   │   ├── repo.ts
 │   │   ├── review-view.tsx
 │   │   ├── reviews.ts
@@ -72,6 +78,12 @@
 │   │   ├── orientation.test.js
 │   │   ├── parts.test.js
 │   │   ├── plan-guard.test.js
+│   │   ├── reader-build.test.js
+│   │   ├── reader-cli.test.js
+│   │   ├── reader-hook.test.js
+│   │   ├── reader-markdown.test.js
+│   │   ├── reader-pages.test.js
+│   │   ├── reader-search.test.js
 │   │   ├── skills-agree.test.js
 │   │   └── step-close.test.js
 │   ├── file-watcher.js
@@ -81,6 +93,28 @@
 │   ├── panel.tsx
 │   ├── plan-guard.js
 │   └── step-close.js
+├── reader/
+│   ├── page/
+│   │   ├── fonts/
+│   │   │   ├── barlow-400.woff2
+│   │   │   ├── barlow-500.woff2
+│   │   │   ├── barlow-600.woff2
+│   │   │   ├── jetbrains-mono-400.woff2
+│   │   │   ├── literata.woff2
+│   │   │   └── OFL.txt
+│   │   ├── app.js
+│   │   ├── inline.js
+│   │   ├── markdown.js
+│   │   ├── page.css
+│   │   ├── page.html
+│   │   └── search.js
+│   ├── build.js
+│   ├── cli.js
+│   ├── open.js
+│   ├── plan-pages.js
+│   ├── project.js
+│   ├── state.js
+│   └── words.js
 ├── skills/
 │   ├── create-plan/
 │   │   └── SKILL.md
@@ -97,7 +131,8 @@
 ├── types/
 │   └── index.d.ts
 ├── .gitignore
+├── package.json
 ├── PROGRESS.md
 ├── README.md
 ├── TEST-FINDINGS.md
-├── tree.md
+└── tree.md

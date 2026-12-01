@@ -33,6 +33,10 @@ Everything Blueprint keeps in a project sits in one folder at the repo root:
 | `blueprint/decisions/` | Claude, checked by the hooks | **only decisions**: those taken in discussions, and the corrections an implementation or a delivery forces on them — filed by shared area, contract and section. Created **only when the card's `documentation` answer says a decisions folder is needed** |
 | `blueprint/decisions.md` | Claude | the **single decisions file**, when the card's `documentation` answer chose it: one `## <stage name>` section per stage, one bullet per decision (`- **<the choice>** — why; one-way/two-way; decided by user/Claude; date`). Every stage type writes here: discussions, implementation corrections, the choices a delivery's feedback rounds settle ("warmer colours, no dark backgrounds"), quick tasks. Not parsed by the hooks |
 
+**The reader's page.** The panel's button and the `blueprint-reader` command show this folder to the
+user as a page, kept in `~/.claude/blueprint/reader/`, outside the project: it is a copy of these files,
+so never read it as a source.
+
 **Where a stage writes its decisions**, by the card's `documentation` answer: decisions folder →
 `blueprint/decisions/`; single file → `blueprint/decisions.md`; card alone → the card's
 `## Decisions` section. This holds for **every** stage type, not only discussions: a choice settled
