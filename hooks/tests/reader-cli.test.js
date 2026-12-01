@@ -134,7 +134,9 @@ test('as a program: the code it ends with, and the words on the right streams', 
 
 test('each system has its command, and the path stays one argument', () => {
   const file = 'C:\\Città & prova\\a b.html';
-  assert.deepEqual(openCommand('win32', file), ['rundll32.exe', ['url.dll,FileProtocolHandler', file]]);
+  const system = path.join(process.env.SystemRoot || 'C:\Windows', 'System32');
+  // whole paths: a rundll32.exe or a url.dll left in the project's folder must never run
+  assert.deepEqual(openCommand('win32', file), [path.join(system, 'rundll32.exe'), [`${path.join(system, 'url.dll')},FileProtocolHandler`, file]]);
   assert.deepEqual(openCommand('darwin', file), ['open', [file]]);
   assert.deepEqual(openCommand('linux', file), ['xdg-open', [file]]);
 });
