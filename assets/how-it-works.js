@@ -2,7 +2,7 @@
  * Draws the README's «How it works» picture, twice: how-it-works.svg (wide) and how-it-works-phone.svg
  * (tall, for narrow screens). It tells what happens from a request to a plan, the loop of the stages,
  * and the loop of each type of stage, read from data/loops.json: which phases, which wait for the
- * user, which go back. Each SVG is complete by itself (GitHub loads nothing for it): the reader's
+ * user, and where implementation goes back. Each SVG is complete by itself (GitHub loads nothing for it): the reader's
  * fonts are inside, and the dots move with SMIL unless the person asked for less motion.
  *
  * - draw() → { wide, phone }, the two texts. Run by itself it writes them: node assets/how-it-works.js
@@ -52,7 +52,7 @@ function station(x, y, s, dy, o = {}) {
   return `${dot(x, y, 14, o.you)}${text(tx, y + dy, s, { size: 23, at, cls: 'b', fill: o.you ? C.you : C.ink })}${o.sub ? text(tx, y + dy + 24, o.sub, { size: 19, at, fill: o.you ? C.you : C.soft }) : ''}`;
 }
 
-const phasesOf = (loops, id) => loops[id].phases.map((p) => ({ ...p, name: NAME[p.id] || p.id.replace(/_/g, ' '), who: p.user ? (p.optional ? 'you, if needed' : 'you') : '' }));
+const phasesOf = (loops, id) => loops[id].phases.map((p) => ({ ...p, name: NAME[p.id] || p.id.replace(/_/g, ' '), who: p.user ? (p.optional ? 'you, optional' : 'you') : '' }));
 /** [from, to] of every phase that can send the work back. */
 const backsOf = (phases) => phases.flatMap((p, i) => (p.back_to ? [[i, phases.findIndex((q) => q.id === p.back_to)]] : []));
 
