@@ -209,12 +209,14 @@
   // «Size: medium», «**Date:** today»: the lines a card begins with
   const KEYED = /^(?:\*\*)?\p{L}[\p{L}\p{N} ]{0,30}(?::\*\*|\*\*:|:)\s/u;
 
-  /** The rows of a paragraph: one, unless it begins with a key; then every key begins its own. */
+  /** The rows of a paragraph: one, unless it begins with a key; then every key begins its own (and no mark is cut in two). */
   function rowsOf(words) {
-    if (!KEYED.test(words[0])) return [words.join(' ')];
-    const rows = [];
-    for (const w of words) if (KEYED.test(w)) rows.push([w]); else rows[rows.length - 1].push(w);
-    return rows.map((r) => r.join(' '));
+    const whole = words.join(' ');
+    if (!KEYED.test(words[0])) return [whole];
+    const parts = [];
+    for (const w of words) if (KEYED.test(w)) parts.push([w]); else parts[parts.length - 1].push(w);
+    const rows = parts.map((r) => r.join(' '));
+    return plain(whole) === rows.map(plain).join(' ') ? rows : [whole];
   }
 
   function paragraph(L, i, st) {

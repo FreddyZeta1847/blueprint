@@ -43,8 +43,10 @@ test('lines that begin with a key («Size: medium») keep their own line; any ot
   assert.equal(bare('Confirmed: 2026-11-16\nSize: medium — una mod\n  più un pezzo\nPerché no: **x**'), '<p>Confirmed: 2026-11-16<br>Size: medium — una mod più un pezzo<br>Perché no: <strong>x</strong></p>');
   assert.equal(bare('**Data:** oggi\n**Decisa da**: me'), '<p><strong>Data:</strong> oggi<br><strong>Decisa da</strong>: me</p>');
   for (const text of ['Nota: una riga\nche continua', 'testo\nNota: una riga\nAltra: due', 'alle 10:30\ne alle 11:30', 'vai su https://a.it\nhttps://b.it']) assert.ok(!bare(text).includes('<br>'), text);
+  assert.equal(bare('Nota: **a\nb: c** x'), '<p>Nota: <strong>a b: c</strong> x</p>', 'a mark that spans two keys is not cut');
   const t = Date.now();
   html(`${'a '.repeat(100_000)}:\n`.repeat(5));
+  html('Size: medium **x**\n'.repeat(20_000));
   assert.ok(Date.now() - t < 1500, `${Date.now() - t} ms`);
 });
 
