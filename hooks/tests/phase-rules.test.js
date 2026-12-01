@@ -73,6 +73,29 @@ test('two stages moved at once: both are told, and the whole stays short', () =>
   assert.ok(said.length <= ROOM + 400, String(said.length));
 });
 
+test('many stages at once: the limit holds, and nobody is left untold (review round 1)', () => {
+  for (const n of [5, 12, 40]) {
+    const dir = project();
+    const stages = Array.from({ length: n }, (_, i) => stageAt(i % 2 ? 'review' : 'plan', { id: `s${i}`, name: `S${i}` }));
+    const file = planOf(dir, ...stages);
+    const said = wrote(dir, file, newSession());
+    assert.ok(said.length <= ROOM + 60, `${n}: ${said.length}`);
+    assert.match(said, /more stage|S1»/);
+    assert.ok(started(dir, newSession(), 'startup').length <= ROOM + 60);
+  }
+});
+
+test('a correction is built in build: its rules come with it', () => {
+  const dir = project();
+  assert.match(wrote(dir, planOf(dir, stageAt('build')), newSession()), /\*\*Corrections\.\*\*/);
+});
+
+test('from a worktree without its own blueprint/, the main plan\'s moves bring their rules', () => {
+  const { dir } = makeProject({ vault: null, git: true });
+  const file = planOf(dir, stageAt('build'));
+  assert.match(wrote(makeWorktree(dir, 'altro'), file, newSession()), /is in «build»/);
+});
+
 test('every phase that has rules fits by itself', () => {
   for (const { id } of loadLoops().types.implementation.phases) {
     if (id === 'clarify') assert.equal(rulesOf(stageAt(id)), '');

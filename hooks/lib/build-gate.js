@@ -11,29 +11,19 @@
  */
 const path = require('path');
 const { readText, slug } = require('./common');
+const { proseLines } = require('./decisions');
 
 const MAX_NAMES = 4;
-const BOX = /^\s*[-*]\s+\[([ xX])\]\s+(.*)$/;
-const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
-
-/** The lines that are not code: a fence closes with its own mark, at least as long, alone on its line. */
-function proseOf(text) {
-  let open = null;
-  return text.split(/\r?\n/).filter((line) => {
-    const m = FENCE.exec(line);
-    if (!open && m && !(m[1][0] === '`' && m[2].includes('`'))) { open = m[1]; return false; }
-    if (!open) return true;
-    if (m && m[1][0] === open[0] && m[1].length >= open.length && !m[2].trim()) open = null;
-    return false;
-  });
-}
+const BOX = /^\s*[-*+]\s+\[([ xX])\]\s+(\S[^]*)$/;
+// a line of the letter with a box by mistake, not a sub-task: its Test and «Finita quando» lines
+const NO_TASK = /^\**\s*(?:finita quando|done when|test\b)[^:]{0,80}:/i;
 
 /** Map: a box's name («A1.2», or its words) → ticked. A name written twice is ticked when all are. */
 function boxesOf(text) {
   const boxes = new Map();
-  for (const line of proseOf(text || '')) {
+  for (const line of proseLines(text || '')) {
     const m = BOX.exec(line);
-    if (!m) continue;
+    if (!m || NO_TASK.test(m[2])) continue;
     const named = /^([A-Z]+\d+(?:\.\d+)*)\b/.exec(m[2]);
     const name = named ? named[1] : `«${m[2].trim().slice(0, 60)}»`;
     boxes.set(name, m[1] !== ' ' && boxes.get(name) !== false);
@@ -68,7 +58,7 @@ function problemsOf(stage, projectDir) {
     if (missing.length) problems.push(`${who}: the child «${part}» ticked ${listed(missing)} in ${copy}. Check its work and carry the ticks into ${plain}.`);
   }
   if (open.size) {
-    problems.push(`${who}: ${listed([...open])} not ticked in ${plain}. Tick a box when its work is done; if the work was dropped, remove the box with the user's OK.`);
+    problems.push(`${who}: ${listed([...open])} not ticked in ${plain}. Tick a box when its work is done; if the work was dropped, remove the box with the user's OK; a box that is not work of the build (tests, review, first use, the pull request) becomes a plain line.`);
   }
   return problems;
 }

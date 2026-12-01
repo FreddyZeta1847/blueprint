@@ -23,10 +23,9 @@
 
 const path = require('path');
 const { readStdinJson, projectDirOf, findVaultRoot, relInside, readText, readJson, toPosix, auditWho, nowStamp, appendAudit } = require('./lib/common');
-const { parseDecisionBlocks, unitOf } = require('./lib/decisions');
+const { parseDecisionBlocks, proseLines, unitOf } = require('./lib/decisions');
 const { contentAfter } = require('./lib/edits');
 const { HARD, NOT_HARD } = require('../reader/plan-pages');
-const { lines: markdownLines } = require('../reader/page/markdown');
 
 function deny(reason) {
   process.stdout.write(JSON.stringify({
@@ -57,14 +56,44 @@ function blockMarkdown(input, vaultRoot, projectDir, rel, ids) {
 
 // ---------------------------------------------------------------- the single decisions file (3.7.1)
 
-// who decided, at the end of a part of the line: «; Claude; 2026-…», «. Deciso da Claude, detto a …»
-const BY_CLAUDE = /(?:[.;]|\s[—–-])\s*(?:(?:decided|decis[ao])\s+(?:by|da)\s*:?\s*)?claude\s*(?:[.,;(]|$)/i;
+// what is said not to be hard is not hard: «non è difficile da cambiare», «not one-way»
+const NEGATED = /\b(?:not|non(?: è)?|niente di|nothing)(?: (?:really|davvero))? (?:one[ -]?way|hard to change|difficile da cambiare|irreversibil\w*)/gi;
+const EXPLICIT = /\b(?:decided by|decis[ao] da) ?:? ?([\p{L}][\p{L}'-]*)/giu;
+const isDate = (part) => /^(?:on )?\d{4}(?:-\d\d){0,2}$/i.test(part);
+
+/** Each bullet of the list with its wrapped lines and its sub-bullets: one decision. */
+function bulletsOf(markdown) {
+  const bullets = [];
+  let open = null;
+  for (const line of proseLines(markdown)) {
+    const bullet = /^(\s*)[-*+]\s+([^]*)$/.exec(line);
+    if (bullet && (!open || bullet[1].length <= open.indent)) {
+      open = bullet[2].trimStart().startsWith('**') ? { indent: bullet[1].length, text: bullet[2] } : null;
+      if (open) bullets.push(open);
+    } else if (open && bullet) open.text += `; ${bullet[2]}`;
+    else if (open && /^\s+\S/.test(line)) open.text += ` ${line.trim()}`;
+    else if (line.trim()) open = null;
+  }
+  return bullets.map((b) => b.text);
+}
+
+/** Who decided: the name after «decided by / deciso da», else the last part that is not a date. */
+function byClaude(body) {
+  const named = [...body.matchAll(EXPLICIT)];
+  if (named.length) return named[named.length - 1][1].toLowerCase() === 'claude';
+  const parts = body.split(/[;.()]| [—–-] /).map((p) => p.trim()).filter((p) => p && !isDate(p));
+  return parts.length > 0 && /^claude(?:$|,)/i.test(parts[parts.length - 1]);
+}
 
 /** The bold words of each hard-to-change bullet decided by Claude. */
 function hardByClaude(markdown) {
-  return markdownLines(String(markdown || '').replace(/\r\n?/g, '\n'))
-    .filter(({ t, code }) => !code && /^\s*[-*+]\s+\*\*/.test(t) && HARD.test(t) && !NOT_HARD.test(t) && BY_CLAUDE.test(t))
-    .map(({ t }) => (/\*\*([^]+?)\*\*/.exec(t) || ['', t.trim().slice(0, 80)])[1]);
+  return bulletsOf(markdown).flatMap((raw) => {
+    const title = ((/\*\*([^]+?)\*\*/.exec(raw) || [])[1] || raw.slice(0, 80)).trim();
+    const flat = raw.replace(/[*`]/g, '').replace(/\s+/g, ' ');
+    const at = flat.indexOf(title.replace(/[*`]/g, ''));
+    const body = flat.slice(at < 0 ? 0 : at + title.length).replace(NEGATED, ' ');
+    return HARD.test(body) && !NOT_HARD.test(body) && byClaude(body) ? [title] : [];
+  });
 }
 
 /** Only what this write adds: a line that already was hard and Claude's may be read again or corrected. */

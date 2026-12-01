@@ -221,7 +221,7 @@ function phaseRules(input, projectDir, room) {
   if (!plan || plan.unreadable) return [];
   const stages = isChild(wt, plan) ? [parallelStage(plan)] : plan.stages;
   const options = { session: input && input.session_id, dir: projectDir, always: !input || input.source !== 'resume', room };
-  return deliver(stages, options).map((text) => `[Blueprint] ${text}`);
+  return deliver(stages, { ...options, prefix: '[Blueprint] ' });
 }
 
 function buildContext(projectDir) {
@@ -246,8 +246,10 @@ try {
   const projectDir = projectDirOf(input);
   const orientation = buildContext(projectDir);
   let rules = [];
-  try { rules = phaseRules(input, projectDir, ROOM - orientation.length); } catch { /* never fail the session */ }
-  const additionalContext = [orientation, ...rules].filter(Boolean).join('\n');
+  const start = (input && input.cwd) || projectDir;
+  const away = orientation && path.relative(path.resolve(start), projectDir) !== '' ? `[Blueprint] This session is in a subfolder: the project's blueprint/ is ${toPosix(projectDir)}/blueprint/.` : '';
+  try { rules = phaseRules(input, projectDir, ROOM - orientation.length - away.length - 2); } catch { /* never fail the session */ }
+  const additionalContext = [orientation, away, ...rules].filter(Boolean).join('\n');
   if (additionalContext) {
     process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));
   }

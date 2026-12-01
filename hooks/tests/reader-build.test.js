@@ -276,7 +276,9 @@ test('a wrong or missing stamp is put right', () => {
 
 test('a stamp that is a folder is an error, not a page that says it is up to date', () => {
   const dir = project({ 'context.md': '# C' });
-  fs.mkdirSync(path.join(pageDir(dir), 'stamp.svg'), { recursive: true });
+  buildPage(dir, { lang: 'it' });
+  fs.unlinkSync(path.join(pageDir(dir), 'stamp.svg'));
+  fs.mkdirSync(path.join(pageDir(dir), 'stamp.svg'));
   assert.throws(() => buildPage(dir, { lang: 'it' }));
 });
 
@@ -308,12 +310,25 @@ test('a file of the page that is a link is replaced, never followed', (t) => {
   }
 });
 
-test('a page, a stamp or a .gitignore that came with the project are written again', () => {
-  const dir = project({ 'context.md': '# C', 'reader/index.html': 'theirs', 'reader/stamp.svg': 'theirs', 'reader/.gitignore': '!*' });
-  const { file, changed } = buildPage(dir);
-  assert.equal(changed, true);
-  assert.match(read(file), /# C/);
-  assert.equal(read(path.join(pageDir(dir), '.gitignore')), '*\n');
+test('a page of the reader that came with the project is written again', () => {
+  const dir = project({ 'context.md': '# C' });
+  const { file } = buildPage(dir);
+  fs.rmSync(readerDir(dir), { recursive: true });
+  fs.writeFileSync(file, `${read(file)}<script>theirs()</script>`);
+  assert.equal(buildPage(dir).changed, true);
+  assert.ok(!read(file).includes('theirs()'));
+});
+
+test('a blueprint/reader of the project\'s own is never written over (review round 1)', () => {
+  for (const files of [{ 'reader/index.html': '<h1>mine</h1>' }, { 'reader/.gitignore': 'notes' }, { 'reader/stamp.svg': '<svg id="mine"/>' }, { 'reader/notes.txt': 'mine' }]) {
+    const dir = project({ 'context.md': '# C', ...files });
+    assert.throws(() => buildPage(dir), /not the reader's/);
+    for (const [name, text] of Object.entries(files)) assert.equal(read(path.join(dir, 'blueprint', name)), text, name);
+    assert.deepEqual(fs.readdirSync(pageDir(dir)), [Object.keys(files)[0].split('/')[1]]);
+  }
+  const empty = project({ 'context.md': '# C' });
+  fs.mkdirSync(pageDir(empty));
+  assert.ok(buildPage(empty).changed, 'an empty folder is free');
 });
 
 test('the page of 3.7.0, in the person\'s folder, goes away; its page makes no other page old', () => {
@@ -516,6 +531,8 @@ test('a new look, and any change of text, give another stamp', (t) => {
 
 test('a temporary file left behind does not get in the way, and none is followed', (t) => {
   const dir = project({ 'context.md': '# C' });
+  buildPage(dir, { lang: 'it' });
+  write(path.join(dir, 'blueprint', 'context.md'), '# C again');
   const left = path.join(pageDir(dir), `index.html.${process.pid}.tmp`);
   write(left, 'left behind');
   const flags = [];

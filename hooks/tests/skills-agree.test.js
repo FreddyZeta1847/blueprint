@@ -83,6 +83,10 @@ const OLD = [
   ['readme', 'the choice and the rejected options from what was written'],
   ['panel', 'scelta e opzioni scartate da ciò che ha scritto'],
   ['panel', 'the choice and the rejected options from what it wrote'],
+  // before 3.7.1 the formats were further down in the same file
+  ['docs', 'format below)'],
+  ['docs', 'Format below'],
+  ['createPlan', '(implementation) Then work by sub-tasks'],
   // before 3.7.1 the page was in the person's folder
   ['docs', 'kept in `~/.claude/blueprint/reader/`'],
   ['readme', 'The page is in `~/.claude/blueprint/reader/`'],

@@ -182,10 +182,10 @@ conversation, since it is the only writer.
 
 | Hook | Event | What it does |
 |---|---|---|
-| `orientation` | SessionStart | A few lines: current stage, phase, deadline, new notes; a discussion to resume; a draft card to resume; with no plan, "new requests start with get-context" |
-| `plan-guard` | PreToolUse on `blueprint/plan.json` | Refuses a plan that breaks the shape (topics included), the loop order or a skip without a reason; asks before a done stage changes |
-| `one-way-guard` | PreToolUse on the decisions folder | Refuses a `one-way` block with `Decided by: claude` |
-| `file-watcher` | PostToolUse | Reads the decision blocks and runs the checks (§10), keeps the audit; notes the plan titles and the worktrees that are no part of a parallel stage |
+| `orientation` | SessionStart | A few lines: current stage, phase, deadline, new notes; a discussion to resume; a draft card to resume; with no plan, "new requests start with get-context"; the rules of the implementation phase in progress |
+| `plan-guard` | PreToolUse on `blueprint/plan.json` | Refuses a plan that breaks the shape (topics included), the loop order or a skip without a reason; refuses leaving `build` with an open box of the plain plan or a child's ticks not carried over; asks before a done stage changes |
+| `one-way-guard` | PreToolUse on the decisions folder and `blueprint/decisions.md` | Refuses a `one-way` block with `Decided by: claude`, and a new hard-to-change bullet of `decisions.md` decided by Claude |
+| `file-watcher` | PostToolUse | Reads the decision blocks and runs the checks (§10), keeps the audit; gives the rules of the phase a stage enters; notes the plan titles and the worktrees that are no part of a parallel stage |
 | `step-close` | Stop | At the end of a turn: is the context card still a draft, is a phase finished, did the work change a written decision? |
 
 **Findings are presented, never resolved alone.** Explain each finding to the user in one plain line

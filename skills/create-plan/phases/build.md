@@ -1,6 +1,6 @@
 # Phase `build` (implementation)
 
-Then work by sub-tasks and tick each as it finishes, each session in its own section and its own
+Work by sub-tasks and tick each as it finishes, each session in its own section and its own
 copy; the panel shows the work tree in the open stage. The plan-guard refuses to leave `build` while
 `blueprint/plans/<stage id>.md` has an open box, or a box a child ticked in its copy and you have not
 carried over. A sub-task that was dropped loses its box with the user's OK; never tick one that is

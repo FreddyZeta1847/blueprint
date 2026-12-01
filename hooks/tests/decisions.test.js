@@ -256,7 +256,8 @@ test('a title keeps its words: closing hashes go, a hash inside stays', () => {
 
 test('very long lines are read in a moment', () => {
   const long = 200000;
-  const texts = [`### ${'#'.repeat(long)}x`, `### ${' '.repeat(long)}x`, `- ${'*'.repeat(long)}`, `- ${'a'.repeat(long)}`, `- **Choice${' '.repeat(long)}x`, `### a ${'- '.repeat(long / 2)}`, '```\n'.repeat(1) + '~~~\n'.repeat(20000)];
+  const texts = [`### ${'#'.repeat(long)}x`, `### ${' '.repeat(long)}x`, `- ${'*'.repeat(long)}`, `- ${'a'.repeat(long)}`, `- **Choice${' '.repeat(long)}x`, `### a ${'- '.repeat(long / 2)}`, '```\n'.repeat(1) + '~~~\n'.repeat(20000),
+    Array.from({ length: 700 }, (_, i) => '`'.repeat(703 - i)).join('\n'), Array.from({ length: 30000 }, (_, i) => '~'.repeat(40 - (i % 37))).join('\n')];
   for (const text of texts) {
     const from = Date.now();
     parseDecisionBlocks(`${text}\n${BLOCK}`);

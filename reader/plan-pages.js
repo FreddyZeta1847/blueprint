@@ -96,7 +96,7 @@ function blocksOf(text) {
   let block = null;
   for (const { t, n, code } of lines(text)) {
     if (code) continue;
-    if (/^#{1,6}\s/.test(t)) {
+    if (/^ {0,3}#{1,6}\s/.test(t)) { // up to three spaces before it, as Markdown and the checks
       const heading = headingOf(t);
       const m = heading && heading.level === 3 ? TITLE.exec(heading.body) : null;
       block = m ? { line: n, question: m[1], fields: {}, last: null } : null;

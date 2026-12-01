@@ -2,7 +2,7 @@
  * Where the reader's page of a project is, and what is remembered of it.
  * - pageDir: <project>/blueprint/reader/, with index.html, stamp.svg, a .gitignore that keeps them all
  *   out of git, and .id. A cloned project could hold anything there: what is there is written again
- *   before it is opened, and a link is never followed (dropLinks, isOdd).
+ *   before it is opened, and a link is never followed (dropLinks, oddPlace); files that are not the reader's stop it (foreign).
  * - readerDir: a folder of the person's, <Claude Code's folder>/blueprint/reader/<key>/. It holds
  *   state.json: that the person asked for this page, the id, and a fingerprint of what the page was
  *   made from and of what was written. A project cannot give itself this consent, and one put later
@@ -38,6 +38,22 @@ function oddPlace(projectDir) {
   const stat = fs.lstatSync(pageDir(projectDir), { throwIfNoEntry: false });
   if (!stat || (stat.isDirectory() && !stat.isSymbolicLink())) return '';
   return stat.isSymbolicLink() ? 'blueprint/reader is a link' : 'blueprint/reader is not a folder';
+}
+
+const MARK = "<!-- The reader's page, made by Blueprint";
+const STAMP = /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="\d+" height="\d+"\/>\s*$/;
+
+/** What in blueprint/reader is not the reader's, before the person asked here: it is never written over. */
+function foreign(projectDir) {
+  if (sharedId(projectDir)) return '';
+  const dir = pageDir(projectDir);
+  const text = (name) => { try { return fs.readFileSync(path.join(dir, name), 'utf8'); } catch { return null; } };
+  const names = (() => { try { return fs.readdirSync(dir); } catch { return []; } })();
+  const odd = names.find((n) => !['.gitignore', '.id', ...PAGE].includes(n) && !n.endsWith('.tmp'))
+    || (text('index.html') !== null && !text('index.html').slice(0, 400).includes(MARK) && 'index.html')
+    || (text('.gitignore') !== null && text('.gitignore').trim() !== '*' && '.gitignore')
+    || (text('stamp.svg') !== null && !STAMP.test(text('stamp.svg')) && 'stamp.svg');
+  return odd ? `blueprint/reader holds files that are not the reader's (${odd}): move them, then ask again` : '';
 }
 
 /** A file of the page that is a link would send what is written somewhere else. */
@@ -130,4 +146,4 @@ function isStale(projectDir) {
   return readState(stateFile(projectDir)).seen !== withPage(projectDir, sourceMark(projectDir));
 }
 
-module.exports = { isStale, saveMade, saveAsked, saveTried, sourceMark, stateFile, pageDir, readerDir, isLinked, oddPlace, dropLinks, dropOldPage, writeWhole };
+module.exports = { foreign, isStale, saveMade, saveAsked, saveTried, sourceMark, stateFile, pageDir, readerDir, isLinked, oddPlace, dropLinks, dropOldPage, writeWhole };

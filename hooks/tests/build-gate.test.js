@@ -66,6 +66,29 @@ test('a box in an example (a fence) is no sub-task', () => {
   assert.match(toTest({ plain: `\`\`\`npm i\`\`\`\n${PLAIN}` }), /A1\.2/, 'a fence closed on its own line opens nothing');
 });
 
+test('what is not a sub-task holds nothing (review round 1)', () => {
+  for (const extra of [
+    '- [ ] Finita quando: un socio prenota dal telefono.', '- [ ] **Finita quando**: si apre.', '- [ ] Done when: it opens.', '- [ ] Test (npm test -- soci): corso pieno.', '- [ ] Test: corso pieno.',
+    '<!-- nota\n- [ ] A9.9 Esempio\n-->', '<!-- - [ ] A9.9 Esempio -->', '- [x] A1.3 Altro\n    ```\n    - [ ] A9.9 Esempio\n    ```', '- [ ] ', '- [ ]',
+  ]) assert.equal(toTest({ plain: `${DONE}${extra}\n` }), 'pass', extra);
+  assert.match(toTest({ plain: `${DONE}- [ ] A2.1 Test dei casi\n` }), /A2\.1/, 'a sub-task may speak of tests');
+});
+
+test('an unclosed fence or comment, a lone CR and U+2028 hide no box', () => {
+  for (const text of [`\`\`\`\n${PLAIN}`, `<!-- mai chiuso\n${PLAIN}`, PLAIN.replace(/\n/g, '\r'), PLAIN.replace('Posti liberi', `Posti${String.fromCharCode(0x2028)}liberi`), `---\n${PLAIN}---\n`]) assert.match(toTest({ plain: text }), /A1\.2/, JSON.stringify(text.slice(0, 16)));
+});
+
+test('an old plan with a box for the PR: the refusal says what to do with it', () => {
+  assert.match(toTest({ plain: `${DONE}- [ ] Apri la PR\n` }), /«Apri la PR»[^]*not work of the build[^]*plain line/);
+});
+
+test('a CRLF plan.json and an Edit on several lines', () => {
+  const dir = project({ plain: PLAIN });
+  const file = write(path.join(dir, 'blueprint', 'plan.json'), JSON.stringify({ version: 3, project: 'Gym', stages: [stageAt('build')] }, null, 2).replace(/\n/g, '\r\n'));
+  const res = runHook('plan-guard.js', { session_id: 's', hook_event_name: 'PreToolUse', tool_name: 'Edit', cwd: dir, tool_input: { file_path: file, old_string: '"status": "in_progress",\n      "phase": "build"', new_string: '"status": "in_progress",\n      "phase": "test"' } });
+  assert.match(res.json && res.json.hookSpecificOutput.permissionDecisionReason, /A1\.2/);
+});
+
 test('at most four names, then how many more; a box without a name is shown by its words', () => {
   const many = Array.from({ length: 6 }, (_, i) => `- [ ] B1.${i + 1} Titolo`).join('\n');
   const said = toTest({ plain: `### B. Altro\n${many}\n` });

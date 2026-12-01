@@ -47,6 +47,13 @@ test('orientation, file-watcher and step-close see the project from a subfolder'
   assert.equal(stop.json && stop.json.decision, 'block');
 });
 
+test('from a subfolder the start says where the project is; from its root it does not (review round 1)', () => {
+  const { dir, deep } = project();
+  const said = (cwd) => contextOf(runHook('orientation.js', { session_id: `where-${cwd.length}`, hook_event_name: 'SessionStart', source: 'startup', cwd }));
+  assert.ok(said(deep).includes(`${dir.split(path.sep).join('/')}/blueprint/`), said(deep));
+  assert.doesNotMatch(said(dir), /subfolder/);
+});
+
 test('a folder named blueprint without Blueprint\'s files is no project', () => {
   const { dir } = makeProject({ vault: null });
   write(path.join(dir, 'blueprint', 'README.md'), 'a project that happens to be called so');

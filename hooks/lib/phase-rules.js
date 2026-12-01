@@ -16,13 +16,15 @@
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const { readPlan, readText, readJson, writeJson, toPosix } = require('./common');
+const fs = require('fs');
+const { readPlan, readText, readJson, writeJson, toPosix, worktreeOf } = require('./common');
 const { loadLoops } = require('./plan');
 
 const SKILLS = path.join(__dirname, '..', '..', 'skills');
 const ROOM = 3400; // the longest text seen to arrive whole
 const CORRECTIONS = 'create-plan/phases/corrections.md';
 const MORE = {
+  build: [CORRECTIONS], // a correction is built here
   test: [CORRECTIONS],
   review: [CORRECTIONS, 'docs-management/formats/reviews.md'],
   first_use: [CORRECTIONS],
@@ -71,25 +73,30 @@ function textOf(stage, room) {
   return `${head}read ${filesOf(stage.phase).map((f) => `\`${toPosix(f)}\``).join(', ')} before working: the rules of this phase, part of blueprint:create-plan.`;
 }
 
-function deliver(stages, { session, dir, always = false, room = ROOM }) {
+function deliver(stages, { session, dir, always = false, room = ROOM, prefix = '' }) {
   const told = recall(session, dir);
   const due = stages.filter((s) => rulesOf(s) && (always || told[s.id] !== s.phase));
   if (!due.length) return [];
-  let left = room;
-  const lines = due.map((stage) => {
-    const text = textOf(stage, left);
-    left -= text.length;
+  const more = (n) => `${prefix}(+${n} more: create-plan/phases/<phase>.md)`;
+  let left = room - more(due.length).length;
+  const lines = [];
+  for (const [i, stage] of due.entries()) {
+    const text = prefix + textOf(stage, left - prefix.length);
+    if (text.length > left) { lines.push(more(due.length - i)); break; } // not told: the next start tells them
+    lines.push(text);
+    left -= text.length + 1;
     told[stage.id] = stage.phase;
-    return text;
-  });
+  }
   remember(session, dir, told);
   return lines;
 }
 
 /** For file-watcher: when the file just written is this project's plan. */
 function planRules(projectDir, filePath, session) {
-  if (path.relative(path.join(projectDir, 'blueprint', 'plan.json'), path.resolve(filePath)) !== '') return [];
-  const plan = readPlan(projectDir);
+  const wt = fs.existsSync(path.join(projectDir, 'blueprint')) ? null : worktreeOf(projectDir); // a worktree without blueprint/ works on the main plan
+  const home = [projectDir, wt && wt.main].find((dir) => dir && path.relative(path.join(dir, 'blueprint', 'plan.json'), path.resolve(filePath)) === '');
+  if (!home) return [];
+  const plan = readPlan(home);
   return plan && Array.isArray(plan.stages) ? deliver(plan.stages, { session, dir: projectDir }) : [];
 }
 

@@ -20,7 +20,7 @@ const crypto = require('crypto');
 const { readPlan } = require('../hooks/lib/common');
 const { loadLoops } = require('../hooks/lib/plan');
 const { collect, langOf, str } = require('./project');
-const { saveMade, saveAsked, sourceMark, pageDir, isLinked, oddPlace, dropLinks, dropOldPage, writeWhole } = require('./state');
+const { foreign, saveMade, saveAsked, sourceMark, pageDir, isLinked, oddPlace, dropLinks, dropOldPage, writeWhole } = require('./state');
 const { stagesOf, hardOf } = require('./plan-pages');
 const { backlinks } = require('./page/search');
 const { esc } = require('./page/inline');
@@ -76,7 +76,10 @@ function stampOf(data, source) {
 
 function buildPage(projectDir, { lang = langOf(projectDir), asked = true } = {}) {
   if (isLinked(projectDir)) throw new Error('blueprint/ is a link');
-  const odd = oddPlace(projectDir);
+  const place = oddPlace(projectDir);
+  if (place) throw new Error(place);
+  dropLinks(projectDir); // a link is replaced, never followed, nor taken for the project's own file
+  const odd = foreign(projectDir);
   if (odd) throw new Error(odd);
   const dir = pageDir(projectDir);
   const file = path.join(dir, 'index.html');
@@ -88,7 +91,6 @@ function buildPage(projectDir, { lang = langOf(projectDir), asked = true } = {})
   const html = composeHtml(data, source);
   const stamp = `<svg xmlns="http://www.w3.org/2000/svg" width="${data.stamp[0]}" height="${data.stamp[1]}"/>\n`;
   fs.mkdirSync(dir, { recursive: true });
-  dropLinks(projectDir);
   const ignore = path.join(dir, '.gitignore');
   if (!isSame(ignore, '*\n')) writeWhole(ignore, '*\n');
   const changed = !isSame(file, html);

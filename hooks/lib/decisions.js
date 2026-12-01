@@ -69,7 +69,7 @@ const ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 // [^] and not a dot: a dot stops at U+2028, which a text copied from a chat may hold
 const LINE_END_RE = /\r\r\n|\r\n|\r|\n/;
-const HEADING_RE = /^(#{1,6})\s+([^]*)$/;
+const HEADING_RE = /^ {0,3}(#{1,6})\s+([^]*)$/;
 const FENCE_RE = /^\s*(`{3,}|~{3,})([^]*)$/;
 const TITLE_RE = /^(\S+)\s+(?:—|–|-{1,2})\s+([^]+)$/;
 const BULLET_RE = /^(\s*)[-*+]\s+([^]*)$/;
@@ -106,21 +106,58 @@ function closes(line, mark) {
 
 /**
  * Which lines are code. A fence nobody closes hides nothing: better to read a decision in what
- * looks like code than to let one pass unseen.
+ * looks like code than to let one pass unseen. Linear: the longest closing mark still ahead, per
+ * character, says at once whether a fence will ever close.
  */
 function codeLines(lines) {
   const code = new Set();
-  const unclosed = new Set();
+  const ahead = { '`': new Array(lines.length + 1).fill(0), '~': new Array(lines.length + 1).fill(0) };
+  for (let i = lines.length - 1; i >= 0; i--) {
+    ahead['`'][i] = ahead['`'][i + 1];
+    ahead['~'][i] = ahead['~'][i + 1];
+    const m = FENCE_RE.exec(lines[i]);
+    if (m && !m[2].trim()) ahead[m[1][0]][i] = Math.max(ahead[m[1][0]][i], m[1].length);
+  }
   for (let i = 0; i < lines.length; i++) {
     const mark = opens(lines[i]);
-    if (!mark || unclosed.has(mark)) continue;
+    if (!mark || ahead[mark[0]][i + 1] < mark.length) continue;
     let end = i + 1;
-    while (end < lines.length && !closes(lines[end], mark)) end++;
-    if (end === lines.length) { unclosed.add(mark); continue; } // nor will a later one of the same mark
+    while (!closes(lines[end], mark)) end++;
     for (let n = i; n <= end; n++) code.add(n);
     i = end;
   }
   return code;
+}
+
+/**
+ * The lines of a text as a reader of Markdown sees its prose: code and HTML comments emptied. A
+ * comment nobody closes hides nothing, like a fence.
+ */
+function proseLines(text) {
+  const lines = String(text || '').replace(/^\uFEFF/, '').split(LINE_END_RE);
+  const code = codeLines(lines);
+  let lastClose = -1;
+  lines.forEach((line, i) => { if (!code.has(i) && line.includes('-->')) lastClose = i; });
+  let inside = false;
+  return lines.map((line, i) => {
+    if (code.has(i)) return '';
+    let rest = line;
+    let kept = '';
+    for (;;) {
+      if (inside) {
+        const end = rest.indexOf('-->');
+        if (end < 0) return kept;
+        rest = rest.slice(end + 3);
+        inside = false;
+      }
+      const at = rest.indexOf('<!--');
+      const closedHere = at >= 0 && rest.indexOf('-->', at + 4) >= 0;
+      if (at < 0 || (!closedHere && lastClose <= i)) return kept + rest;
+      kept += rest.slice(0, at);
+      rest = rest.slice(at + 4);
+      inside = true;
+    }
+  });
 }
 
 function normalizeKey(raw) {
@@ -242,13 +279,15 @@ function parseDecisionBlocks(markdown, { source = '' } = {}) {
     }
 
     const choice = value('choice');
+    // dressed or with a note («`one-way`», «**one-way** (data)», «One way.») it says the same
     const rawReversibility = value('reversibility');
-    const reversibility = rawReversibility.toLowerCase().replace(/[\s_]+/g, '-');
+    const said = rawReversibility.replace(/[`*]/g, '').trim().toLowerCase();
+    const reversibility = /^one[\s_-]?way\b/.test(said) ? 'one-way' : /^two[\s_-]?way\b/.test(said) ? 'two-way' : said.replace(/[\s_]+/g, '-');
     if (rawReversibility && reversibility !== 'one-way' && reversibility !== 'two-way') {
       problem(problems, source, where, id, `**Reversibility** must be \`one-way\` or \`two-way\` (found \`${rawReversibility}\`)`);
     }
 
-    const rawDecidedBy = value('decided_by');
+    const rawDecidedBy = value('decided_by').replace(/\*/g, '');
     const decidedMatch = rawDecidedBy.match(/^`?([A-Za-z-]+)`?\s*(?:\(([^)]*)\))?/);
     const decidedRaw = decidedMatch ? decidedMatch[1].toLowerCase() : '';
     const decidedBy = DECIDED_BY_ALIASES[decidedRaw] || decidedRaw;
@@ -345,4 +384,4 @@ function isCheckable(atom) {
   return true;   // foundation, contract, legacy feature
 }
 
-module.exports = { parseDecisionBlocks, unitOf, isCheckable, DECIDED_BY_STATUS };
+module.exports = { proseLines, parseDecisionBlocks, unitOf, isCheckable, DECIDED_BY_STATUS };

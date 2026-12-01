@@ -166,6 +166,60 @@ test('the single file: an Edit is checked on the file it makes; another decision
   assert.equal(single(`${HARD}\n`, undefined, ['blueprint', 'ripresa.md']), null);
 });
 
+test('the single file: a user\'s decision that names Claude passes (review round 1)', () => {
+  for (const line of [
+    '- **LLM provider** — Claude; one-way; decided by user; 2026-12-01',
+    '- **Modello** — Claude, non GPT: qualità; difficile da cambiare; Federico; 2026-12-01',
+    '- **Strumenti** — Cursor; Claude; Copilot. Difficile da cambiare; Federico; 2026-12-01',
+    '- **X** — y; one-way; decided by user. Claude, asked, recommended B; 2026-12-01',
+    '- **X** — y. Claude; poi Federico ha scelto. Difficile da cambiare; Federico; 2026-12-01',
+    '- **LLM (one-way)** — Claude',
+    '- **X** — y. Difficile da cambiare; deciso da Federico, proposto da Claude; 2026-12-01',
+  ]) assert.equal(single(`${line}\n`), null, line);
+});
+
+test('the single file: what is said not to be hard is not hard', () => {
+  for (const tail of ['not hard to change; decided by Claude', 'niente di irreversibile; decided by Claude', 'non è difficile da cambiare; Claude', 'non difficile da cambiare; Claude; 2026', 'reversible, not one-way; decided by Claude', 'nothing irreversible; decided by Claude']) {
+    assert.equal(single(`- **X** — y; ${tail}\n`), null, tail);
+  }
+  assert.ok(single('- **X** — non serve altro; difficile da cambiare; Claude\n'));
+});
+
+test('the single file: ordinary ways of writing it do not slip past', () => {
+  for (const text of [
+    '- **X** — perché sì;\n  one-way; decided by Claude; 2026-12-01', '- **X** — y (one-way, decided by Claude)', '- **X** — y, one-way, decided by Claude, 2026-12-01',
+    '- **X** — y; one-way; decided by **Claude**', '- **X** — y; one-way; decided by `claude`', '- **X** — y; one-way; **decided by:** Claude',
+    '- **X** — y; one-way; decided by Claude — 2026-12-01', '- **X** — y; one-way; decided by Claude on 2026-12-01',
+    '- **X** — y\n  - Reversibility: one-way\n  - Decided by: Claude', '* **X** — y.\n  Difficile da cambiare;\n  Claude; 2026-12-01', '- **X** — y. **Difficile da cambiare**; Claude; 2026-12-01',
+  ]) assert.ok(single(`${text}\n`), text);
+  assert.equal(single('- **X** — y; one-way; Federico; 2026-12-01\n- **Y** — z; two-way; Claude; 2026-12-01\n'), null, 'two bullets are two decisions');
+  assert.equal(single('- **X** — y; one-way; Federico\n\nClaude; 2026-12-01\n'), null, 'a paragraph after the list is not the bullet');
+});
+
+test('the single file: a rule at the top, an unclosed fence, odd line ends hide nothing; long lines are quick', () => {
+  for (const text of [`---\nx\n${HARD}\n---\n`, `---\n${HARD}\n`, `\`\`\`\n${HARD}\n`, `# D\r${HARD}\r`, `# D\r\r\n${HARD}\r\r\n`]) assert.ok(single(text), JSON.stringify(text.slice(0, 12)));
+  const from = Date.now();
+  single(`- **X** — one-way; decided by${' '.repeat(200000)}x\n- **Y** — ${'non è '.repeat(40000)}\n`);
+  assert.ok(Date.now() - from < 1500, `${Date.now() - from} ms`);
+});
+
+test('blocks: one-way and claude are seen however they are dressed (review round 1)', () => {
+  const { dir, vault } = makeProject();
+  const file = path.join(vault, 'foundations', 'DB', 'DB.md');
+  const way = (w, by = 'claude') => ONE_WAY(by).replace('**Reversibility:** one-way', `**Reversibility:** ${w}`);
+  for (const content of [way('`one-way`'), way('**one-way**'), way('one-way (data migration)'), way('one-way.'), way('One way'), way('one-way', '**claude**'), way('one-way', '`claude` (2026-12-01)'), ONE_WAY('claude').replace('###', '  ###')]) {
+    assert.ok(denied(runHook('one-way-guard.js', payload(dir, file, 'Write', { content }))), content.slice(0, 120));
+  }
+});
+
+test('a CRLF file and an Edit on several lines: the guard sees the file as it will be', () => {
+  const { dir, vault } = makeProject();
+  const file = write(path.join(vault, 'foundations', 'DB', 'DB.md'), ONE_WAY('user').replace(/\n/g, '\r\n'));
+  const edit = { old_string: '- **Reversibility:** one-way\n- **Decided by:** user', new_string: '- **Reversibility:** one-way\n- **Decided by:** claude' };
+  assert.ok(denied(runHook('one-way-guard.js', payload(dir, file, 'Edit', edit))));
+  assert.ok(denied(runHook('one-way-guard.js', payload(dir, file, 'MultiEdit', { edits: [edit] }))));
+});
+
 test('issue 20: no text hides a one-way decision of claude from the guard', () => {
   const { dir, vault } = makeProject();
   const file = path.join(vault, 'foundations', 'DB', 'DB.md');
