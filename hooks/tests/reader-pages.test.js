@@ -11,6 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const { stagesOf, hardOf, HARD, NOT_HARD } = require('../../reader/plan-pages');
 const { loadLoops } = require('../lib/plan');
+const { parseDecisionBlocks } = require('../lib/decisions');
 
 const LOOPS = loadLoops();
 const one = (stage, pages = []) => stagesOf({ stages: [{ id: 's', name: 'S', ...stage }] }, LOOPS, pages)[0];
@@ -123,6 +124,34 @@ test('the line of a decision is its own, whatever stands before it', () => {
   assert.equal(at(BLOCK('a-b', 'one-way').repeat(60)).at(-1)[0], 59 * 6 + 1);
   assert.deepEqual(at(`\`\`\`npm i\`\`\` x\n${BLOCK('a-b', 'one-way')}`), [[2, 'Quale a-b?']]);
   assert.deepEqual(at(`\`\`\`\`\n\`\`\`\n${BLOCK('a-b', 'one-way')}\`\`\`\`\n`), []);
+});
+
+test('the same one-way decisions as the checks, from the same text', () => {
+  const R = '- **Reversibility:** one-way';
+  const C = '- **Choice:** c';
+  const LS = String.fromCharCode(0x2028);
+  const texts = {
+    plain: BLOCK('a-b', 'one-way'), english: `### a-b — Q\n${C}\n${R}\n`, words: `### a-b — Q\n${C}\n- **Reversibility:** One Way\n`, under: `### a-b — Q\n${C}\n- **Reversibility:** one_way\n`,
+    two: `### a-b — Q\n${C}\n- **Reversibility:** two-way\n`, none: `### a-b — Q\n${R}\n`, prose: '### a-b — Q\ntesto\n', noId: `### Una scelta\n${C}\n${R}\n`,
+    capitals: `### Db_Engine — Q\n${C}\n${R}\n`, accents: `### perché — Q\n${C}\n${R}\n`, hyphens: `### a-b -- Q\n${C}\n${R}\n`, indented: `  ### a-b — Q\n${C}\n${R}\n`,
+    sub: `### a-b — Q\n${C}\n- **Reversibility:** two-way\n- **Why:** x\n  ${R}\n`, subKey: `### a-b — Q\n- **Why:** x\n  ${C}\n  ${R}\n`, items: `### a-b — Q\n- **Choice:**\n  - uno\n  - due\n${R}\n`,
+    wrapped: `### a-b — Q\n- **Choice:** c\n  d\n${R}\n`, other: `### a-b — Q\n${C}\n- una nota\n  ancora\n${R}\n`, unknown: `### a-b — Q\n${C}\n- **Nota:** x\n  y\n${R}\n`,
+    deeper: `### a-b — Q\n  ${C}\n  ${R}\n`, back: `### a-b — Q\n    ${C}\n  ${R}\n`, lone: `### a-b — Q\n${C}\n- \n  testo\n${R}\n`, plainKeys: '### a-b — Q\n- Choice: c\n- reversibility : one-way\n',
+    stars: `### a-b — Q\n- **Choice**: c\n- *Reversibility*: one-way\n- ***Choice:*** d\n`, colon: `### a-b — Q\n- **Choice:** c: d\n${R}\n`, note: `### a-b — Q\n${C}\n- **Reversibility:** one-way\n  - nota\n`,
+    fence: `### a-b — Q\n${C}\n\`\`\`\n${R}\n\`\`\`\n`, comment: `### a-b — Q\n${C}\n\n# commento\n${R}\n`, title: `### a-b — Q\n${C}\n## Note\n${R}\n`, empty: `### a-b — Q\n${C}\n### \n${R}\n`,
+    level: `#### a-b — Q
+${C}
+${R}
+`, twice: `### a-b — Q\n${C}\n- **Choice:** d\n${R}\n`, separator: `### a-b — Q${LS}\n${C}\n${R}\n`, quoted: `### a-b — Q\n> ${C}\n> ${R}\n`, sharps: `### a-b — Q ###\n${C}\n${R}\n`, tab: `### a-b — Q\n${C}\n\t${R}\n`,
+  };
+  const flat = (s) => s.replace(/\s+/g, ' ').trim();
+  for (const [name, text] of Object.entries(texts)) {
+    const theirs = parseDecisionBlocks(text).atoms.filter((a) => a.reversibility === 'one-way').map((a) => [a.question, a.choice]);
+    const ours = hardOf([page('decisions/contracts/A.md', text)]).map((d) => [d.title, flat(d.choice)]);
+    if (name === 'note') assert.equal(ours.length, 1); // «one-way nota»: the panel counts it, the checks report it
+    else assert.deepEqual(ours, theirs, name);
+  }
+  assert.ok(hardOf([page('decisions/contracts/A.md', texts.capitals)]).length, 'the comparison is not of two empty lists');
 });
 
 test('a decision in either language, with its value on more lines', () => {
