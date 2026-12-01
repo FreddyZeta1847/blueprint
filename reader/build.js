@@ -2,9 +2,10 @@
  * Makes the reader's page: index.html, one offline file with everything inside (texts, style, fonts,
  * scripts), and next to it stamp.svg, an image nobody looks at whose width and height say which
  * version the page is: an open page measures it every two seconds and reloads when it changes. They
- * are in a folder of the person's, never in the project (reader/state.js).
+ * are in the project, in blueprint/reader/, out of git (reader/state.js).
  *
- * - buildPage(projectDir, { lang }) → { file, changed, pages }. Nothing is rewritten when nothing
+ * - buildPage(projectDir, { lang, asked }) → { file, changed, pages }. `asked`: by the person, so the
+ *   consent is theirs from now on; the hook never asks. Nothing is rewritten when nothing
  *   changed. The page is written before the stamp, each through a temporary file: an open page
  *   never reloads a half-written one. The files' dates are in the page but not in its version: the
  *   same text saved again does not reload it.
@@ -19,7 +20,7 @@ const crypto = require('crypto');
 const { readPlan } = require('../hooks/lib/common');
 const { loadLoops } = require('../hooks/lib/plan');
 const { collect, langOf, str } = require('./project');
-const { saveMade, sourceMark, readerDir, isLinked, writeWhole } = require('./state');
+const { saveMade, saveAsked, sourceMark, pageDir, isLinked, oddPlace, dropLinks, dropOldPage, writeWhole } = require('./state');
 const { stagesOf, hardOf } = require('./plan-pages');
 const { backlinks } = require('./page/search');
 const { esc } = require('./page/inline');
@@ -73,9 +74,11 @@ function stampOf(data, source) {
   return [1 + hash.readUInt16BE(0), 1 + hash.readUInt16BE(2)];
 }
 
-function buildPage(projectDir, { lang = langOf(projectDir) } = {}) {
+function buildPage(projectDir, { lang = langOf(projectDir), asked = true } = {}) {
   if (isLinked(projectDir)) throw new Error('blueprint/ is a link');
-  const dir = readerDir(projectDir);
+  const odd = oddPlace(projectDir);
+  if (odd) throw new Error(odd);
+  const dir = pageDir(projectDir);
   const file = path.join(dir, 'index.html');
   const stampFile = path.join(dir, 'stamp.svg');
   const made = sourceMark(projectDir); // before reading: what is saved meanwhile makes the page old
@@ -85,13 +88,17 @@ function buildPage(projectDir, { lang = langOf(projectDir) } = {}) {
   const html = composeHtml(data, source);
   const stamp = `<svg xmlns="http://www.w3.org/2000/svg" width="${data.stamp[0]}" height="${data.stamp[1]}"/>\n`;
   fs.mkdirSync(dir, { recursive: true });
+  dropLinks(projectDir);
+  const ignore = path.join(dir, '.gitignore');
+  if (!isSame(ignore, '*\n')) writeWhole(ignore, '*\n');
   const changed = !isSame(file, html);
   if (changed) writeWhole(file, html);
   if (!isSame(stampFile, stamp)) writeWhole(stampFile, stamp);
-  saveMade(projectDir, made);
+  if (asked) saveAsked(projectDir, made); else saveMade(projectDir, made);
+  dropOldPage(projectDir);
   return { file, changed, pages: data.pages.length };
 }
 
 module.exports = { buildPage, fontCss };
 
-if (require.main === module) buildPage(process.argv[2]);
+if (require.main === module) buildPage(process.argv[2], { asked: false });

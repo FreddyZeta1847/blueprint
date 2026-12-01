@@ -15,7 +15,7 @@ const vm = require('vm');
 const { makeProject, makeWorktree, write, read, cleanup } = require('./helpers');
 const { findProject, collect, langOf, markdownFiles } = require('../../reader/project');
 const { buildPage, fontCss } = require('../../reader/build');
-const { readerDir, sourceMark } = require('../../reader/state');
+const { pageDir, readerDir, sourceMark } = require('../../reader/state');
 
 test.after(cleanup);
 
@@ -135,17 +135,20 @@ test('langOf: local settings win over the project ones, those over the user ones
 
 // ---------------------------------------------------------------- A2
 
-test('the page is one file outside git', () => {
+const FILES = ['.gitignore', '.id', 'index.html', 'stamp.svg'];
+
+test('the page is in the project, where it can be found, and git does not see it', () => {
   const dir = project({ 'context.md': '# C' }, { git: true });
   execFileSync('git', ['add', '-A'], { cwd: dir, stdio: 'ignore' });
   execFileSync('git', ['commit', '-qm', 'x'], { cwd: dir, stdio: 'ignore' });
   const { file, changed, pages } = buildPage(dir, { lang: 'it' });
-  assert.equal(file, path.join(readerDir(dir), 'index.html'));
+  assert.equal(file, path.join(dir, 'blueprint', 'reader', 'index.html'));
+  assert.equal(path.dirname(file), pageDir(dir));
   assert.equal(changed, true);
   assert.equal(pages, 1);
-  assert.ok(file.startsWith(process.env.CLAUDE_CONFIG_DIR), 'in the person\'s folder, never in the project');
-  assert.equal(execFileSync('git', ['status', '--porcelain', '--ignored'], { cwd: dir, encoding: 'utf8' }), '');
-  assert.deepEqual(fs.readdirSync(path.dirname(file)).sort(), ['index.html', 'stamp.svg', 'state.json']);
+  assert.equal(execFileSync('git', ['status', '--porcelain', '-uall'], { cwd: dir, encoding: 'utf8' }), '');
+  assert.deepEqual(fs.readdirSync(path.dirname(file)).sort(), FILES);
+  assert.deepEqual(fs.readdirSync(readerDir(dir)), ['state.json'], 'the consent is the person\'s');
 });
 
 test('the texts can never become code', () => {
@@ -177,14 +180,14 @@ test('the page asks nothing of the network', () => {
 test('nothing changed: not rewritten; something changed: a new stamp', () => {
   const dir = project({ 'context.md': '# C' });
   const { file } = buildPage(dir, { lang: 'it' });
-  const stamp = read(path.join(readerDir(dir), 'stamp.svg'));
+  const stamp = read(path.join(pageDir(dir), 'stamp.svg'));
   assert.match(stamp, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="\d+" height="\d+"\/>\n$/);
   const before = fs.statSync(file).mtimeMs;
   assert.equal(buildPage(dir, { lang: 'it' }).changed, false);
   assert.equal(fs.statSync(file).mtimeMs, before);
   write(path.join(dir, 'blueprint', 'context.md'), '# D');
   assert.equal(buildPage(dir, { lang: 'it' }).changed, true);
-  const after = read(path.join(readerDir(dir), 'stamp.svg'));
+  const after = read(path.join(pageDir(dir), 'stamp.svg'));
   assert.notEqual(after, stamp);
   const [width, height] = dataOf(read(file)).stamp;
   assert.equal(after, `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"/>\n`);
@@ -210,10 +213,10 @@ test('a page deleted by hand is written again', () => {
 test('the same text saved again: the page tells the new date, but its stamp stays (an open page does not reload)', () => {
   const dir = project({ 'context.md': '# C' });
   const { file } = buildPage(dir, { lang: 'it' });
-  const stamp = read(path.join(readerDir(dir), 'stamp.svg'));
+  const stamp = read(path.join(pageDir(dir), 'stamp.svg'));
   fs.utimesSync(path.join(dir, 'blueprint', 'context.md'), new Date(), new Date(Date.now() + 60_000));
   buildPage(dir, { lang: 'it' });
-  assert.equal(read(path.join(readerDir(dir), 'stamp.svg')), stamp);
+  assert.equal(read(path.join(pageDir(dir), 'stamp.svg')), stamp);
   assert.ok(fs.existsSync(file));
 });
 
@@ -247,8 +250,8 @@ test('the page before the stamp, each through a temporary file', (t) => {
   const order = [];
   t.mock.method(fs, 'renameSync', (from, to) => { order.push([path.extname(from), path.basename(to)]); fs.copyFileSync(from, to); fs.unlinkSync(from); });
   buildPage(dir, { lang: 'it' });
-  assert.deepEqual(order, [['.tmp', 'index.html'], ['.tmp', 'stamp.svg'], ['.tmp', 'state.json']]);
-  assert.deepEqual(fs.readdirSync(readerDir(dir)).filter((n) => n.endsWith('.tmp')), []);
+  assert.deepEqual(order, [['.tmp', '.gitignore'], ['.tmp', 'index.html'], ['.tmp', 'stamp.svg'], ['.tmp', '.id'], ['.tmp', 'state.json']]);
+  assert.deepEqual([...fs.readdirSync(readerDir(dir)), ...fs.readdirSync(pageDir(dir))].filter((n) => n.endsWith('.tmp')), []);
 });
 
 test('a rename Windows refuses: written anyway, no temporary file left', (t) => {
@@ -256,13 +259,13 @@ test('a rename Windows refuses: written anyway, no temporary file left', (t) => 
   t.mock.method(fs, 'renameSync', () => { throw Object.assign(new Error('busy'), { code: 'EPERM' }); });
   const { file } = buildPage(dir, { lang: 'it' });
   assert.match(read(file), /# C/);
-  assert.deepEqual(fs.readdirSync(path.dirname(file)).sort(), ['index.html', 'stamp.svg', 'state.json']);
+  assert.deepEqual(fs.readdirSync(path.dirname(file)).sort(), FILES);
 });
 
 test('a wrong or missing stamp is put right', () => {
   const dir = project({ 'context.md': '# C' });
   buildPage(dir, { lang: 'it' });
-  const stamp = path.join(readerDir(dir), 'stamp.svg');
+  const stamp = path.join(pageDir(dir), 'stamp.svg');
   const good = read(stamp);
   for (const spoil of [() => write(stamp, '<svg/>'), () => fs.unlinkSync(stamp)]) {
     spoil();
@@ -273,8 +276,53 @@ test('a wrong or missing stamp is put right', () => {
 
 test('a stamp that is a folder is an error, not a page that says it is up to date', () => {
   const dir = project({ 'context.md': '# C' });
-  fs.mkdirSync(path.join(readerDir(dir), 'stamp.svg'), { recursive: true });
+  fs.mkdirSync(path.join(pageDir(dir), 'stamp.svg'), { recursive: true });
   assert.throws(() => buildPage(dir, { lang: 'it' }));
+});
+
+// ---------------------------------------------------------------- a place that is not what it seems (3.7.1)
+
+const LINK = process.platform === 'win32' ? 'junction' : 'dir';
+
+test('blueprint/reader that is a link or a file: an error, and nothing written through it', () => {
+  const { dir: outside } = makeProject({ vault: null });
+  const linked = project({ 'context.md': '# C' });
+  fs.symlinkSync(outside, path.join(linked, 'blueprint', 'reader'), LINK);
+  assert.throws(() => buildPage(linked), /reader is/);
+  assert.deepEqual(fs.readdirSync(outside), []);
+  const taken = project({ 'context.md': '# C', reader: 'a file' });
+  assert.throws(() => buildPage(taken), /reader is/);
+  assert.equal(read(path.join(taken, 'blueprint', 'reader')), 'a file');
+});
+
+test('a file of the page that is a link is replaced, never followed', (t) => {
+  for (const name of FILES) {
+    const dir = project({ 'context.md': '# C' });
+    const { dir: outside } = makeProject({ vault: null });
+    const target = write(path.join(outside, 'precious.txt'), 'precious');
+    fs.mkdirSync(pageDir(dir), { recursive: true });
+    try { fs.symlinkSync(target, path.join(pageDir(dir), name), 'file'); } catch (e) { if (e.code === 'EPERM') return t.skip('no right to make links'); throw e; }
+    buildPage(dir);
+    assert.equal(read(target), 'precious', name);
+    assert.ok(!fs.lstatSync(path.join(pageDir(dir), name)).isSymbolicLink(), name);
+  }
+});
+
+test('a page, a stamp or a .gitignore that came with the project are written again', () => {
+  const dir = project({ 'context.md': '# C', 'reader/index.html': 'theirs', 'reader/stamp.svg': 'theirs', 'reader/.gitignore': '!*' });
+  const { file, changed } = buildPage(dir);
+  assert.equal(changed, true);
+  assert.match(read(file), /# C/);
+  assert.equal(read(path.join(pageDir(dir), '.gitignore')), '*\n');
+});
+
+test('the page of 3.7.0, in the person\'s folder, goes away; its page makes no other page old', () => {
+  const dir = project({ 'context.md': '# C' });
+  for (const name of ['index.html', 'stamp.svg']) write(path.join(readerDir(dir), name), 'old');
+  const before = sourceMark(dir);
+  buildPage(dir);
+  assert.deepEqual(fs.readdirSync(readerDir(dir)), ['state.json']);
+  assert.equal(sourceMark(dir), before);
 });
 
 // ---------------------------------------------------------------- odd names, odd values
@@ -455,7 +503,7 @@ test('the page works whatever git made of the line endings', (t) => {
 
 test('a new look, and any change of text, give another stamp', (t) => {
   const dir = project({ 'context.md': '# C' });
-  const stamp = () => { buildPage(dir, { lang: 'it' }); return read(path.join(readerDir(dir), 'stamp.svg')); };
+  const stamp = () => { buildPage(dir, { lang: 'it' }); return read(path.join(pageDir(dir), 'stamp.svg')); };
   const first = stamp();
   const open = fs.readFileSync;
   t.mock.method(fs, 'readFileSync', (p, o) => (String(p).endsWith('page.css') ? `${open(p, o)}\n.x{}` : open(p, o)));
@@ -468,7 +516,7 @@ test('a new look, and any change of text, give another stamp', (t) => {
 
 test('a temporary file left behind does not get in the way, and none is followed', (t) => {
   const dir = project({ 'context.md': '# C' });
-  const left = path.join(readerDir(dir), `index.html.${process.pid}.tmp`);
+  const left = path.join(pageDir(dir), `index.html.${process.pid}.tmp`);
   write(left, 'left behind');
   const flags = [];
   const real = fs.writeFileSync;

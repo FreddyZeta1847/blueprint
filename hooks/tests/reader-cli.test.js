@@ -13,7 +13,7 @@ const { spawnSync, execSync } = require('child_process');
 const { makeProject, makeWorktree, write, cleanup } = require('./helpers');
 const { main, pluginCli } = require('../../reader/cli');
 const { openCommand, openPage } = require('../../reader/open');
-const { readerDir } = require('../../reader/state');
+const { pageDir } = require('../../reader/state');
 
 test.after(cleanup);
 
@@ -35,7 +35,7 @@ async function run(argv, cwd, { opens = true } = {}) {
   return r;
 }
 
-const pageOf = (dir) => path.join(readerDir(dir), 'index.html');
+const pageOf = (dir) => path.join(pageDir(dir), 'index.html');
 
 // ---------------------------------------------------------------- what works
 
@@ -114,7 +114,7 @@ test('a folder that is not there, a file, an unknown option, two folders: 2', as
 
 test('the page cannot be written: the reason in one line, 1', async () => {
   const dir = project();
-  write(readerDir(dir), 'a file where the folder goes');
+  write(pageDir(dir), 'a file where the folder goes');
   const r = await run([], dir);
   assert.equal(r.code, 1);
   assert.match(r.err, /^La pagina non è stata creata: .+/);

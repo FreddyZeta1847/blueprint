@@ -11,11 +11,11 @@ const fs = require('fs');
 const path = require('path');
 const { makeProject, makeWorktree, write, read, runHook, contextOf, touchFuture, cleanup } = require('./helpers');
 const { buildPage } = require('../../reader/build');
-const { isStale, readerDir, stateFile } = require('../../reader/state');
+const { isStale, pageDir, readerDir, stateFile } = require('../../reader/state');
 
 test.after(cleanup);
 
-const pageOf = (dir) => path.join(readerDir(dir), 'index.html');
+const pageOf = (dir) => path.join(pageDir(dir), 'index.html');
 
 function project({ page = true } = {}) {
   const { dir } = makeProject({ vault: null });
@@ -86,7 +86,7 @@ test('a file saved while the page is being made: the page knows it is old', (t) 
 test('a page or a stamp changed by someone else is put right by the hook', () => {
   for (const name of ['index.html', 'stamp.svg']) {
     const dir = project();
-    const file = path.join(readerDir(dir), name);
+    const file = path.join(pageDir(dir), name);
     const good = read(file);
     write(file, 'theirs');
     assert.equal(isStale(dir), true, name);
@@ -105,17 +105,77 @@ test('a page that came with the project is no consent: the hook leaves it alone'
   assert.ok(!fs.existsSync(readerDir(dir)));
 });
 
-test('nothing is ever written inside the project, whatever it holds', () => {
+test('in the project only blueprint/reader is written', () => {
   const dir = project({ page: false });
-  write(path.join(dir, 'blueprint', 'reader', 'index.html'), 'theirs');
-  const all = () => fs.readdirSync(dir, { recursive: true }).map(String).sort();
+  const all = () => fs.readdirSync(dir, { recursive: true }).map((f) => String(f).split(path.sep).join('/')).filter((f) => !f.startsWith('blueprint/reader')).sort();
   const before = all();
   buildPage(dir);
   write(path.join(dir, 'blueprint', 'context.md'), '# Altra');
   ran(dir);
   assert.match(read(pageOf(dir)), /# Altra/);
   assert.deepEqual(all(), before);
-  assert.equal(read(path.join(dir, 'blueprint', 'reader', 'index.html')), 'theirs');
+});
+
+// ---------------------------------------------------------------- the same folder, another project (issue 21)
+
+test('another project put in the same folder does not inherit the consent', () => {
+  const dir = project();
+  fs.rmSync(path.join(dir, 'blueprint'), { recursive: true });
+  write(path.join(dir, 'blueprint', 'context.md'), '# Un altro progetto');
+  ran(dir);
+  assert.ok(!fs.existsSync(pageDir(dir)));
+  assert.equal(isStale(dir), false);
+});
+
+test('nor with a page folder of its own, whatever id it brings', () => {
+  for (const id of ['', 'x', '0'.repeat(32), undefined]) {
+    const dir = project();
+    fs.rmSync(path.join(dir, 'blueprint'), { recursive: true });
+    write(path.join(dir, 'blueprint', 'context.md'), '# Un altro progetto');
+    const planted = write(pageOf(dir), 'theirs');
+    if (id !== undefined) write(path.join(pageDir(dir), '.id'), id);
+    ran(dir);
+    assert.equal(read(planted), 'theirs', String(id));
+  }
+});
+
+test('asked again in that folder, it has its page and keeps it up to date', () => {
+  const dir = project();
+  const old = read(path.join(pageDir(dir), '.id'));
+  fs.rmSync(path.join(dir, 'blueprint'), { recursive: true });
+  write(path.join(dir, 'blueprint', 'context.md'), '# Un altro progetto');
+  buildPage(dir);
+  assert.notEqual(read(path.join(pageDir(dir), '.id')), old);
+  write(path.join(dir, 'blueprint', 'context.md'), '# Cambiato');
+  ran(dir);
+  assert.match(read(pageOf(dir)), /# Cambiato/);
+});
+
+test('the hook gives no id: only the person asks', () => {
+  const dir = project();
+  fs.unlinkSync(path.join(pageDir(dir), '.id'));
+  buildPage(dir, { asked: false });
+  assert.ok(!fs.existsSync(path.join(pageDir(dir), '.id')));
+  write(path.join(dir, 'blueprint', 'context.md'), '# Altra');
+  assert.equal(isStale(dir), false);
+});
+
+test('asked twice: the same id, so a page already open stays known', () => {
+  const dir = project();
+  const id = read(path.join(pageDir(dir), '.id'));
+  buildPage(dir);
+  assert.equal(read(path.join(pageDir(dir), '.id')), id);
+});
+
+test('a consent of 3.7.0 has no id: nothing is made until the person asks again', () => {
+  const dir = project({ page: false });
+  write(stateFile(dir), JSON.stringify({ seen: 'old' }));
+  ran(dir);
+  assert.ok(!fs.existsSync(pageDir(dir)));
+  buildPage(dir);
+  write(path.join(dir, 'blueprint', 'context.md'), '# Altra');
+  ran(dir);
+  assert.match(read(pageOf(dir)), /# Altra/);
 });
 
 test('the consent is the person\'s, outside the project, one for each project', () => {
