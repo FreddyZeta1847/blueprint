@@ -47,19 +47,20 @@
 
   // nothing before it but the marks of an item, of its box, of a quote
   const STARTS = /^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s+)?|>\s*){0,9}$/;
-  const isStart = (before) => before.length < 200 && STARTS.test(before);
+  const reachOf = (before, isFirst) => (isFirst && !before.trim() ? 'line' : before.length < 200 && STARTS.test(before) ? 'mark' : 'middle');
 
-  /** How far a comment may look for its end: from the middle of a line, not past its paragraph. */
-  function endOfComment(out, i, startsLine, memo) {
-    if (startsLine) return i < memo.lastClose ? memo.lastClose : i;
-    if (memo.paragraph <= i) {
-      memo.paragraph = i + 1;
-      while (memo.paragraph < out.length && out[memo.paragraph].t.trim() && !FENCE.test(out[memo.paragraph].t)) memo.paragraph++;
-      memo.paragraphClose = -1;
-      for (let k = i + 1; k < memo.paragraph; k++) if (out[k].t.includes('-->')) memo.paragraphClose = k;
+  /** The last line with «-->» after line i and before one that stops; every stretch of lines is looked at once. */
+  function lastClose(out, i, reach) {
+    if (reach.end <= i) {
+      reach.close = -1;
+      for (reach.end = i + 1; reach.end < out.length && !reach.stops(out[reach.end].t); reach.end++) if (out[reach.end].t.includes('-->')) reach.close = reach.end;
     }
-    return Math.max(i, memo.paragraphClose);
+    return reach.close;
   }
+
+  /** How far a comment may look for its end: from a line's beginning to the file's end; after a mark or another comment not past a fence; in the middle of a line not past its paragraph. */
+  const reaches = () => Object.fromEntries(Object.entries({ line: () => false, mark: (t) => FENCE.test(t), middle: (t) => !t.trim() || FENCE.test(t) })
+    .map(([name, stops]) => [name, { stops, end: 0, close: -1 }]));
 
   /** Empties the comments that start on line i; returns the last line they reach. */
   function dropComments(out, i, memo) {
@@ -67,10 +68,12 @@
     let next = commentsOf(t);
     let kept = '';
     let from = 0;
+    let isFirst = true;
     for (;;) {
       const at = next(from);
       const end = at < 0 ? -1 : t.indexOf('-->', at + 4);
-      if (at < 0 || (end < 0 && endOfComment(out, i, isStart(kept + t.slice(from, at)), memo) <= i)) { out[i].t = kept + t.slice(from); return i; } // never closed: it is text
+      if (at < 0 || (end < 0 && lastClose(out, i, memo[reachOf(kept + t.slice(from, at), isFirst)]) <= i)) { out[i].t = kept + t.slice(from); return i; } // never closed: it is text
+      isFirst = false;
       kept += t.slice(from, at);
       if (end >= 0) { from = end + 3; continue; }
       out[i].t = kept;
@@ -85,8 +88,7 @@
   function lines(source) {
     const out = String(source).split('\n').map((t, i) => ({ t: t.replace(/\r$/, ''), n: i + 1, code: false }));
     dropFrontmatter(out);
-    const memo = { lastClose: -1, paragraph: 0, paragraphClose: -1 };
-    out.forEach((l, i) => { if (l.t.includes('-->')) memo.lastClose = i; });
+    const memo = reaches();
     let open = null;
     for (let i = 0; i < out.length; i++) {
       if (open && open.quoted && !/^\s*>/.test(out[i].t)) open = null; // a fence in a quote ends with it
@@ -110,7 +112,7 @@
   const FIELD = /^\*\*([^*]{1,200}):\*\*\s*([^]*)$/;
   const CHOICE = /^\s*[-*+]\s+\*\*(?:Choice|Scelta|Reversibility|Reversibilità):\*\*/i;
   const indentOf = (t) => t.length - t.trimStart().length;
-  const isFence = (t) => /^\s*(?:`{3,}[^`]*|~{3,}.*)$/.test(t);
+  const isFence = (t) => /^\s*(?:`{3,}[^`]*|~{3,}[^]*)$/.test(t);
   const isRule = (t) => indentOf(t) < 4 && /^(?:-{3,}|\*{3,}|_{3,})$/.test(t.replace(/\s+/g, ''));
   const isQuote = (t) => /^\s*>/.test(t);
   const isItem = (t) => ITEM.test(t) && !isRule(t);
@@ -338,7 +340,13 @@
     return [...found];
   }
 
-  const api = { ...text, render, links, lines, headingOf, LOCK };
+  /** The title a link asks for, among the elements with an id; GitHub writes «larea» what is «l-area» here. */
+  function titleAt(all, id) {
+    const bare = (s) => s.replace(/-/g, '');
+    return all.find((e) => e.id === id) || all.find((e) => e.dataset.full === id) || all.find((e) => bare(e.id) === bare(id));
+  }
+
+  const api = { ...text, render, links, lines, headingOf, titleAt, LOCK };
   if (typeof module !== 'undefined') module.exports = api;
   else root.BlueprintMarkdown = api;
 })(typeof self !== 'undefined' ? self : this);

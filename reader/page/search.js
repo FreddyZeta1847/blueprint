@@ -19,12 +19,15 @@
     return md.plain(body).replace(/^[a-z0-9]+(?:-[a-z0-9]+)+ — /, '');
   }
 
-  /** A line too long to be shown whole: the part where a word asked for is. */
+  /** A line too long to be shown whole: the first part of it where a word asked for can be read. */
   function around(l, words) {
     const far = l.long ? words.find((w) => !fold(l.text).includes(w)) : undefined;
-    if (far === undefined) return l.text;
-    const at = l.key.indexOf(far);
-    return shown(l.long.slice(Math.max(0, at - 1000), at + 1000));
+    for (let at = 0; far !== undefined && at < l.long.length; at += 1000) {
+      const piece = l.long.slice(at, at + 2000);
+      const text = fold(piece).includes(far) ? shown(piece) : '';
+      if (fold(text).includes(far)) return text;
+    }
+    return l.text;
   }
 
   function linesOf(page) {

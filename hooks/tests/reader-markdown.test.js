@@ -7,7 +7,7 @@
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { render, inline, resolve, links, esc, slugOf, lines } = require('../../reader/page/markdown');
+const { render, inline, resolve, links, esc, slugOf, lines, titleAt } = require('../../reader/page/markdown');
 
 const PATHS = ['context.md', 'decisions.md', 'plans/soci.md', 'decisions/foundations/DB/DB.md', 'decisions/foundations/DB/DB--details.md', 'decisions/contracts/API.md', 'a/NOTE.md', 'b/NOTE.md', 'perché no.md'];
 const ctx = (over = {}) => ({ path: 'context.md', paths: PATHS, words: { hard: 'difficile da cambiare', done: 'fatto', todo: 'da fare' }, ...over });
@@ -322,11 +322,32 @@ test('a comment at the beginning of an item, of a box, of a quote or after anoth
   }
 });
 
+test('a comment after a mark, never closed, does not reach past a code block', () => {
+  for (const before of ['1. ', '- ', '- [ ] ', '> ', '> > ', '<!-- y --> ']) {
+    const out = bare(`${before}<!-- x\n\n### Titolo\n\n\`\`\`mermaid\nA --> B\n\`\`\`\n`);
+    assert.match(out, /<h3 id="titolo">Titolo<\/h3><pre><code>A --&gt; B/, before);
+  }
+  const many = '- <!-- x\n'.repeat(60_000);
+  const t = Date.now();
+  lines(many);
+  assert.ok(Date.now() - t < 1000, `${Date.now() - t} ms`);
+});
+
+test('the title a link asks for: the same id, then the whole title, then without dashes', () => {
+  const title = (id, full) => ({ id, dataset: { full } });
+  const all = [title('x', 'a-b'), title('ab', 'q'), title('a-b', 'r'), title('l-area', undefined)];
+  assert.equal(titleAt(all, 'a-b'), all[2]);
+  assert.equal(titleAt(all.slice(0, 2), 'a-b'), all[0]);
+  assert.equal(titleAt(all, 'larea'), all[3]);
+  assert.equal(titleAt(all, 'manca'), undefined);
+});
+
 test('a separator inside a line (copied from a chat) hides neither a title nor an item', () => {
   const LS = String.fromCharCode(0x2028);
   assert.match(html(`## a${LS}b`), /^<h2 /);
   assert.match(html(`## a${LS}`), /^<h2 /);
   assert.match(html(`- a${LS}b`), /^<ul><li /);
+  assert.equal(bare(`~~~ a${LS}b\nx\n~~~\ny`), '<pre><code>x</code></pre><p>y</p>');
   assert.match(html(`- [x] a${LS}b`), /class="task done"/);
   assert.match(html(`### a-b — Q${LS}x\n- **Choice:** c\n`), /<h3 id="a-b"/);
 });

@@ -63,17 +63,22 @@ function isOddName(name) {
 const MOST = 2000; // shortcut: more files than this are not shown, when a project really has them
 const FOLDERS = 500; // shortcut: nor more folders than this, for the same reason
 
-const entriesOf = (dir) => { try { return fs.readdirSync(dir, { withFileTypes: true }); } catch { return []; } };
+const isOwn = (e) => Number(SIGNS.includes(e.name));
+function entriesOf(dir) {
+  try { return fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => isOwn(b) - isOwn(a)); } catch { return []; }
+}
 
-/** The files nearest to the top first: the limits never leave out the card. */
+/** Blueprint's own names before any other, then the files nearest to the top: the limits never leave those out. */
 function markdownFiles(dir) {
   const found = [];
-  const folders = [''];
-  for (let k = 0; k < folders.length && found.length < MOST; k++) {
-    for (const e of entriesOf(path.join(dir, folders[k]))) {
+  const own = [];
+  const others = [''];
+  for (let n = 0; n < FOLDERS && found.length < MOST && own.length + others.length; n++) {
+    const at = own.length ? own.shift() : others.shift();
+    for (const e of entriesOf(path.join(dir, at))) {
       if (isOddName(e.name)) continue;
-      const rel = folders[k] ? `${folders[k]}/${e.name}` : e.name;
-      if (e.isDirectory() && folders.length < FOLDERS) folders.push(rel);
+      const rel = at ? `${at}/${e.name}` : e.name;
+      if (e.isDirectory()) (/^(?:decisions|plans)(?:\/|$)/.test(rel) ? own : others).push(rel);
       else if (e.isFile() && /\.md$/i.test(e.name) && found.length < MOST) found.push(rel);
     }
   }

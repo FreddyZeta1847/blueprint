@@ -137,15 +137,9 @@
     for (const el of $$('[data-l]', slot('doc'))) if (Number(el.dataset.l) <= line && (!best || Number(el.dataset.l) >= Number(best.dataset.l))) best = el;
     return best;
   }
-  /** A title of the sheet by its id; GitHub writes «larea» what is «l-area» here. */
-  function titleAt(id) {
-    const all = $$('[id]', slot('doc'));
-    const bare = (s) => s.replace(/-/g, '');
-    return all.find((e) => e.id === id) || all.find((e) => e.dataset.full === id) || all.find((e) => bare(e.id) === bare(id));
-  }
   function goTo({ line, id }) {
     if (line) flash(blockAt(Number(line)));
-    else if (id) flash(titleAt(id));
+    else if (id) flash(md.titleAt($$('[id]', slot('doc')), id));
   }
 
   let pending = null; // where to go inside the page the address is about to show

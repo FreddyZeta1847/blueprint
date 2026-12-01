@@ -142,8 +142,11 @@ test('the same one-way decisions as the checks, from the same text', () => {
     level: `#### a-b — Q
 ${C}
 ${R}
-`, twice: `### a-b — Q\n${C}\n- **Choice:** d\n${R}\n`, separator: `### a-b — Q${LS}\n${C}\n${R}\n`, quoted: `### a-b — Q\n> ${C}\n> ${R}\n`, sharps: `### a-b — Q ###\n${C}\n${R}\n`, tab: `### a-b — Q\n${C}\n\t${R}\n`,
+`, single: `### a-b — Q\n- **Choice:** c\n d\n${R}\n`, twice: `### a-b — Q\n${C}\n- **Choice:** d\n${R}\n`, separator: `### a-b — Q${LS}\n${C}\n${R}\n`, quoted: `### a-b — Q\n> ${C}\n> ${R}\n`, sharps: `### a-b — Q ###\n${C}\n${R}\n`, tab: `### a-b — Q\n${C}\n\t${R}\n`,
   };
+  const keys = /KEY_ALIASES = \{([^]*?)\n\};/.exec(fs.readFileSync(path.join(__dirname, '..', 'lib', 'decisions.js'), 'utf8'))[1];
+  for (const [, key] of keys.matchAll(/^\s+'?([^':]+)'?:/gm)) texts[`below ${key}`] = `### a-b — Q\n${C}\n- **${key}:** x\n  ${R}\n`;
+  assert.ok(Object.keys(texts).length > 55, 'every key of the parser is tried');
   const flat = (s) => s.replace(/\s+/g, ' ').trim();
   for (const [name, text] of Object.entries(texts)) {
     const theirs = parseDecisionBlocks(text).atoms.filter((a) => a.reversibility === 'one-way').map((a) => [a.question, a.choice]);
@@ -152,6 +155,9 @@ ${R}
     else assert.deepEqual(ours, theirs, name);
   }
   assert.ok(hardOf([page('decisions/contracts/A.md', texts.capitals)]).length, 'the comparison is not of two empty lists');
+  assert.equal(hardOf([page('decisions/contracts/A.md', `### a-b — Q${LS}x\n${C}\n${R}\n`)]).length, 1, 'a separator in the title does not hide it');
+  assert.equal(hardOf([page('decisions/contracts/A.md', `### a-b — Q\n${C}${'x'.repeat(5000)}\n${R}\n`)])[0].choice.length, 2000);
+  assert.equal(hardOf([page('decisions.md', `- **a${LS}b** — one-way`)])[0].title, `a${LS}b`);
 });
 
 test('a decision in either language, with its value on more lines', () => {

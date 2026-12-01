@@ -6,7 +6,8 @@
  *   bold bullets of decisions.md and of the card's decisions that say so (the panel's rule) — each
  *   with the line it is on. Code and comments are left out. The blocks are read by the rules of
  *   hooks/lib/decisions.js, written again here because that one knows neither lines, nor comments,
- *   nor every kind of fence; a test compares the two, text by text.
+ *   nor the frontmatter, nor every kind of fence, and trips on U+2028; a test compares the two, text
+ *   by text.
  * A missing or broken plan gives no stages: nothing here throws.
  */
 const { str } = require('./project');
@@ -116,7 +117,7 @@ const openLines = (text) => lines(text).filter((l) => !l.code);
 
 /** The bold words of a bullet; «Reversibility: one-way» is said of the title above it. */
 function titleOf(bullet, above) {
-  const bold = plain((/\*\*(.+?)\*\*/.exec(bullet) || ['', ''])[1]).replace(/:$/, '');
+  const bold = plain((/\*\*([^]+?)\*\*/.exec(bullet) || ['', ''])[1]).replace(/:$/, '');
   return /^reversibilit/i.test(bold) && above ? above : bold;
 }
 

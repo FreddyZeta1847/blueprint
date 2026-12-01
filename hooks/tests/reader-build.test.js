@@ -13,7 +13,7 @@ const { execFileSync } = require('child_process');
 const crypto = require('crypto');
 const vm = require('vm');
 const { makeProject, makeWorktree, write, read, cleanup } = require('./helpers');
-const { findProject, collect, langOf } = require('../../reader/project');
+const { findProject, collect, langOf, markdownFiles } = require('../../reader/project');
 const { buildPage, fontCss } = require('../../reader/build');
 const { readerDir, sourceMark } = require('../../reader/state');
 
@@ -413,6 +413,18 @@ test('more files than anyone has: the first two thousand, quickly', () => {
   const pages = collect(dir, 'it');
   assert.equal(pages.length, 2000);
   assert.deepEqual(pages.slice(0, 2).map((p) => p.path), ['context.md', 'decisions.md'], 'what is nearest to the top is never left out');
+});
+
+test('what Blueprint writes comes before any other file or folder, however many', (t) => {
+  const dir = project({ 'context.md': '# C', 'decisions/contracts/A.md': '# A', 'plans/soci.md': '# P' });
+  const top = path.join(dir, 'blueprint');
+  const list = fs.readdirSync;
+  const odd = (n, name, isDir) => Array.from({ length: n }, (_, i) => ({ name: name(i), isDirectory: () => isDir, isFile: () => !isDir }));
+  const many = [...odd(600, (i) => `a${i}`, true), ...odd(2100, (i) => `a${i}.md`, false)];
+  t.mock.method(fs, 'readdirSync', (p, o) => (path.resolve(p) === top ? [...many, ...list(p, o)] : String(p).startsWith(top) && /[\\/]a\d+$/.test(p) ? [] : list(p, o)));
+  assert.ok(markdownFiles(top).includes('context.md'));
+  many.splice(600);
+  assert.deepEqual(markdownFiles(top).sort(), ['context.md', 'decisions/contracts/A.md', 'plans/soci.md']);
 });
 
 test('folders without end are not walked without end', (t) => {

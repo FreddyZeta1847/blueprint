@@ -106,6 +106,19 @@ test('in a line longer than what is shown, the words found are shown', () => {
   assert.match(search(p, 'inizio').hits[0].text, /^inizio/);
 });
 
+test('in a long line of any writing the word found is shown, and never nothing', () => {
+  const [hangul, e] = [String.fromCharCode(0xd55c, 0xad6d, 0xc5b4), `e${String.fromCharCode(0x301)}`];
+  for (const text of [`${`${hangul} `.repeat(1000)}ago fine`, `${`${e} `.repeat(1200)}ago`, `[a](https://ago.it/) ${'riga '.repeat(1000)}ago`]) {
+    assert.match(search([page('l.md', text)], 'ago').hits[0].text, /ago/);
+  }
+  assert.match(search([page('l.md', `${'a '.repeat(999)}pagliaio`)], 'pagliaio').hits[0].text, /pagliaio/, 'across two pieces');
+  const t = Date.now();
+  search([page('l.md', `${'a **b** '.repeat(12_000)}[x](https://ago.it)
+`.repeat(40))], 'ago');
+  assert.ok(Date.now() - t < 1500, `${Date.now() - t} ms`);
+  assert.match(search([page('l.md', `${'riga '.repeat(1000)}[a](https://ago.it/)`)], 'ago').hits[0].text, /^riga/, 'only in an address: the beginning');
+});
+
 test('fold', () => {
   assert.equal(fold('Città È'), 'citta e');
 });
