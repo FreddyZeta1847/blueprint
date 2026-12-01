@@ -84,19 +84,23 @@ test('collect: readable names, groups in order, only Markdown', () => {
     ['decisions.md', 'Decisioni', 'Progetto'],
     ['ripresa.md', 'Dove siamo', 'Progetto'],
     ['senza-titolo.md', 'Senza titolo', 'Progetto'],
-    ['soci-piano-tecnico.md', 'Sito dei soci: piano tecnico', 'Piani'],
-    ['plans/altra.md', 'Piano — Altra', 'Piani'],
-    ['plans/soci--tecnico.md', 'Sito dei soci: piano tecnico', 'Piani'],
     ['plans/soci.md', 'Sito dei soci', 'Piani'],
-    ['decisions/foundations/DB/DB--details.md', 'DB: dettagli', 'Scelte di fondo'],
+    ['soci-piano-tecnico.md', 'Sito dei soci: piano tecnico', 'Piani'],
+    ['plans/soci--tecnico.md', 'Sito dei soci: piano tecnico', 'Piani'],
+    ['plans/altra.md', 'Piano — Altra', 'Piani'],
     ['decisions/foundations/DB/DB.md', 'DB', 'Scelte di fondo'],
+    ['decisions/foundations/DB/DB--details.md', 'DB: dettagli', 'Scelte di fondo'],
     ['decisions/contracts/API.md', 'API', 'Contratti'],
     ['decisions/sections/LOGIN/LOGIN.md', 'LOGIN', 'Sezioni'],
     ['reports/misure.md', 'Le misure', 'Reports'],
     ['decisions/_index.md', 'Mappa dei file', 'Di servizio'],
-  ].sort((a, b) => pages.findIndex((p) => p.path === a[0]) - pages.findIndex((p) => p.path === b[0])));
-  assert.deepEqual([...new Set(pages.map((p) => p.group))], ['Progetto', 'Piani', 'Scelte di fondo', 'Contratti', 'Sezioni', 'Reports', 'Di servizio']);
-  assert.equal(pages[0].path, 'context.md');
+  ]);
+});
+
+test('collect: the plans follow the stages, not the alphabet', () => {
+  const dir = project({ 'plans/zeta.md': '', 'plans/alfa.md': '', 'zeta-piano-tecnico.md': '' });
+  write(path.join(dir, 'blueprint', 'plan.json'), JSON.stringify({ stages: [{ id: 'zeta', name: 'Zeta' }, { id: 'alfa', name: 'Alfa' }] }));
+  assert.deepEqual(collect(dir, 'it').map((p) => p.label), ['Zeta', 'Zeta: piano tecnico', 'Alfa']);
 });
 
 test('collect: BOM and CRLF are gone, accents in paths stay, empty files and folders are fine', () => {

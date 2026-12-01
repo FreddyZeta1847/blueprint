@@ -85,11 +85,25 @@ function groupOf(rel, stages, lang) {
   return { rank: 50, name: spaced(folder) };
 }
 
-/** The order inside the page: groups first, then the card, then the single decisions file, then by path. */
+/** A plan's place is its stage's; any other file has none. */
+function stageIndex(rel, stages) {
+  const stem = path.posix.basename(rel).replace(/\.md$/i, '');
+  const tech = TECH_PLAN.exec(stem);
+  const at = [...stages.keys()].indexOf(tech ? tech[1] : stem);
+  return at < 0 ? stages.size : at;
+}
+
+/** Groups first, then the card and the single decisions file, the stages' order, the main file before its details. */
+function sortKey(rel, group, stages) {
+  const tech = TECH_PLAN.test(rel.replace(/\.md$/i, ''));
+  const isPlan = group.rank === GROUPS.indexOf('gPlans');
+  const first = rel === 'context.md' ? 0 : rel === 'decisions.md' ? 1 : 2;
+  return [group.rank, group.name, first, isPlan ? stageIndex(rel, stages) : 0, Number(isPlan && tech), rel.split('/').length, rel.replace(/--details(?=\.md$)/i, ''), Number(/--details\.md$/i.test(rel))];
+}
+
 function compare(a, b) {
-  const first = (p) => (p.path === 'context.md' ? 0 : p.path === 'decisions.md' ? 1 : 2);
-  return a.rank - b.rank || (a.rank === 50 ? a.group.localeCompare(b.group) : 0) || first(a) - first(b)
-    || a.path.split('/').length - b.path.split('/').length || (a.path < b.path ? -1 : 1);
+  const i = a.key.findIndex((v, k) => v !== b.key[k]);
+  return i < 0 ? 0 : a.key[i] < b.key[i] ? -1 : 1;
 }
 
 function readPage(dir, rel, stages, lang) {
@@ -100,14 +114,14 @@ function readPage(dir, rel, stages, lang) {
   const group = groupOf(rel, stages, lang);
   let date = '';
   try { date = fs.statSync(file).mtime.toISOString(); } catch { /* the date is only shown */ }
-  return [{ path: rel, label: labelOf(rel, clean, stages, lang), group: group.name, rank: group.rank, date, text: clean }];
+  return [{ path: rel, label: labelOf(rel, clean, stages, lang), group: group.name, key: sortKey(rel, group, stages), date, text: clean }];
 }
 
 function collect(projectDir, lang) {
   const dir = path.join(projectDir, 'blueprint');
   const stages = stageNames(readPlan(projectDir));
   return markdownFiles(dir).flatMap((rel) => readPage(dir, rel, stages, lang)).sort(compare)
-    .map(({ rank, ...page }) => page);
+    .map(({ key, ...page }) => page);
 }
 
 module.exports = { findProject, collect, langOf };

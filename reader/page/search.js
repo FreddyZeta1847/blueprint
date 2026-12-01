@@ -12,10 +12,10 @@
   const fold = (s) => [...String(s)].map(foldChar).join('');
   const wordsOf = (q) => fold(q).replace(/_/g, ' ').split(/\s+/).filter(Boolean);
 
-  /** A line as it is shown: without its list mark, box, heading marks, table bars and inline marks. */
+  /** A line as it is shown: without its list mark, box, heading marks, table bars, inline marks and decision id. */
   function shown(t) {
     const body = t.replace(/^\s*(?:#{1,6}\s+|>\s*|(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)+/, '').replace(/^\s*\|/, '').replace(/\|\s*$/, '').replace(/\s*\|\s*/g, ' · ');
-    return md.plain(body);
+    return md.plain(body).replace(/^[a-z0-9]+(?:-[a-z0-9]+)+ — /, '');
   }
 
   function linesOf(page) {

@@ -179,6 +179,8 @@
     const asked = q.value.trim();
     if (!asked) return closeHits();
     const { hits, total } = search(FILES, asked);
+    const at = q.closest('.find').getBoundingClientRect();
+    if (innerWidth > 760) { box.style.left = `${at.left}px`; box.style.width = `${at.width}px`; } else box.style.left = box.style.width = '';
     box.hidden = false;
     q.setAttribute('aria-expanded', 'true');
     const row = (h, i) => `<a id="hit${i}" role="option" aria-selected="false" ${openAttr(h.path, h.line)}><strong>${esc(byPath(h.path).label)}${h.heading ? ` <i>${esc(h.heading)}</i>` : ''}</strong><span>${highlight(h.text, asked)}</span></a>`;

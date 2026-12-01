@@ -41,6 +41,8 @@ test('the text shown has no marks, and the hit says under which title it is', ()
   assert.equal(first.heading, 'Corsi');
   assert.equal(search(PAGES, 'telefono').hits[0].text, 'Prenotazioni dal telefono');
   assert.equal(search(PAGES, 'posto libero').hits[1].text, 'posto · libero');
+  const decision = search([page('d.md', '### db-engine — Quale database?')], 'db-engine').hits[0];
+  assert.equal(decision.text, 'Quale database?'); // found by its id, shown without it
 });
 
 test('a limit, and how many there were', () => {

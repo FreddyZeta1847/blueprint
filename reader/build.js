@@ -66,8 +66,7 @@ function writeWhole(file, text) {
   try {
     fs.renameSync(temp, file);
   } catch {
-    fs.writeFileSync(file, text, 'utf8');
-    fs.rmSync(temp, { force: true });
+    try { fs.writeFileSync(file, text, 'utf8'); } finally { fs.rmSync(temp, { force: true }); }
   }
 }
 
