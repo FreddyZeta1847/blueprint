@@ -66,6 +66,8 @@ export type Seen = {
   agentRuns: number
   /** every reader/cli.js run, as its argv */
   runs: string[][]
+  /** the folder each of them ran in */
+  runCwds: (string | undefined)[]
   /** the prompts the mod submitted ($.prompt.submit) */
   prompts: string[]
   /** where the session works now (what $.session.cwd() answers); a test may move it */
@@ -88,7 +90,7 @@ const norm = (p: string) => p.replace(/\\/g, '/')
 export function engine(on: any, world: World = {}): Seen {
   const clock = mock.clock(on, { now: NOW })
   const files: Record<string, string | undefined> = { ...defaultFiles(), ...(world.files ?? {}) }
-  const seen: Seen = { commands: [], opened: [], closed: [], status: [], pushes: [], writes: [], copies: [], toasts: [], config: [], agentRuns: 0, runs: [], prompts: [], clock, cwd: world.cwd ?? MAIN, files }
+  const seen: Seen = { commands: [], opened: [], closed: [], status: [], pushes: [], writes: [], copies: [], toasts: [], config: [], agentRuns: 0, runs: [], runCwds: [], prompts: [], clock, cwd: world.cwd ?? MAIN, files }
   // exact paths under MAIN; the plugin's loops.json and a worktree's .git by their ending
   const rel = (p: string): string | undefined => {
     const n = norm(p)
@@ -151,6 +153,7 @@ export function engine(on: any, world: World = {}): Seen {
     }
     if (String(argv[1] ?? '').endsWith('cli.js')) {
       seen.runs.push(argv)
+      seen.runCwds.push(e.init?.cwd ?? e.cwd)
       if (world.reader === 'missing') throw new Error('spawn node ENOENT')
       return { value: { stdout: '', ...(world.reader ?? { exitCode: 0, stderr: '' }), isStdoutTruncated: false, isStderrTruncated: false } }
     }

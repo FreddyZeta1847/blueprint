@@ -41,6 +41,9 @@ test('one press runs the reader once, on the main folder, and says it opened', a
   expect(cli!.replace(/\\/g, '/')).toMatch(/\/reader\/cli\.js$/)
   expect(dir).toBe(MAIN)
   expect(rest).toEqual([])
+  // never in the project's folder: a node.exe left there must not run
+  expect(seen.runCwds[0]).toBeDefined()
+  expect(seen.runCwds[0]).not.toBe(MAIN)
   expect(seen.toasts).toEqual(['Pagina aperta nel browser.'])
   expect(seen.prompts).toEqual([]) // nothing goes to the chat
   await ui.unmount()
