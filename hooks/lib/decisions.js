@@ -136,25 +136,27 @@ function codeLines(lines) {
 function proseLines(text) {
   const lines = String(text || '').replace(/^\uFEFF/, '').split(LINE_END_RE);
   const code = codeLines(lines);
+  // a `<!--` quoted in a code span opens nothing: it is looked for with the spans blanked out
+  const seen = lines.map((line) => line.replace(/`[^`]*`/g, (m) => ' '.repeat(m.length)));
   let lastClose = -1;
-  lines.forEach((line, i) => { if (!code.has(i) && line.includes('-->')) lastClose = i; });
+  seen.forEach((line, i) => { if (!code.has(i) && line.includes('-->')) lastClose = i; });
   let inside = false;
   return lines.map((line, i) => {
     if (code.has(i)) return '';
-    let rest = line;
+    let at = 0;
     let kept = '';
     for (;;) {
       if (inside) {
-        const end = rest.indexOf('-->');
+        const end = seen[i].indexOf('-->', at);
         if (end < 0) return kept;
-        rest = rest.slice(end + 3);
+        at = end + 3;
         inside = false;
       }
-      const at = rest.indexOf('<!--');
-      const closedHere = at >= 0 && rest.indexOf('-->', at + 4) >= 0;
-      if (at < 0 || (!closedHere && lastClose <= i)) return kept + rest;
-      kept += rest.slice(0, at);
-      rest = rest.slice(at + 4);
+      const open = seen[i].indexOf('<!--', at);
+      const closedHere = open >= 0 && seen[i].indexOf('-->', open + 4) >= 0;
+      if (open < 0 || (!closedHere && lastClose <= i)) return kept + line.slice(at);
+      kept += line.slice(at, open);
+      at = open + 4;
       inside = true;
     }
   });

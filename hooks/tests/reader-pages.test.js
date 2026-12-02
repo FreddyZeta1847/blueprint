@@ -58,6 +58,10 @@ test('no plan, a broken one, odd stages: never an error', () => {
 
 const BLOCK = (id, rev, by = 'utente (2026-11-04)') => `### ${id} — Quale ${id}?\n- **Scelta:** la ${id}\n- **Reversibilità:** ${rev}\n- **Deciso da:** ${by}\n- **Alternative scartate:** x — y\n- **Perché:** z\n`;
 
+test('a one-way dressed in backticks or stars is one-way, as for the checks (review round 2)', () => {
+  for (const rev of ['`one-way`', '**one-way**', '*one-way*']) assert.equal(hardOf([page('decisions/contracts/A.md', BLOCK('a-b', rev))]).length, 1, rev);
+});
+
 test('from the decisions folder: the one-way blocks, with their line', () => {
   const text = `---\ntags: [foundation]\n---\n# DB\n\n${BLOCK('db-engine', 'one-way')}\n${BLOCK('db-pool', 'two-way')}`;
   assert.deepEqual(hardOf([page('decisions/foundations/DB/DB.md', text)]), [

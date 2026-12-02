@@ -108,7 +108,7 @@ function blocksOf(text) {
 }
 
 function fromBlocks(page) {
-  return blocksOf(page.text).filter((b) => /^one-way/.test(b.reversibility.toLowerCase().replace(/[\s_]+/g, '-'))).map((b) => (
+  return blocksOf(page.text).filter((b) => /^one-way/.test(b.reversibility.toLowerCase().replace(/[`*]/g, '').replace(/[\s_]+/g, '-'))).map((b) => (
     { path: page.path, line: b.line, title: plain(b.question), choice: plain(b.choice), date: dateIn(b.by, /(\d{4}-\d{2}-\d{2})/) }));
 }
 

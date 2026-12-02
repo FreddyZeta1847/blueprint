@@ -196,6 +196,34 @@ test('the single file: ordinary ways of writing it do not slip past', () => {
   assert.equal(single('- **X** — y; one-way; Federico\n\nClaude; 2026-12-01\n'), null, 'a paragraph after the list is not the bullet');
 });
 
+test('the single file: the decider is who the line ends with; the last thing said of the change wins (review round 2)', () => {
+  const pass = [
+    '- **Usare Postgres** — sostituisce lo schema deciso da Claude in A1. Difficile da cambiare: i dati. Federico; 2026-12-01',
+    '- **Redux** — one-way data flow. Easy to change. Claude; 2026-12-01',
+    '- **bcrypt** — hash irreversibile delle password. Facile da cambiare: una libreria. Claude; 2026-12-01',
+    '- **X** — y; isn\'t hard to change; Claude', '- **X** — y; not a one-way door; Claude', '- **X** — y; non è affatto difficile da cambiare; Claude',
+    '- **X** — y. Difficile da cambiare: chi lo usa. Federico; 2026-12-01\n  - Claude, Codex e Gemini lo leggono',
+  ];
+  for (const text of pass) assert.equal(single(`${text}\n`), null, text);
+  const refused = [
+    '- **X** — y. Difficile da cambiare: z. Claude (detto a Federico); 2026-12-01', '- **X** — y. Difficile da cambiare: z. Claude — detto a Federico',
+    '- **X** — y. Difficile da cambiare: z. Claude 2026-12-01', '- **X** — y. Difficile da cambiare: z. Claude: 2026-12-01',
+    '- **X** — y. Difficile da cambiare: z. Claude; 1/12/2026', '- **X** — y. Difficile da cambiare: z. Claude; 1 dicembre 2026',
+    '- **X** — y. Irreversible. Claude', '- **X** — y. One way. Claude', '- **X** — y. Hard-to-change. Claude', '- **X** — y. Difficile da modificare. Claude',
+    '- **X** — keeps the sync two-way; one-way; decided by Claude', '- **X** — y. One-way.\n  - Decided by: Claude',
+  ];
+  for (const text of refused) assert.ok(single(`${text}\n`), text);
+});
+
+test('the single file: a typo fixed in the title of an old line passes (review round 2)', () => {
+  const old = '- **Solo GitHib** — y. Difficile da cambiare: z. Claude; 2026-12-01\n';
+  assert.equal(single(old.replace('GitHib', 'GitHub'), old), null);
+});
+
+test('the single file: an arrow after a quoted «<!--» hides nothing (review round 2)', () => {
+  assert.ok(single(`Scrivi \`<!--\` per un commento.\n\n${HARD}\n\nbuild --> test\n`));
+});
+
 test('the single file: a rule at the top, an unclosed fence, odd line ends hide nothing; long lines are quick', () => {
   for (const text of [`---\nx\n${HARD}\n---\n`, `---\n${HARD}\n`, `\`\`\`\n${HARD}\n`, `# D\r${HARD}\r`, `# D\r\r\n${HARD}\r\r\n`]) assert.ok(single(text), JSON.stringify(text.slice(0, 12)));
   const from = Date.now();

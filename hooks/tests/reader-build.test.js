@@ -329,6 +329,8 @@ test('a blueprint/reader of the project\'s own is never written over (review rou
   const empty = project({ 'context.md': '# C' });
   fs.mkdirSync(pageDir(empty));
   assert.ok(buildPage(empty).changed, 'an empty folder is free');
+  const system = project({ 'context.md': '# C', 'reader/.DS_Store': 'x', 'reader/Thumbs.db': 'x', 'reader/desktop.ini': 'x' });
+  assert.ok(buildPage(system).changed, 'what the system puts in a folder is no one\'s (review round 2)');
 });
 
 test('the page of 3.7.0, in the person\'s folder, goes away; its page makes no other page old', () => {

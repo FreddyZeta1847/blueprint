@@ -40,6 +40,7 @@ function oddPlace(projectDir) {
   return stat.isSymbolicLink() ? 'blueprint/reader is a link' : 'blueprint/reader is not a folder';
 }
 
+const SYSTEM = ['.DS_Store', 'Thumbs.db', 'desktop.ini']; // what the system puts in any folder
 const MARK = "<!-- The reader's page, made by Blueprint";
 const STAMP = /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="\d+" height="\d+"\/>\s*$/;
 
@@ -49,7 +50,7 @@ function foreign(projectDir) {
   const dir = pageDir(projectDir);
   const text = (name) => { try { return fs.readFileSync(path.join(dir, name), 'utf8'); } catch { return null; } };
   const names = (() => { try { return fs.readdirSync(dir); } catch { return []; } })();
-  const odd = names.find((n) => !['.gitignore', '.id', ...PAGE].includes(n) && !n.endsWith('.tmp'))
+  const odd = names.find((n) => !['.gitignore', '.id', ...PAGE, ...SYSTEM].includes(n) && !n.endsWith('.tmp'))
     || (text('index.html') !== null && !text('index.html').slice(0, 400).includes(MARK) && 'index.html')
     || (text('.gitignore') !== null && text('.gitignore').trim() !== '*' && '.gitignore')
     || (text('stamp.svg') !== null && !STAMP.test(text('stamp.svg')) && 'stamp.svg');

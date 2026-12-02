@@ -25,7 +25,6 @@ const path = require('path');
 const { readStdinJson, projectDirOf, findVaultRoot, relInside, readText, readJson, toPosix, auditWho, nowStamp, appendAudit } = require('./lib/common');
 const { parseDecisionBlocks, proseLines, unitOf } = require('./lib/decisions');
 const { contentAfter } = require('./lib/edits');
-const { HARD, NOT_HARD } = require('../reader/plan-pages');
 
 function deny(reason) {
   process.stdout.write(JSON.stringify({
@@ -56,43 +55,71 @@ function blockMarkdown(input, vaultRoot, projectDir, rel, ids) {
 
 // ---------------------------------------------------------------- the single decisions file (3.7.1)
 
-// what is said not to be hard is not hard: «non è difficile da cambiare», «not one-way»
-const NEGATED = /\b(?:not|non(?: è)?|niente di|nothing)(?: (?:really|davvero))? (?:one[ -]?way|hard to change|difficile da cambiare|irreversibil\w*)/gi;
+// Hard or easy to change, as the line says it; the last thing said wins: «one-way data flow. Easy to
+// change» is easy, «keeps the sync two-way; one-way» is hard, «isn't hard to change» is easy.
+const HARD_WORDS = String.raw`one[ -]?way|hard[ -]to[ -]change|difficile da (?:cambiare|modificare)|irreversib\w*`;
+const SAID = new RegExp(String.raw`(?<easy>(?:\bnot|n't|\bnon(?: è)?|\bniente di|\bnothing|\bnever|\bmai)(?:\s+[\p{L}']+){0,2}?\s+(?:${HARD_WORDS})`
+  + String.raw`|\btwo[ -]?way|\beasy to change|\bfacile da (?:cambiare|modificare)|\breversib)|(?<hard>\b(?:${HARD_WORDS}))`, 'giu');
 const EXPLICIT = /\b(?:decided by|decis[ao] da) ?:? ?([\p{L}][\p{L}'-]*)/giu;
-const isDate = (part) => /^(?:on )?\d{4}(?:-\d\d){0,2}$/i.test(part);
+const DATE = /\b\d{1,4}(?:[-/.]\d{1,2}){1,2}\b|\b\d{1,2} \p{L}+ \d{4}\b/gu;
+const NAME = /^([\p{L}][\p{L}'-]*)\s*(?:$|\(|:\s*$|on\s*$)/u; // «Claude», «Claude (…)», «Claude:», «Claude on»
+const NAME_AND_MORE = /^([\p{L}][\p{L}'-]*)\s*,/u; // «Claude, detto a Federico»
 
-/** Each bullet of the list with its wrapped lines and its sub-bullets: one decision. */
+function isHard(text) {
+  let last = null;
+  for (const m of text.matchAll(SAID)) last = m.groups.hard ? 'hard' : 'easy';
+  return last === 'hard';
+}
+
+/** Each bullet of the list: its own lines (wrapped ones too), and its sub-bullets apart. */
 function bulletsOf(markdown) {
   const bullets = [];
   let open = null;
   for (const line of proseLines(markdown)) {
     const bullet = /^(\s*)[-*+]\s+([^]*)$/.exec(line);
     if (bullet && (!open || bullet[1].length <= open.indent)) {
-      open = bullet[2].trimStart().startsWith('**') ? { indent: bullet[1].length, text: bullet[2] } : null;
+      open = bullet[2].trimStart().startsWith('**') ? { indent: bullet[1].length, own: bullet[2], sub: '' } : null;
       if (open) bullets.push(open);
-    } else if (open && bullet) open.text += `; ${bullet[2]}`;
-    else if (open && /^\s+\S/.test(line)) open.text += ` ${line.trim()}`;
+    } else if (open && bullet) open.sub += `; ${bullet[2]}`;
+    else if (open && /^\s+\S/.test(line)) open[open.sub ? 'sub' : 'own'] += ` ${line.trim()}`;
     else if (line.trim()) open = null;
   }
-  return bullets.map((b) => b.text);
+  return bullets;
 }
 
-/** Who decided: the name after «decided by / deciso da», else the last part that is not a date. */
-function byClaude(body) {
-  const named = [...body.matchAll(EXPLICIT)];
-  if (named.length) return named[named.length - 1][1].toLowerCase() === 'claude';
-  const parts = body.split(/[;.()]| [—–-] /).map((p) => p.trim()).filter((p) => p && !isDate(p));
-  return parts.length > 0 && /^claude(?:$|,)/i.test(parts[parts.length - 1]);
+const lastSaid = (text) => ([...text.matchAll(EXPLICIT)].pop() || [])[1] || '';
+
+/** The name a part begins with, looking from its last piece between dashes: «Hard to change — Claude». */
+function nameIn(part, re) {
+  const pieces = part.split(/\s+[—–-]\s+/);
+  for (let i = pieces.length - 1; i >= 0; i--) {
+    const m = re.exec(pieces[i].trim());
+    if (m) return m[1];
+  }
+  return '';
 }
 
-/** The bold words of each hard-to-change bullet decided by Claude. */
+/**
+ * Who decided, from the words after the title: «decided by X» in the last part, then in the
+ * sub-bullets, then the name the last part is («…; Federico; 2026-12-01» even when Claude is named
+ * before), then «decided by X» anywhere. The first part is the why, never a name.
+ */
+function deciderOf(own, sub) {
+  const parts = own.replace(DATE, ' ').split(/;|\.(?=\s|$)/).map((p) => p.trim()).filter((p) => /\p{L}/u.test(p));
+  const last = parts.length > 1 ? parts[parts.length - 1] : '';
+  return lastSaid(last) || lastSaid(sub) || nameIn(last, NAME) || lastSaid(own) || nameIn(last, NAME_AND_MORE);
+}
+
+const flat = (s) => s.replace(/[*`]/g, '').replace(/\s+/g, ' ').trim();
+
+/** Each hard-to-change bullet decided by Claude: its bold words and the rest of it. */
 function hardByClaude(markdown) {
-  return bulletsOf(markdown).flatMap((raw) => {
-    const title = ((/\*\*([^]+?)\*\*/.exec(raw) || [])[1] || raw.slice(0, 80)).trim();
-    const flat = raw.replace(/[*`]/g, '').replace(/\s+/g, ' ');
-    const at = flat.indexOf(title.replace(/[*`]/g, ''));
-    const body = flat.slice(at < 0 ? 0 : at + title.length).replace(NEGATED, ' ');
-    return HARD.test(body) && !NOT_HARD.test(body) && byClaude(body) ? [title] : [];
+  return bulletsOf(markdown).flatMap(({ own, sub }) => {
+    const title = flat((/\*\*([^]+?)\*\*/.exec(own) || [])[1] || own.slice(0, 80));
+    const after = (s) => { const f = flat(s); const at = f.indexOf(title); return f.slice(at < 0 ? 0 : at + title.length); };
+    const body = after(own);
+    const hard = isHard(`${body} ${flat(sub)}`);
+    return hard && deciderOf(body, flat(sub)).toLowerCase() === 'claude' ? [{ title, body }] : [];
   });
 }
 
@@ -100,8 +127,8 @@ function hardByClaude(markdown) {
 function checkSingleFile(input, abs) {
   const after = contentAfter(input.tool_name, input.tool_input, abs);
   if (after === null) return;
-  const before = new Set(hardByClaude(readText(abs)));
-  const added = hardByClaude(after).filter((title) => !before.has(title));
+  const old = new Set(hardByClaude(readText(abs)).flatMap((b) => [b.title, b.body])); // a typo fixed in one of the two
+  const added = hardByClaude(after).filter((b) => !old.has(b.title) && !old.has(b.body)).map((b) => b.title);
   if (added.length) {
     deny(
       `[Blueprint] One-way floor: blocked saving ${added.map((t) => `«${t}»`).join(', ')} in \`blueprint/decisions.md\` as decided by Claude. ` +
