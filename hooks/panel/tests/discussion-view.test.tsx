@@ -42,7 +42,7 @@ test('the closed discussion says which topic and phase', async ($, on) => {
   await ui.unmount()
 })
 
-test('the decisions as cards: the hard ones by default, the first open with why, rejected, topic and date; filters', async ($, on) => {
+test('the decisions as cards: the hard ones by default, each with its why, the first open with its date; filters', async ($, on) => {
   const p = JSON.parse(plan())
   p.stages[1].status = 'done'
   for (const t of p.stages[1].topics) { t.done = true; t.phase = 'recap' }
@@ -53,17 +53,37 @@ test('the decisions as cards: the hard ones by default, the first open with why,
   const has = async (re: RegExp) => (await ui.find({ text: re })) !== undefined
   expect(await has(/^Decisioni della tappa · 2 scritte · 1 difficili da cambiare$/)).toBe(true)
   expect([await has(/^Tutte 2$/), await has(/^Difficili 1$/), await has(/^Tue 1$/), await has(/^Di Claude 1$/)]).toEqual([true, true, true, true])
-  // the hard one, open: its words, what was rejected, the topic and the date
+  // the hard one, open: its words, its why and the date; what was rejected stays in the file (3.8.0)
   expect([await has(/^PostgreSQL gestito$/), await has(/^ tu $/), await has(/^i dati sono relazionali\.$/)]).toEqual([true, true, true])
-  expect([await has(/^Scartati: SQLite, un solo server$/), await has(/^Dove stanno i dati · decisa da te il 20 nov$/)]).toEqual([true, true])
+  expect([await has(/^Scartati: SQLite, un solo server$/), await has(/^decisa da te il 20 nov$/)]).toEqual([false, true])
   // the easy one is hidden by the filter, with «mostrale»
   expect([await has(/^Backup ogni notte$/), await has(/^Altre 1 non sono in questo filtro:$/)]).toEqual([false, true])
   await ui.press({ key: 'decshowall:db' })
   expect([await has(/^Backup ogni notte$/), await has(/^ C $/)]).toEqual([true, true])
-  await ui.press({ key: 'decopen:db:Dove stanno i dati:PostgreSQL gestito' }) // shut the first card
-  expect(await has(/^i dati sono relazionali\.$/)).toBe(false)
+  await ui.press({ key: 'decopen:db:Dove stanno i dati:PostgreSQL gestito' }) // shut the first card: the why stays, the date goes
+  expect([await has(/^i dati sono relazionali\.$/), await has(/^decisa da te il 20 nov$/)]).toEqual([true, false])
   await ui.press({ key: 'decfilter:db:claude' })
   expect([await has(/^PostgreSQL gestito$/), await has(/^Backup ogni notte$/)]).toEqual([false, true])
+  await ui.unmount()
+})
+
+test('a closed card cuts a long why to about three lines; open, it is whole (3.8.0)', async ($, on) => {
+  const p = JSON.parse(plan())
+  p.stages[1].status = 'done'
+  for (const t of p.stages[1].topics) { t.done = true; t.phase = 'recap' }
+  const long = 'Il database sta solo sul server online e il PC e il telefono lo leggono e lo scrivono attraverso le stesse API, così non ci sono due copie da tenere allineate e un cambio fatto da una parte si vede subito dall’altra, anche senza sincronizzazioni notturne o file copiati a mano tra i due dispositivi.'
+  const file = `## Database: scelte
+- **Primo** — corto. Facile da cambiare; Federico
+- **Un solo database online** — ${long} Facile da cambiare; Federico
+`
+  engine(on, { files: { ...defaultFiles(), 'blueprint/plan.json': JSON.stringify(p), 'blueprint/decisions.md': file } })
+  await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount(PANE('terminal'))
+  await ui.press({ key: 'stage:db' })
+  const cutText = (await ui.find({ text: /^Il database sta solo sul server online.*…$/ }))?.text
+  expect(cutText !== undefined && cutText.length < long.length).toBe(true)
+  await ui.press({ key: 'decopen:db::Un solo database online' })
+  expect(await ui.find({ text: /^Il database sta solo sul server online.*dispositivi\.$/ })).toBeDefined()
   await ui.unmount()
 })
 

@@ -2,8 +2,8 @@
  * A discussion stage's decisions as cards that open (stage «Il pannello come cruscotto», mockup
  * «decisioni», direction 2): filters on top — Tutte · Difficili · Tue · Di Claude, the hard ones by
  * default — then one card per decision with a violet padlock (hard to change) or two arrows (easy),
- * its title and who decided («tu» / «C»). An open card adds why, what was rejected, its topic and
- * date. Under the cards, how many the filter hides, with «mostrale». The chosen filter and the cards
+ * its title and who decided («tu» / «C»), and under it how it works and why, cut to about three lines.
+ * An open card shows the whole why and the date (3.8.0: the rejected options stay in the file). Under the cards, how many the filter hides, with «mostrale». The chosen filter and the cards
  * opened or shut by hand live in $.state (`decFilter`, `decOpen`); the first card starts open.
  * 3.8.0 (mockup A): the cards sit under their topic (file mark and name); a closed card is a plain
  * row, its question dimmed before the choice; a decision changed later shows the old choice struck
@@ -16,6 +16,7 @@ import type { StageModel, ViewCtx } from './types'
 import type { Decision, DecisionGroup } from './plan-extras'
 import { C, lockSvg, swapSvg } from './marks'
 import { shortDate, tr } from './text'
+import { twoLines } from './tree-view'
 
 type Filter = 'all' | 'hard' | 'changed' | 'mine' | 'claude'
 const decFilter = atom({ plugin: 'blueprint', key: 'decFilter' } as const, {} as Record<string, Filter>, { shape: 'dec-filter-1' })
@@ -71,9 +72,8 @@ function Card($: any, ctx: ViewCtx, d: Decision, key: string, open: boolean) {
         <Button key={`decopen:${key}`} plain dimColor onPress={flip}>{open ? '▾' : '▸'}</Button>
       </Box>
       {Moves(ctx, d)}
-      {open && d.why && <Text wrap="wrap" color={C.ink}>{d.why}</Text>}
-      {open && d.rejected && <Text wrap="wrap" dimColor>{tr(ctx.lang, 'decRejected', { list: d.rejected })}</Text>}
-      {open && (d.topic || when) && <Text wrap="wrap" dimColor>{[d.topic, when].filter(Boolean).join(' · ')}</Text>}
+      {d.why && <Text wrap="wrap" color={open ? C.ink : C.muted}>{open ? d.why : twoLines(d.why, ctx.columns, 3)}</Text>}
+      {open && when && <Text wrap="wrap" dimColor>{when}</Text>}
     </Box>
   )
 }

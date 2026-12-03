@@ -30,8 +30,8 @@ const inkOf = (state: PhaseState) => (state === 'todo' ? C.faint : onPath(state)
  * About two lines of plain words: cut at a word, ending with «…». The 14 columns are the deepest
  * indent (three levels and the mark); the wrap at words may still need a third line, rarely.
  */
-export function twoLines(text: string, columns: number): string {
-  const room = Math.max(columns - 14, 20) * 2
+export function twoLines(text: string, columns: number, lines = 2): string {
+  const room = Math.max(columns - 14, 20) * lines
   if (text.length <= room) return text
   const head = text.slice(0, room - 1)
   const space = head.lastIndexOf(' ')

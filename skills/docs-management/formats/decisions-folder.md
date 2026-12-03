@@ -125,7 +125,7 @@ written in full, never a bare noun: a noun like `db` invites two questions to co
 | `Choice` | yes | the value decided |
 | `Reversibility` | yes | `one-way` (hard or expensive to change later) or `two-way` |
 | `Decided by` | yes | one of the five values below, optional date in parentheses |
-| `Why` | yes | short reasoning. For a **two-way** decision in a foundation area or a contract, it also says *why* it is easy to change |
+| `Why` | yes | in 1–3 plain sentences, how the choice works and why (the panel shows it under the choice). For a **two-way** decision in a foundation area or a contract, it also says *why* it is easy to change |
 | `Rejected` | yes if one-way | alternatives really weighed, each with a short reason, separated by `;` |
 | `Stage` | when a plan exists | the id of the plan stage that **first** took the decision; it never changes afterwards. Missing or unknown → the hook reports it |
 | `Topic` | yes | the topic in a few plain words («Database», «Hosting e rilascio»): the panel and the reader's page group the stage's decisions under it. Missing → the file's `# ` title |
