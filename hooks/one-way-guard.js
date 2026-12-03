@@ -110,7 +110,9 @@ function deciderOf(own, sub) {
   return lastSaid(last) || lastSaid(sub) || nameIn(last, NAME) || lastSaid(own) || nameIn(last, NAME_AND_MORE);
 }
 
-const flat = (s) => s.replace(/[*`]/g, '').replace(/\s+/g, ' ').trim();
+// 3.8.0: the marks of a change name a stage, never who decided («· cambiata in «…» (date)», «(dalla tappa «…»)»)
+const CHANGE_MARKS = /·\s*(?:cambiat[ao]|changed)\s+in\s+«[^»]*»(?:\s*\(\d{4}-\d{2}-\d{2}\))?|\((?:dalla tappa|from stage)\s+«[^»]*»\)/gi; // no leading \s*: it is quadratic on long blank runs
+const flat = (s) => s.replace(CHANGE_MARKS, '').replace(/[*`]/g, '').replace(/\s+/g, ' ').trim();
 
 /** Each hard-to-change bullet decided by Claude: its bold words and the rest of it. */
 function hardByClaude(markdown) {

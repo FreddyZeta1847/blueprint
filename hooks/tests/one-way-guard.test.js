@@ -157,6 +157,15 @@ test('the single file: only what this write adds; an old line may be read again 
   assert.ok(single(`${HARD}\n`, `${HARD.replace('Difficile', 'Facile')}\n`), 'it became hard to change');
 });
 
+test('the single file: the marks of a change name a stage, never who decided (3.8.0)', () => {
+  const changed = '- **Solo GitHub** — x. Difficile da cambiare; Federico; 2026-12-01 · cambiata in «Claude ovunque» (2026-12-03)\n';
+  const from = '- **Solo npm** (dalla tappa «Claude ovunque») — x. Difficile da cambiare; Federico; 2026-12-03\n';
+  assert.equal(single(changed), null);
+  assert.equal(single(from), null);
+  assert.ok(single(from.replace('Federico', 'Claude')), 'Claude is still seen beside the mark');
+  assert.equal(single(changed, changed.replace(/ · cambiata.*\n/, '\n')), null, 'marking an old line is no new decision');
+});
+
 test('the single file: an Edit is checked on the file it makes; another decisions.md is not ours', () => {
   const { dir } = makeProject({ vault: null });
   const file = write(path.join(dir, 'blueprint', 'decisions.md'), `${EASY}\n`);

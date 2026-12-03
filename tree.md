@@ -30,6 +30,7 @@
 │   │   ├── tests/
 │   │   │   ├── activity.test.ts
 │   │   │   ├── checks.test.tsx
+│   │   │   ├── decisions-tree.test.tsx
 │   │   │   ├── discussion-view.test.tsx
 │   │   │   ├── entry.test.tsx
 │   │   │   ├── harness.ts
@@ -73,6 +74,7 @@
 │   │   └── types.ts
 │   ├── tests/
 │   │   ├── build-gate.test.js
+│   │   ├── decisions-by-stage.fixture.mjs
 │   │   ├── decisions.test.js
 │   │   ├── file-watcher.test.js
 │   │   ├── helpers.js

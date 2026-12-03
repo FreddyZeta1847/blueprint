@@ -175,6 +175,7 @@ In short, each decision is one block:
 - **Rejected:** MongoDB — data is relational; SQLite — no concurrent access
 - **Why:** orders and users are relational and queries are standard SQL
 - **Stage:** foundations
+- **Topic:** Database
 - **Depends on:** cloud-provider
 - **Used by:** SIGNUP, ORDER-HISTORY
 ```
@@ -184,7 +185,7 @@ In short, each decision is one block:
 2. **Pick the file by who decided:** `Decided by: user` and `rule` → the main file; `Decided by:
    claude` (two-way only) → the `--details.md` file. A one-way decision is **never** `Decided by:
    claude`: the hook blocks it.
-3. **Write** the blocks (with `Stage:` set to the id of the plan stage), update `_architecture.md`
+3. **Write** the blocks (with `Stage:` set to the id of the plan stage and `Topic:` to the topic in plain words), update `_architecture.md`
    or `_sections.md` if they changed, and clear the settled lines from `_current-task.md`.
 4. **Read every `[Blueprint]` message** the hooks returned:
    - **a block was refused** (a one-way decision marked `claude`): ask the user about that
@@ -233,8 +234,10 @@ locked:
 - **Revision** — an existing decision changes ("move from App Service to Container Apps").
   A real discussion of that point, with its specialists, decided by whoever owns the area. Then
   every section in that decision's `Used by` is warned, in plain words. A **correction** forced by
-  an implementation (the chosen library cannot do what we need) is a revision too: it is written
-  with the implementation stage as its `Stage`.
+  an implementation (the chosen library cannot do what we need) is a revision too. A revision
+  keeps the block's `Stage` (the stage that first decided it) and adds `Changed: <stage id>
+  (<date>) — before <old choice>`; in the single decisions file, the marks of
+  `blueprint:docs-management` §1.
 - If it is unclear which of the two it is, ask as a multiple-choice question.
 - If the change is not part of the current plan, propose it as new topics first (re-planning).
 

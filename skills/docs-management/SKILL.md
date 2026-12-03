@@ -31,7 +31,7 @@ Everything Blueprint keeps in a project sits in one folder at the repo root:
 | `blueprint/reviews/<stage id>.json` | the main session, in the `review` phase | the findings of the review tools, one round at a time; the panel marks the ones it sends to be fixed. Local only (`.gitignore`). Format in `formats/reviews.md` |
 | `blueprint/notes.json` | the user (optional) | notes per stage: `{ "notes": [{ "stage": "<id>", "text": "...", "read": false }] }`. Read them when a stage opens; mark them `read` once told to the user |
 | `blueprint/decisions/` | Claude, checked by the hooks | **only decisions**: those taken in discussions, and the corrections an implementation or a delivery forces on them — filed by shared area, contract and section. Created **only when the card's `documentation` answer says a decisions folder is needed** |
-| `blueprint/decisions.md` | Claude | the **single decisions file**, when the card's `documentation` answer chose it: one `## <stage name>` section per stage, one bullet per decision (`- **<the choice>** — why; one-way/two-way; decided by user/Claude; date`). Every stage type writes here: discussions, implementation corrections, the choices a delivery's feedback rounds settle ("warmer colours, no dark backgrounds"), quick tasks. The hooks read only one thing in it: a hard-to-change decision decided by Claude is refused |
+| `blueprint/decisions.md` | Claude | the **single decisions file**, when the card's `documentation` answer chose it: one `## <stage name>` section per stage, `### <topic>` headings, one bullet per decision (`- **<the choice>** — why; one-way/two-way; decided by user/Claude; date`). A change: the old bullet ends with `· cambiata in «<stage>» (<date>)`, the new one, in the stage of the change, has `(dalla tappa «<first stage>»)` after its bold words. Every stage type writes here. The hooks refuse only a hard-to-change decision decided by Claude |
 
 **The reader's page.** The panel's button and the `blueprint-reader` command show this folder to the
 user as a page, `blueprint/reader/index.html`, out of git: it is a copy of these files, so never read it
@@ -58,8 +58,7 @@ its path is next to this one. The section numbers are the ones the other skills 
 Other folders that the execution of a stage may create inside `blueprint/` are not Blueprint's: never
 read them as decisions and never write them from a Blueprint step.
 
-- Create every file with the `Write` tool (it creates parent folders). Never build files with
-  shell redirection: on Windows it can produce UTF-16 files that every reader then sees as garbage.
+- Create every file with the `Write` tool, never with shell redirection (UTF-16 on Windows).
 - A legacy v2 vault (`vault-<project>/` at the repo root) is still read by the hooks; never create
   a new one there.
 
@@ -83,6 +82,8 @@ Italian keys and values (the hooks accept both languages; never mix them inside 
 | `Rejected` | `Alternative scartate` |
 | `Why` | `Perché` |
 | `Stage` | `Tappa` |
+| `Topic` | `Argomento` |
+| `Changed` — `before` | `Cambiata` — `prima` |
 | `Depends on` | `Dipende da` |
 | `Used by` | `Usata da` |
 | `Facts` | `Fatti` |

@@ -42,7 +42,7 @@ test('decisions.md: bold bullets of the stage section and its subsections only',
 
 test('decision blocks: the question of blocks whose Stage is the stage id', async () => {
   const text = '# Area\n### db — Quale database?\n- **Reversibility:** one-way\n- **Stage:** fb\n### x — Altro?\n- **Stage:** db\n'
-  expect(decisionsFromBlocks(text, 'fb')).toEqual([{ text: 'Quale database?', oneWay: true }])
+  expect(decisionsFromBlocks(text, 'fb')).toEqual([{ text: 'Quale database?', oneWay: true, topic: 'Area' }]) // the file's title is the topic (3.8.0)
   expect(decisionsFromBlocks(text, 'zz')).toEqual([])
 })
 

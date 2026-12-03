@@ -53,6 +53,11 @@ const KEY_ALIASES = {
   fatti: 'facts',
   stage: 'stage',          // v3: the plan stage (blueprint/plan.json id) that took the decision
   tappa: 'stage',
+  topic: 'topic',          // 3.8.0: the topic of the stage it belongs to, for the view by stage
+  argomento: 'topic',
+  changed: 'changed',      // 3.8.0: `<stage id> (date) — before <old choice>`, one per change, `;` between
+  cambiata: 'changed',
+  cambiato: 'changed',
 };
 
 const LIST_FIELDS = new Set(['rejected', 'depends_on', 'used_by']);
@@ -329,6 +334,7 @@ function parseDecisionBlocks(markdown, { source = '' } = {}) {
     if (facts) atom.facts = facts;
     const stage = value('stage').replace(/`/g, '').trim();
     if (stage) atom.stage = stage;
+    for (const field of ['topic', 'changed']) if (value(field)) atom[field] = value(field);
     atoms.push(atom);
   }
 

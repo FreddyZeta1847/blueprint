@@ -111,6 +111,7 @@ keys. The hooks read these blocks directly; there is no other decision file.
 - **Rejected:** Cosmos DB — cost and relational queries; SQLite — no concurrent access
 - **Why:** the data is relational (orders, users) and queries are standard SQL
 - **Stage:** foundations
+- **Topic:** Database
 - **Depends on:** cloud-provider
 - **Used by:** SIGNUP, ORDER-HISTORY
 ```
@@ -126,10 +127,18 @@ written in full, never a bare noun: a noun like `db` invites two questions to co
 | `Decided by` | yes | one of the five values below, optional date in parentheses |
 | `Why` | yes | short reasoning. For a **two-way** decision in a foundation area or a contract, it also says *why* it is easy to change |
 | `Rejected` | yes if one-way | alternatives really weighed, each with a short reason, separated by `;` |
-| `Stage` | when a plan exists | the id of the plan stage that took the decision. Missing or unknown → the hook reports it |
+| `Stage` | when a plan exists | the id of the plan stage that **first** took the decision; it never changes afterwards. Missing or unknown → the hook reports it |
+| `Topic` | yes | the topic in a few plain words («Database», «Hosting e rilascio»): the panel and the reader's page group the stage's decisions under it. Missing → the file's `# ` title |
+| `Changed` | when it changed | each later change: `<stage id> (<date>) — before <old choice>`, several separated by `;` |
 | `Depends on` | no | other decision ids this one presumes, separated by `,` |
 | `Used by` | no | section names that rely on this decision, separated by `,` |
 | `Facts` | no | secondary properties useful to later checks |
+
+**A decision that changes** (a revision, or a correction a build forces): write the new `Choice`,
+keep `Stage` as it is and add a `Changed` entry with the stage of the change. The panel and the
+reader's page then show it in its first stage with the old choice struck and «cambiata in …», and
+in the stage of the change as «dalla tappa …». The hook warns when a `Choice` changes with no new
+`Changed` entry, or when `Stage` is rewritten.
 
 **`Decided by` values:**
 
@@ -199,7 +208,8 @@ When a discussion settles:
 1. **Register** every genuinely new question id in `Vocabulary/registry.json` (reuse an existing id
    when the question is the same). Otherwise the vocabulary check flags every new decision.
 2. **Write the blocks.** `user`, `rule`, `discovery`, `inherited` blocks go in the main file;
-   Claude's two-way blocks go in `--details.md`. `Stage` set when a plan exists. `Write` or `Edit`
+   Claude's two-way blocks go in `--details.md`. `Stage` set when a plan exists, `Topic` always; a changed block keeps its `Stage` and gets a
+   `Changed` entry. `Write` or `Edit`
    only.
 3. **Read the hook messages** returned by those writes: a guard denial, unreadable blocks, check
    findings.

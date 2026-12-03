@@ -18,6 +18,7 @@ const IT = {
   hard: 'difficile da cambiare', done: 'fatto', todo: 'da fare',
 
   stages: 'Le tappe', stagesShort: 'Tappe', stagesNone: 'Questo progetto non ha ancora un piano.', stagesIntro: 'Tappe concluse: {done} di {all}.',
+  decChangedIn: 'cambiata in «{s}»', decFrom: 'dalla tappa «{s}»', decBefore: 'prima {c}', decGeneral: 'Altre scelte',
   hardPage: 'Difficili da cambiare', hardShort: 'Difficili', hardNone: 'Nessuna scelta difficile da cambiare, per ora.',
   hardIntro: 'Le scelte che, cambiate dopo, costano una migrazione o rompono qualcosa fuori dal codice. Prima di toccarne una, leggi perché è stata presa.',
   st_done: 'conclusa', st_in_progress: 'in corso', st_todo: 'da fare', st_postponed: 'rimandata', due: 'entro il {d}', topicsOf: 'argomenti {done} di {all}',
@@ -47,6 +48,7 @@ const EN = {
   hard: 'hard to change', done: 'done', todo: 'to do',
 
   stages: 'The stages', stagesShort: 'Stages', stagesNone: 'This project has no plan yet.', stagesIntro: 'Stages completed: {done} of {all}.',
+  decChangedIn: 'changed in «{s}»', decFrom: 'from stage «{s}»', decBefore: 'was {c}', decGeneral: 'Other choices',
   hardPage: 'Hard to change', hardShort: 'Hard', hardNone: 'No hard-to-change decision so far.',
   hardIntro: 'The decisions that, changed later, cost a migration or break something outside the code. Before touching one, read why it was made.',
   st_done: 'completed', st_in_progress: 'in progress', st_todo: 'to do', st_postponed: 'postponed', due: 'by {d}', topicsOf: 'topics {done} of {all}',

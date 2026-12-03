@@ -100,8 +100,9 @@ through `blueprint:topic-discussion`. Blueprint only records each move:
 - a phase, once set, is never removed;
 - if the work shows that a written decision is wrong (an implementation hits a limit, a delivery's
   feedback rejects it), stop and tell the user. The correction is written where the card's
-  `documentation` answer keeps decisions, like any decision, with this stage as its `Stage` (a
-  one-way correction is the user's to make); if it changes later stages, propose the re-planning
+  `documentation` answer keeps decisions: the decision keeps the stage that first took it and records
+  this stage as where it changed (`blueprint:docs-management` §1 and §6; a one-way correction is the
+  user's to make); if it changes later stages, propose the re-planning
   (§6);
 - every stage type records the choices it settles (a quick task's parameters, the direction a
   delivery's feedback rounds converge on) in the same place: decisions folder, single decisions file

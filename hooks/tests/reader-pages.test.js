@@ -17,6 +17,26 @@ const LOOPS = loadLoops();
 const one = (stage, pages = []) => stagesOf({ stages: [{ id: 's', name: 'S', ...stage }] }, LOOPS, pages)[0];
 const page = (p, text) => ({ path: p, label: p, text });
 
+// ---------------------------------------------------------------- the decisions of each stage (3.8.0)
+
+const fixture = () => import('./decisions-by-stage.fixture.mjs').then((m) => m.default);
+const noLines = (groups) => groups.map((g) => ({ ...g, items: g.items.map(({ line, ...rest }) => rest) }));
+
+test('each stage holds its decisions by topic, with where they changed: the same as the panel finds', async () => {
+  const FIXTURE = await fixture();
+  const stages = stagesOf({ stages: FIXTURE.stages.map((s) => ({ ...s, type: 'discussion', status: 'done' })) }, LOOPS, FIXTURE.files.map((f) => page(f.path, f.text)));
+  for (const s of FIXTURE.stages) assert.deepEqual(noLines(stages.find((x) => x.name === s.name).decisions), FIXTURE.expected[s.id], s.id);
+});
+
+test('a decision knows its line, so a click opens the file there', async () => {
+  const FIXTURE = await fixture();
+  const stages = stagesOf({ stages: FIXTURE.stages }, LOOPS, FIXTURE.files.map((f) => page(f.path, f.text)));
+  const [single, , block] = stages[0].decisions;
+  assert.equal(single.items[0].line, 7);
+  assert.equal(block.items[0].line, 6);
+  assert.deepEqual(stagesOf({ stages: [{ id: 'x', name: 'X' }] }, LOOPS, [])[0].decisions, []);
+});
+
 // ---------------------------------------------------------------- the stages
 
 test('a stage done, running, to do, postponed', () => {

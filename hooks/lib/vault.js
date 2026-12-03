@@ -280,6 +280,25 @@ function stageCheck(changes, projectDir) {
   return findings;
 }
 
+/**
+ * 3.8.0: a decision keeps the stage that first decided it, and every change says where and when
+ * (`Changed`). A choice that changes without a new Changed line, or a Stage rewritten, is told to
+ * Claude, who fixes it: the view by stage would otherwise lose where the decision was born.
+ */
+function changeCheck(changes) {
+  const findings = [];
+  for (const { type, unit, atom, previous } of changes) {
+    if (type !== 'changed') continue;
+    if (previous.choice !== atom.choice && (previous.changed || '') === (atom.changed || '')) {
+      findings.push(`${unit} — \`${atom.id}\` changed its choice (${previous.choice} → ${atom.choice}) without a new **Changed** line: add \`${previous.stage ? '' : '**Stage:** <the stage that first decided it> and '}Changed: <stage id> (<date>) — before ${previous.choice}\` (\`Cambiata: … — prima …\` in Italian)`);
+    }
+    if (previous.stage && atom.stage !== previous.stage) {
+      findings.push(`${unit} — \`${atom.id}\` moved its **Stage** from \`${previous.stage}\` to \`${atom.stage || 'nothing'}\`: Stage stays the stage that first decided it; a change goes in **Changed**`);
+    }
+  }
+  return findings;
+}
+
 // ---------------------------------------------------------------- audit diff (H4)
 
 function diffAtoms(oldIndex, newIndex) {
@@ -370,6 +389,8 @@ function processDecisionChange(vaultRoot, projectDir, sessionId, folders, extraN
   if (findings.length > extraNotes.length) {
     findings.push('Explain these to the user in plain words and let them decide before changing anything. A dismissal is recorded in Vocabulary/dismissed.json with its reason.');
   }
+  const changeNotes = changeCheck(changes); // bookkeeping: Claude fixes it, the user decides nothing
+  if (changeNotes.length) findings.push('CHANGE CHECK (fix it yourself, nothing to ask the user):', ...changeNotes.map((f) => `  - ${f}`));
   return findings;
 }
 

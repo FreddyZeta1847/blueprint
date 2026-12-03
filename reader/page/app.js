@@ -41,7 +41,23 @@
       s.topics.length ? w('topicsOf', { done, all: s.topics.length }) : '', s.deadline ? w('due', { d: day(s.deadline, { day: 'numeric', month: 'short' }) }) : ''];
     const topics = s.status === 'in_progress' && s.topics.length
       ? `<ul>${s.topics.map((t) => `<li><span aria-hidden="true">${t.done ? '✓' : '○'}</span> <span class="sr">${esc(t.done ? w('done') : w('todo'))}</span>${esc(t.name)}${t.postponed ? ` (${esc(w('st_postponed'))}: ${esc(t.postponed)})` : ''}</li>`).join('')}</ul>` : '';
-    return `<li class="${esc(s.status)}"><div class="bar" aria-hidden="true">${bar}</div><h2>${s.plan ? `<a ${openAttr(s.plan)}>${esc(s.name)}</a>` : esc(s.name)}</h2><p>${esc(facts.filter(Boolean).join(', '))}</p>${topics}</li>`;
+    const head = `<div class="bar" aria-hidden="true">${bar}</div><h2>${s.plan ? `<a ${openAttr(s.plan)}>${esc(s.name)}</a>` : esc(s.name)}</h2><p>${esc(facts.filter(Boolean).join(', '))}</p>`;
+    const body = topics + decisionsHtml(s.decisions || []);
+    if (!body) return `<li class="${esc(s.status)}">${head}</li>`;
+    // a drop-down: the stage at work starts open, the others shut; what the user opened or shut is kept
+    const open = (store.get('stagesOpen') || {})[s.name] ?? s.status === 'in_progress';
+    return `<li class="${esc(s.status)}"><details data-stage="${esc(s.name)}"${open ? ' open' : ''}><summary>${head}</summary>${body}</details></li>`;
+  }
+  /** 3.8.0, mockup A: topic → choices; a choice changed later shows the old one struck, «changed in». */
+  function decisionsHtml(groups) {
+    const item = (d, path) => {
+      const now = d.choice ? `${d.before && d.changedIn ? `<del>${esc(d.before)}</del> ` : ''}${esc(d.choice)}` : d.changedIn ? `<del>${esc(d.title)}</del>` : esc(d.title);
+      const marks = [d.hard ? `<span class="oneway">${ICON.lock}${esc(w('hard'))}</span>` : '', d.changedIn ? `<span class="was">${esc(w('decChangedIn', { s: d.changedIn }))}</span>` : '',
+        d.from ? `<span class="from">${esc(w('decFrom', { s: d.from }))}${d.before ? ` · ${esc(w('decBefore', { c: d.before }))}` : ''}</span>` : ''].join('');
+      return `<li><a ${openAttr(path, d.line)}>${d.choice ? `<span class="q">${esc(d.title)}</span>` : ''}<span class="a">${now}</span>${marks}</a></li>`;
+    };
+    const group = (g) => `<div class="dt">${ICON.file}<span>${esc(g.topic || w('decGeneral'))}</span><em>${esc((byPath(g.path) || {}).label || g.path)}</em></div><ul class="dl">${g.items.map((d) => item(d, g.path)).join('')}</ul>`;
+    return groups.length ? `<div class="dec">${groups.map(group).join('')}</div>` : '';
   }
   function stagesHtml() {
     if (!DATA.stages.length) return `<h1>${esc(w('stages'))}</h1><p>${esc(w('stagesNone'))}</p>`;
@@ -257,6 +273,10 @@
   q.placeholder = w('search');
   $$('[data-val="project"]').forEach((e) => { e.textContent = DATA.project; });
   window.addEventListener('hashchange', follow);
+  document.addEventListener('toggle', (e) => { // a stage opened or shut on «Le tappe» stays so after a reload
+    const name = e.target.dataset && e.target.dataset.stage;
+    if (name !== undefined) store.set('stagesOpen', { ...(store.get('stagesOpen') || {}), [name]: e.target.open });
+  }, true);
   follow();
   const ready = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
   ready.then(restore);
