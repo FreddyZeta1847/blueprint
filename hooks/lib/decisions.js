@@ -53,6 +53,11 @@ const KEY_ALIASES = {
   fatti: 'facts',
   stage: 'stage',          // v3: the plan stage (blueprint/plan.json id) that took the decision
   tappa: 'stage',
+  topic: 'topic',          // 3.8.0: the topic of the stage it belongs to, for the view by stage
+  argomento: 'topic',
+  changed: 'changed',      // 3.8.0: `<stage id> (date) — before <old choice>`, one per change, `;` between
+  cambiata: 'changed',
+  cambiato: 'changed',
 };
 
 const LIST_FIELDS = new Set(['rejected', 'depends_on', 'used_by']);
@@ -67,11 +72,100 @@ const ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 // ---------------------------------------------------------------- line-level helpers
 
-const HEADING_RE = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
-const FENCE_RE = /^\s*(```|~~~)/;
-const TITLE_RE = /^(\S+)\s+(?:—|–|-{1,2})\s+(.+)$/;
-const BULLET_RE = /^(\s*)[-*+]\s+(.*)$/;
-const KEY_VALUE_RE = /^\*{0,2}([^*:]+?)\*{0,2}\s*:\s*\*{0,2}\s*(.*?)\s*$/;
+// [^] and not a dot: a dot stops at U+2028, which a text copied from a chat may hold
+const LINE_END_RE = /\r\r\n|\r\n|\r|\n/;
+const HEADING_RE = /^ {0,3}(#{1,6})\s+([^]*)$/;
+const FENCE_RE = /^\s*(`{3,}|~{3,})([^]*)$/;
+const TITLE_RE = /^(\S+)\s+(?:—|–|-{1,2})\s+([^]+)$/;
+const BULLET_RE = /^(\s*)[-*+]\s+([^]*)$/;
+const KEY_RE = /^\*{0,2}([^*:]{1,80}?)\*{0,2}\s{0,9}:/;
+
+/** { level, title } of a heading line, or null; the closing hashes are not part of the title. */
+function headingOf(line) {
+  const m = HEADING_RE.exec(line);
+  if (!m) return null;
+  let body = m[2].trim();
+  let end = body.length;
+  while (body[end - 1] === '#') end--;
+  if (end === 0 || /\s/.test(body[end - 1] || '')) body = body.slice(0, end).trimEnd();
+  return { level: m[1].length, title: body };
+}
+
+/** The key a bullet begins with, and its value, or null. */
+function keyOf(words) {
+  const m = KEY_RE.exec(words.slice(0, 100));
+  return m ? { key: m[1], value: words.slice(m[0].length).trimStart().replace(/^\*{1,2}/, '').trim() } : null;
+}
+
+/** The mark of a fence that opens on this line; code closed on its own line opens nothing. */
+function opens(line) {
+  const m = FENCE_RE.exec(line);
+  return m && !(m[1][0] === '`' && m[2].includes('`')) ? m[1] : null;
+}
+
+/** A fence closes with its own mark, at least as long, alone on its line. */
+function closes(line, mark) {
+  const m = FENCE_RE.exec(line);
+  return Boolean(m) && m[1][0] === mark[0] && m[1].length >= mark.length && !m[2].trim();
+}
+
+/**
+ * Which lines are code. A fence nobody closes hides nothing: better to read a decision in what
+ * looks like code than to let one pass unseen. Linear: the longest closing mark still ahead, per
+ * character, says at once whether a fence will ever close.
+ */
+function codeLines(lines) {
+  const code = new Set();
+  const ahead = { '`': new Array(lines.length + 1).fill(0), '~': new Array(lines.length + 1).fill(0) };
+  for (let i = lines.length - 1; i >= 0; i--) {
+    ahead['`'][i] = ahead['`'][i + 1];
+    ahead['~'][i] = ahead['~'][i + 1];
+    const m = FENCE_RE.exec(lines[i]);
+    if (m && !m[2].trim()) ahead[m[1][0]][i] = Math.max(ahead[m[1][0]][i], m[1].length);
+  }
+  for (let i = 0; i < lines.length; i++) {
+    const mark = opens(lines[i]);
+    if (!mark || ahead[mark[0]][i + 1] < mark.length) continue;
+    let end = i + 1;
+    while (!closes(lines[end], mark)) end++;
+    for (let n = i; n <= end; n++) code.add(n);
+    i = end;
+  }
+  return code;
+}
+
+/**
+ * The lines of a text as a reader of Markdown sees its prose: code and HTML comments emptied. A
+ * comment nobody closes hides nothing, like a fence.
+ */
+function proseLines(text) {
+  const lines = String(text || '').replace(/^\uFEFF/, '').split(LINE_END_RE);
+  const code = codeLines(lines);
+  // a `<!--` quoted in a code span opens nothing: it is looked for with the spans blanked out
+  const seen = lines.map((line) => line.replace(/`[^`]*`/g, (m) => ' '.repeat(m.length)));
+  let lastClose = -1;
+  seen.forEach((line, i) => { if (!code.has(i) && line.includes('-->')) lastClose = i; });
+  let inside = false;
+  return lines.map((line, i) => {
+    if (code.has(i)) return '';
+    let at = 0;
+    let kept = '';
+    for (;;) {
+      if (inside) {
+        const end = seen[i].indexOf('-->', at);
+        if (end < 0) return kept;
+        at = end + 3;
+        inside = false;
+      }
+      const open = seen[i].indexOf('<!--', at);
+      const closedHere = open >= 0 && seen[i].indexOf('-->', open + 4) >= 0;
+      if (open < 0 || (!closedHere && lastClose <= i)) return kept + line.slice(at);
+      kept += line.slice(at, open);
+      at = open + 4;
+      inside = true;
+    }
+  });
+}
 
 function normalizeKey(raw) {
   return raw.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -92,21 +186,16 @@ function splitList(field, value) {
 /** Split text into sections that start at a level-3 heading, skipping fenced code. */
 function headingSections(lines) {
   const sections = [];
+  const code = codeLines(lines);
   let current = null;
-  let inFence = false;
 
   lines.forEach((line, index) => {
-    if (FENCE_RE.test(line)) {
-      inFence = !inFence;
-      if (current) current.body.push({ text: '', line: index + 1 }); // a fence ends nothing, but its content is ignored
-      return;
-    }
-    if (inFence) return;
+    if (code.has(index)) return; // a fence ends nothing, but its content is ignored
 
-    const heading = line.match(HEADING_RE);
+    const heading = headingOf(line);
     if (heading) {
       if (current) sections.push(current);
-      current = heading[1].length === 3 ? { title: heading[2], line: index + 1, body: [] } : null;
+      current = heading.level === 3 ? { title: heading.title, line: index + 1, body: [] } : null;
       return;
     }
     if (current) current.body.push({ text: line, line: index + 1 });
@@ -124,10 +213,10 @@ function readFields(body) {
     const bullet = text.match(BULLET_RE);
     if (bullet) {
       const indent = bullet[1].length;
-      const kv = bullet[2].match(KEY_VALUE_RE);
-      const field = kv ? KEY_ALIASES[normalizeKey(kv[1])] : undefined;
+      const kv = keyOf(bullet[2]);
+      const field = kv ? KEY_ALIASES[normalizeKey(kv.key)] : undefined;
       if (field && (!last || indent <= last.indent)) {
-        fields[field] = { value: kv[2], items: [] };
+        fields[field] = { value: kv.value, items: [] };
         last = { field, indent };
         continue;
       }
@@ -157,7 +246,7 @@ function problem(problems, source, line, id, message) {
  */
 function parseDecisionBlocks(markdown, { source = '' } = {}) {
   const text = String(markdown || '').replace(/^﻿/, '');
-  const lines = text.split(/\r?\n/);
+  const lines = text.split(LINE_END_RE);
   const atoms = [];
   const problems = [];
   const seen = new Set();
@@ -197,13 +286,15 @@ function parseDecisionBlocks(markdown, { source = '' } = {}) {
     }
 
     const choice = value('choice');
+    // dressed or with a note («`one-way`», «**one-way** (data)», «One way.») it says the same
     const rawReversibility = value('reversibility');
-    const reversibility = rawReversibility.toLowerCase().replace(/[\s_]+/g, '-');
+    const said = rawReversibility.replace(/[`*]/g, '').trim().toLowerCase();
+    const reversibility = /^one[\s_-]?way\b/.test(said) ? 'one-way' : /^two[\s_-]?way\b/.test(said) ? 'two-way' : said.replace(/[\s_]+/g, '-');
     if (rawReversibility && reversibility !== 'one-way' && reversibility !== 'two-way') {
       problem(problems, source, where, id, `**Reversibility** must be \`one-way\` or \`two-way\` (found \`${rawReversibility}\`)`);
     }
 
-    const rawDecidedBy = value('decided_by');
+    const rawDecidedBy = value('decided_by').replace(/\*/g, '');
     const decidedMatch = rawDecidedBy.match(/^`?([A-Za-z-]+)`?\s*(?:\(([^)]*)\))?/);
     const decidedRaw = decidedMatch ? decidedMatch[1].toLowerCase() : '';
     const decidedBy = DECIDED_BY_ALIASES[decidedRaw] || decidedRaw;
@@ -243,6 +334,7 @@ function parseDecisionBlocks(markdown, { source = '' } = {}) {
     if (facts) atom.facts = facts;
     const stage = value('stage').replace(/`/g, '').trim();
     if (stage) atom.stage = stage;
+    for (const field of ['topic', 'changed']) if (value(field)) atom[field] = value(field);
     atoms.push(atom);
   }
 
@@ -300,4 +392,4 @@ function isCheckable(atom) {
   return true;   // foundation, contract, legacy feature
 }
 
-module.exports = { parseDecisionBlocks, unitOf, isCheckable, DECIDED_BY_STATUS };
+module.exports = { proseLines, parseDecisionBlocks, unitOf, isCheckable, DECIDED_BY_STATUS };

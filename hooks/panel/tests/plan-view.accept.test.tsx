@@ -77,11 +77,11 @@ test('A2: the current stage starts open; a press toggles a stage', async ($, on)
   }
 })
 
-test('A2: an open implementation stage shows notes, and no decisions part and no «Come»', async ($, on) => {
+test('A2: an open implementation stage shows notes, the decisions it wrote (3.8.0) and no «Come»', async ($, on) => {
   await open($, on)
   const ui = await $.ui.mount(PANE('terminal'))
-  expect(await ui.find({ text: /I file che contengono le decisioni/ })).toBeUndefined() // only discussion stages have it
-  expect(await ui.find({ text: /Grafica: direzione «salone chiaro»/ })).toBeUndefined() // no list of decisions any more
+  expect(await ui.find({ text: /I file che contengono le decisioni/ })).toBeDefined() // 3.8.0: every stage shows the decisions it wrote
+  expect(await ui.find({ text: /Grafica: direzione «salone chiaro»/ })).toBeDefined()
   expect(await ui.find({ text: /^Come$/ })).toBeUndefined()
   expect(await ui.find({ text: /madre \+ 2 figlie/ })).toBeUndefined()
   expect(await ui.find({ text: /Provarlo anche sul telefono/ })).toBeDefined()
@@ -263,7 +263,7 @@ test('a discussion: the topics in every phase, the decision files only in decisi
   expect(await ui.find({ text: /^I file che contengono le decisioni di questa tappa sono:$/ })).toBeDefined()
   expect(await ui.find({ text: /^✓ Tabelle e campi$/ })).toBeDefined()
   await ui.press({ key: 'phase-prev:db' }); await ui.press({ key: 'phase-prev:db' }); await ui.press({ key: 'phase-prev:db' }) // proposta
-  expect(await ui.find({ text: /^I file che contengono le decisioni/ })).toBeUndefined()
+  expect(await ui.find({ key: 'decfile:db:0' })).toBeUndefined() // the open build stage «fb» shows its own (3.8.0)
   expect(await ui.find({ text: /^✓ Tabelle e campi$/ })).toBeDefined()
   await ui.unmount()
 })

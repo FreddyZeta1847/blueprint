@@ -228,6 +228,21 @@ test('with a plan, new or changed decisions must name an existing plan stage', (
   assert.doesNotMatch(ctx, /db-engine` has no/);
 });
 
+test('a choice that changes without a new Changed line, or a Stage rewritten, is told to Claude (3.8.0)', () => {
+  const { dir, vault } = makeProject();
+  registry(vault, ['hosting']);
+  write(path.join(dir, 'blueprint', 'plan.json'), JSON.stringify({ version: 3, project: 'P', stages: ['basi', 'migrazione'].map((id) => ({ id, name: id, type: 'quick_task', status: 'todo' })) }));
+  const md = path.join(vault, 'foundations', 'CLOUD', 'CLOUD.md');
+  const at = (choice, tail) => block({ id: 'hosting', choice }) + tail;
+  const say = (text) => { write(md, text); return contextOf(runHook('file-watcher.js', writePayload(dir, md))); };
+
+  assert.doesNotMatch(say(at('App Service', '- **Stage:** basi\n')), /CHANGE CHECK/, 'a new block');
+  assert.match(say(at('Container Apps', '- **Stage:** basi\n')), /CHANGE CHECK[^]*`hosting` changed its choice \(App Service → Container Apps\)/);
+  assert.doesNotMatch(say(at('Azure Functions', '- **Stage:** basi\n- **Changed:** migrazione (2026-12-03) — before Container Apps\n')), /CHANGE CHECK/);
+  assert.match(say(at('Azure Functions', '- **Tappa:** migrazione\n- **Changed:** migrazione (2026-12-03) — before Container Apps\n')), /`hosting` moved its \*\*Stage\*\* from `basi` to `migrazione`/);
+  assert.doesNotMatch(say(at('Azure Functions', '- **Tappa:** migrazione\n- **Cambiata:** migrazione (2026-12-03) — prima Container Apps\n- **Argomento:** Hosting\n')), /CHANGE CHECK/, 'same choice, only the topic added');
+});
+
 test('malformed or empty stdin never breaks the session', () => {
   for (const raw of ['', 'not json', '﻿{"tool_input":']) {
     const res = runHook('file-watcher.js', null, { raw });

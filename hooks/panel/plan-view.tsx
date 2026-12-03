@@ -154,6 +154,11 @@ async function PhaseContent($: any, ctx: ViewCtx, stage: StageModel, at: number)
   if (stage.type === 'discussion') {
     return [Topics(ctx, stage, at), id === 'decision' || id === 'recap' ? await Decisions($, ctx, stage) : null]
   }
+  // 3.8.0: a stage that is no discussion shows the decisions it changed, under any phase
+  return [await OwnPhase($, ctx, stage, at, id), await Decisions($, ctx, stage)]
+}
+
+async function OwnPhase($: any, ctx: ViewCtx, stage: StageModel, at: number, id: string) {
   if (id === 'clarify') return Topics(ctx, stage, at)
   // the phases of a delivery and a quick task: the topics with their marks, and what the phase waits for
   if (WAITS.has(id)) return [Topics(ctx, stage, at), <ctx.el.Text dimColor wrap="wrap">{tr(ctx.lang, `waits_${id}`)}</ctx.el.Text>]
@@ -363,13 +368,14 @@ function Phases($: any, ctx: ViewCtx, stage: StageModel, phase: ReturnType<typeo
 }
 
 /**
- * Discussion stages only: the files that hold the stage's decisions, one button per file (its path
- * relative to the project; a press copies the full path). With none yet, where they will go.
+ * The stage's decisions by topic (decisions-view.tsx), then the files that hold them, one button per
+ * file (its path relative to the project; a press copies the full path). A discussion with none yet
+ * says where they will go; any other stage shows only the decisions it changed, when there are some.
  */
 async function Decisions($: any, ctx: ViewCtx, stage: StageModel) {
   const { Box, Text, Button } = ctx.el
-  if (stage.type !== 'discussion') return null
-  const { list, files, home } = await stageDecisions($, ctx.main, stage)
+  const { groups, list, files, home } = await stageDecisions($, ctx.main, stage)
+  if (stage.type !== 'discussion' && list.length === 0) return null
   const relative = (path: string) => path.startsWith(`${ctx.main}/`) ? path.slice(ctx.main.length + 1) : path
   const copy = (path: string) => async () => {
     await $.ui.copy({ text: path })
@@ -380,7 +386,7 @@ async function Decisions($: any, ctx: ViewCtx, stage: StageModel) {
       {list.length > 0 && (
         <Box flexDirection="column" gap={1}>
           <Text bold color={C.ink}>{tr(ctx.lang, 'decisionsList', { n: list.length, k: list.filter(d => d.oneWay).length })}</Text>
-          {await DecisionCards($, ctx, stage, list)}
+          {await DecisionCards($, ctx, stage, groups)}
         </Box>
       )}
       <Box flexDirection="column">

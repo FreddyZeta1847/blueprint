@@ -28,8 +28,21 @@ function readStdinJson() {
   }
 }
 
+// what makes a `blueprint/` folder Blueprint's: a project may just be called so
+const SIGNS = ['plan.json', 'context.md', 'decisions.md', 'decisions'];
+const isProject = (dir) => SIGNS.some((sign) => fs.existsSync(path.join(dir, 'blueprint', sign)));
+
+/**
+ * The project the session works in: the nearest folder, from the session's up, that holds
+ * Blueprint's files, never past a repository or a worktree; none: the session's folder itself.
+ * A legacy vault counts only in the session's folder.
+ */
 function projectDirOf(input) {
-  return (input && input.cwd) || process.env.CLAUDE_PROJECT_DIR || process.cwd();
+  const start = (input && input.cwd) || process.env.CLAUDE_PROJECT_DIR || process.cwd();
+  for (let at = path.resolve(start), first = true; ; at = path.dirname(at), first = false) {
+    if (isProject(at)) return at;
+    if ((first && findVaultRoot(at)) || fs.existsSync(path.join(at, '.git')) || path.dirname(at) === at) return start;
+  }
 }
 
 /**
