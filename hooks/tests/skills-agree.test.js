@@ -162,7 +162,8 @@ test('the version is the same everywhere', () => {
   assert.equal(json('.claude-plugin/marketplace.json').plugins[0].version, version);
   assert.equal(json('package.json').version, version);
   assert.ok(TEXTS.readme.includes(`badge/version-${version}-`), 'README: the badge');
-  assert.ok(TEXTS.readme.includes(`## Status v${version} — `), 'README: the status');
+  // the README keeps no changelog (best practice): each version is in PROGRESS.md and the Releases
+  assert.ok(fs.readFileSync(path.join(ROOT, 'PROGRESS.md'), 'utf8').includes(`BLUEPRINT ${version}:`), 'PROGRESS: the version');
 });
 
 test('the picture of the README is the one the loops draw, and loads nothing (3.7.0)', () => {
