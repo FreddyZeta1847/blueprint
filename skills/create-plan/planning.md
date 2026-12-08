@@ -7,8 +7,8 @@ is in SKILL.md. -->
 
 - **The card must be confirmed.** `blueprint/context.md` has a `Confirmed:` line. If not, go back to
   `blueprint:get-context`. No exceptions.
-- **Tiny work gets no plan.** If you got here with a tiny request, stop: one line of confirmation
-  and do it.
+- **Tiny work gets no plan.** If you got here with a tiny request, stop: one line saying you do it
+  directly, then do it.
 - Read:
   - the card (`blueprint/context.md`);
   - `data/loops.json` at the root of the Blueprint plugin (two folders up from this skill file):
@@ -53,7 +53,7 @@ They are universal. Follow them unless the card gives a reason not to, and say w
 
 | Size | Example | Stages |
 |---|---|---|
-| Tiny | "change the button colour" | no plan |
+| Tiny | "change the button colour", a one-session skill with nothing hard to change | no plan |
 | Small | "check whether our hosting supports WebSockets" | 1–3 (often one quick task) |
 | Medium | "add Google login" | 2–5, or topics added to an existing stage |
 | Full project | "a booking site for a gym" | usually around **8–12** |

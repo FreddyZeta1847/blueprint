@@ -107,7 +107,7 @@ From the answers, conclude three things and say them in plain words, one line ea
 
 | Size | Example | What happens next |
 |---|---|---|
-| **Tiny** | "change the button colour" | One line of confirmation, then do it. **No files, no plan.** |
+| **Tiny** | "change the button colour", "a skill that reads my Claude setup and makes an HTML page of it" | One line saying you do it directly, without Blueprint, then do it. **No files, no plan.** |
 | **Fits the existing plan** | a task inside a planned stage | Re-planning (`blueprint:create-plan` §6): new topics or a new stage, before → after. The card is reused. A correction to a stage not published yet («this didn't work», a screenshot) is no re-planning: it goes back to build inside that stage (`blueprint:create-plan` §7, Corrections). |
 | **Small** | "check whether our hosting supports WebSockets" | The card (§5), then a plan of 1–3 stages. |
 | **Medium** | "add Google login" | The card, then 2–5 stages (or topics in an existing stage). |
@@ -123,11 +123,18 @@ From the answers, conclude three things and say them in plain words, one line ea
   - client project, long-lived product → *"Steady: discuss the hard-to-change choices fully, early
     feedback from the client."*
 
-What is "tiny" is your judgement; the user can correct it. Work with a one-way choice in it is
-never tiny.
+Work is **tiny** when all three hold: it has **no choice that is hard to change**; it is done **in
+one session**; the request already says **what is wanted**, with nothing to discuss. Size alone
+does not count: a new skill or page of a few files is tiny if the three hold; "add Google login"
+is not (how users sign in is hard to change). When in doubt, it is not tiny. The user can correct
+you either way ("use Blueprint", "just do it").
+
+If a hard-to-change choice shows up **while you do tiny work**, stop before taking it: say so in
+one line and propose to continue with Blueprint (the card, then the plan). Don't take the choice
+yourself to keep the work tiny.
 
 Example (tiny):
-> Small change, no plan: I change the colour in the theme file. OK?
+> I do it directly, without Blueprint: a skill that reads `~/.claude` and writes one HTML page.
 
 Example (medium, card already confirmed):
 > The context still holds: personal project, you approve, no deadline. New: Google login means
