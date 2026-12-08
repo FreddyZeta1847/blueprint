@@ -21,7 +21,9 @@ Blueprint gives the **pipeline**: **context → plan → stages**.
    needs to know from the context it already has (the request, the conversation, the repo, the
    user's rules), asks only what it cannot derive, and draws the **conclusions**: how big the work
    is, how difficult, at what pace. The conclusions decide what happens next:
-   - **tiny** → one line of confirmation and do it, no files, no plan;
+   - **tiny** (no hard-to-change choice, one session, nothing to discuss) → one line saying it is
+     done directly, without Blueprint, then do it: no files, no plan. A hard-to-change choice
+     that shows up midway stops it: propose to continue with Blueprint;
    - **fits the existing plan** → re-planning: new topics or a new stage, before → after;
    - a **correction** to a stage not published yet («this didn't work», a screenshot) is no new
      request: it goes back to build inside that stage (`blueprint:create-plan` §7, Corrections);

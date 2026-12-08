@@ -13,7 +13,7 @@
  *   - the context card (blueprint/context.md, lib/card.js): a draft (no `Confirmed:` line) → resume
  *     get-context, with its open points; confirmed but no plan yet → go on with create-plan;
  *   - no plan and no card: one line — every new request starts with get-context (a tiny one: one
- *     line of confirmation, no files). Blueprint is the start of every piece of work, so this line
+ *     line saying it is done directly, no files). Blueprint is the start of every piece of work, so this line
  *     appears in every project where the plugin is enabled.
  *   - in a linked worktree (lib/common.js worktreeOf): a child always reads the main folder's live
  *     plan; any other worktree its own plan, else the main folder's. A child session is a worktree named after a part of the
@@ -143,7 +143,7 @@ function vaultLines(projectDir, vaultRoot, hasPlan) {
 
 // ---------------------------------------------------------------- the context card
 
-const NEW_REQUEST = '[Blueprint] No plan here: every new request starts with `blueprint:get-context` (a tiny one: one line of confirmation, no files).';
+const NEW_REQUEST = '[Blueprint] No plan here: every new request starts with `blueprint:get-context` (a tiny one: one line saying it is done directly, no files).';
 
 function cardLines(projectDir, hasPlan, hasHead) {
   const card = readCard(projectDir);

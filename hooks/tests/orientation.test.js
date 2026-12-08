@@ -125,7 +125,7 @@ test('no plan, no card, no decisions: one line — every new request starts with
   const res = runHook('orientation.js', start(dir));
   assert.equal(res.status, 0);
   const ctx = contextOf(res);
-  assert.match(ctx, /^\[Blueprint\] No plan here: every new request starts with `blueprint:get-context` \(a tiny one: one line of confirmation, no files\)\./);
+  assert.match(ctx, /^\[Blueprint\] No plan here: every new request starts with `blueprint:get-context` \(a tiny one: one line saying it is done directly, no files\)\./);
   assert.match(ctx, /blueprint:using-blueprint/);
   assert.equal(ctx.split('\n').length, 1);
 });
