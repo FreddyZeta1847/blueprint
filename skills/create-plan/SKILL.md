@@ -55,9 +55,14 @@ done and you say nothing about it.
 - the stage's name and its **topics** (if it has any), one line each;
 - what you **need from the user**: the questions of a context check that came out "no", and the
   **real choices** — one session or several in parallel, a tool the user must turn on or pay for,
-  an optional phase you would skip that they might expect (a rehearsal, say).
+  an optional phase you would skip that they might expect (a rehearsal before a live demo, say). The
+  rehearsal of something only the user sees is never skipped: it is done as soon as the thing is ready.
 
-Then "Shall I start?" (after the answers, when you asked questions). It never explains how Blueprint works: no list of phases, no steps of a
+Then "Shall I start?" (after the answers, when you asked questions). **One OK per opening, never
+two:** usually the opening is already inside the closing message of the stage before (Closing,
+below), and the user's yes there opens this stage. If the user already said to open it ("yes, open
+it", "go"), don't ask "Shall I start?" again: start, or ask only the questions you really need — their
+answers are the go. It never explains how Blueprint works: no list of phases, no steps of a
 discussion, no specialists, no "how I would do it" phase by phase, no "do I have enough context?
 yes". The user cares that the work is done well, not about the machinery.
 
@@ -122,8 +127,16 @@ user in one line what the stage produced. An implementation stage closes only af
 status together; the next stage's opening may go in the same write): two separate edits leave the
 plan inconsistent in between. In a project under git where `main` takes only approved PRs, the
 closing travels in the stage's own PR (written once the user said «publish», before the merge) — for the **last** stage too, so no extra PR is needed for
-the plan alone. Then ask whether the rest of the plan still holds (a
-result can change later stages → re-planning, §6), and whether to open the next stage.
+the plan alone. Then say whether the rest of the plan still holds (a
+result can change later stages → re-planning, §6) and, in the same message, give the **next
+stage's opening** (above: its name, topics, what you need from the user, its real choices) with
+one question at the end. The user's yes opens that stage; don't ask "open the next stage?" first and
+then the opening's own question after.
+
+> Stage 1 is done: the design direction is approved and written. The rest of the plan holds.
+> Next, stage 2 "Build the new site": the mockup becomes the real site, section by section. One
+> thing first: the card still says light and dark theme, the mockups are dark only — I set it to
+> dark only? Then I start with the plan.
 
 ## What NOT to do
 

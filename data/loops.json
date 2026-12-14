@@ -34,7 +34,7 @@
       "phases": [
         { "id": "clarify", "produces": "the context check: Claude asks itself whether it has enough context to make it on its own (who it is for, format, message, limits); if not, a short discussion with the user fills the gap" },
         { "id": "prepare", "produces": "the thing to show, consistent with the written decisions" },
-        { "id": "rehearse", "optional": true, "when": "it is shown live to someone other than the user (a demo, a presentation)", "user": true, "produces": "a full run-through done; a plan B if needed" },
+        { "id": "rehearse", "optional": true, "when": "it is shown live to someone other than the user (a demo, a presentation); when only the user sees it (a mockup for them), it is not skipped: it is done as soon as the thing is ready, with nothing to ask", "user": true, "produces": "a full run-through done; a plan B if needed (for something only the user sees: the thing ready)" },
         { "id": "deliver", "user": true, "produces": "shown to the user, or handed to whom it is for" },
         { "id": "feedback", "produces": "the feedback recorded as notes or as proposed plan changes" }
       ],
