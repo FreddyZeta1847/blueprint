@@ -112,7 +112,7 @@ through `blueprint:topic-discussion`. Blueprint only records each move:
   user's to make); if it changes later stages, propose the re-planning
   (§6);
 - every stage type records the choices it settles (a quick task's parameters, the direction a
-  delivery's feedback rounds converge on) in the same place: decisions folder, single decisions file
+  delivery's feedback rounds converge on) in the same place: the decisions folder
   or the card (`blueprint:docs-management` §1). A choice that lives only in the chat is lost;
 - anything the user must judge by looking (a mockup, a page, a design) is shown as **real images**
   or a running page, never only described in words; the user's OK counts only on what they saw;

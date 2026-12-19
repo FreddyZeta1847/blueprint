@@ -40,7 +40,7 @@ Blueprint gives the **pipeline**: **context → plan → stages**.
    (the missing context, a real choice); the user confirms.
 
 The decisions taken in discussions (and the corrections an implementation forces on them) are
-written, when the project needs it, in the **decisions folder** `blueprint/decisions/`.
+written, from the first one, in the **decisions folder** `blueprint/decisions/`.
 
 ## The boundary — what Blueprint does not do
 
@@ -155,7 +155,7 @@ user can switch an area at any time: update the card in the same turn.
 
 ### 3. How decisions are organised
 
-When a project keeps a decisions folder, its decisions are filed in three kinds of places
+Decisions are filed, from the first one, in three kinds of places
 (details in `blueprint:docs-management`):
 - **shared areas** (`foundations/`) — choices many parts rely on: database, hosting, login and
   security, deploy, external systems, project rules. Test: *"Would changing it later force changes

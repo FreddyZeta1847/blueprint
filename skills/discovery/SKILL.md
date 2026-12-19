@@ -8,7 +8,7 @@ description: "Read existing code Claude doesn't know and turn it into Blueprint 
 <!--
 Header comment: Blueprint v3's code-to-context bootstrap. Runs on existing code Claude doesn't
 know, only with the user's OK. It prefills the answers of the context questions that the code
-already gives (for blueprint:get-context) and, when the project keeps a decisions folder, drafts it in
+already gives (for blueprint:get-context) and drafts the decisions folder in
 blueprint/decisions/ with decisions tagged needs-review and carrying `Decided by: discovery` or
 `Decided by: inherited`, the git baseline, and one file per external system. The schema it writes
 is defined in blueprint:docs-management.
@@ -16,7 +16,7 @@ is defined in blueprint:docs-management.
 
 Use this skill on a repo with code that Claude doesn't know yet: when the user asks for it, or when
 `blueprint:get-context` proposes it and the user agrees. It turns what the code already decided
-into context answers and, if wanted, a draft decisions folder. Nothing it writes counts as decided: every
+into context answers and a draft decisions folder. Nothing it writes counts as decided: every
 decision waits for **Ratification at contact** (see `blueprint:using-blueprint`).
 
 Load `blueprint:docs-management` first: it defines the folders, the block format and the templates
@@ -80,9 +80,9 @@ From what you found, propose in plain words:
 Who decides each area from now on is not asked here: it is the `roles` question of get-context,
 which uses this list.
 
-## 6. Write the drafts — only if the project keeps a decisions folder
+## 6. Write the drafts
 
-If the user wants a decisions folder (the card's `documentation` answer, or the user says so now), create
+Unless the card or the user keeps the decisions in the card alone, create
 `blueprint/decisions/` with the scaffold in `blueprint:docs-management` §3, then write for each area,
 contract and section its main file, tagged `needs-review` on top of its type tag. Write every
 decision the code already made as a block:

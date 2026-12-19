@@ -1,7 +1,7 @@
 /*
  * Integration tests for hooks/lib/single-file.js through the file-watcher (PostToolUse): what Claude
- * is told when it has just written blueprint/decisions.md (a section that is no stage of the plan,
- * a file that holds too many decisions).
+ * is told of blueprint/decisions.md, the single file of projects begun before 3.9.0, when it has just
+ * written it and at the start of a session (hooks/orientation.js).
  *
  * Run: node --test hooks/tests/*.test.js
  */
@@ -14,26 +14,43 @@ test.after(cleanup);
 
 const decisions = (n) => Array.from({ length: n }, (_, i) => `- **Scelta ${i}** — perché; facile da cambiare; Claude; 2026-12-19`).join('\n');
 
-function told(text) {
-  const { dir } = makeProject({ vault: null });
-  write(path.join(dir, 'blueprint', 'plan.json'), JSON.stringify({ version: 3, project: 'Palestra', stages: [{ id: 'albero', name: 'Albero del lavoro: lettere e task', type: 'discussion', status: 'todo' }] }));
-  const file = write(path.join(dir, 'blueprint', 'decisions.md'), text);
-  return contextOf(runHook('file-watcher.js', { cwd: dir, tool_name: 'Write', tool_input: { file_path: file } }));
-}
+const STAGE = 'Albero del lavoro: lettere e task';
+const MOVE = /still keeps decisions in the single file/;
 
-test('a small file under its stage\'s exact name is fine', () => {
-  assert.equal(told(`# Decisioni\n\n## Albero del lavoro: lettere e task\n\n${decisions(29)}\n\n## Note\n\nsolo testo\n`), '');
-});
+function project(files) {
+  const { dir } = makeProject({ vault: null });
+  write(path.join(dir, 'blueprint', 'plan.json'), JSON.stringify({ version: 3, project: 'Palestra', stages: [{ id: 'albero', name: STAGE, type: 'discussion', status: 'todo' }] }));
+  for (const [name, text] of Object.entries(files)) write(path.join(dir, 'blueprint', name), text);
+  return dir;
+}
+const atStart = (files) => contextOf(runHook('orientation.js', { cwd: project(files), hook_event_name: 'SessionStart', source: 'startup' }));
+
+function told(text) {
+  const dir = project({ 'decisions.md': text });
+  return contextOf(runHook('file-watcher.js', { cwd: dir, tool_name: 'Write', tool_input: { file_path: path.join(dir, 'blueprint', 'decisions.md') } }));
+}
 
 test('decisions under a title that is no stage: they would show nowhere', () => {
   const ctx = told(`# Decisioni\n\n## Albero del lavoro\n\n${decisions(2)}\n\n\`\`\`\n## Esempio\n- **x**\n\`\`\`\n`);
   assert.match(ctx, /«Albero del lavoro»\. The panel/);
   assert.doesNotMatch(ctx, /Esempio/);
+  assert.doesNotMatch(told(`## ${STAGE}\n\n${decisions(2)}\n`), /no stage of the plan/);
 });
 
-test('from thirty decisions the folder is proposed, and the rules it names exist', () => {
-  const ctx = told(`## Albero del lavoro: lettere e task\n${decisions(30)}\n`);
-  assert.match(ctx, /holds 30 decisions: .*propose the decisions folder/);
-  const rules = require('fs').readFileSync(/§3 of (.+?\.md)/.exec(ctx)[1], 'utf8');
-  assert.ok(rules.includes('**From the single file to the folder.**'));
+test('one decision in the single file is enough to propose the folder, when written and at the start', () => {
+  for (const ctx of [told(`## ${STAGE}\n${decisions(1)}\n`), atStart({ 'decisions.md': `## ${STAGE}\n${decisions(1)}\n` })]) {
+    assert.match(ctx, MOVE);
+    const rules = require('fs').readFileSync(/§3 of (.+?\.md)/.exec(ctx)[1], 'utf8');
+    assert.ok(rules.includes('**From the single file to the folder.**'));
+  }
+});
+
+test('no proposal without decisions, nor when the user chose to keep the single file', () => {
+  assert.doesNotMatch(atStart({ 'decisions.md': '# Decisioni\n' }), MOVE);
+  assert.doesNotMatch(atStart({ 'decisions.md': `## ${STAGE}\n${decisions(1)}\n`, 'context.md': "# C\nConfirmed: 2026-12-19\n\n- **documentation** · user — single file, the user's choice\n" }), MOVE);
+});
+
+test('a _current-task.md with nothing under its title is no discussion to resume', () => {
+  assert.doesNotMatch(atStart({ 'decisions/_current-task.md': '---\ntags: [index]\n---\n\n# Current Task\n' }), /Open discussion/);
+  assert.match(atStart({ 'decisions/_current-task.md': '# Current Task\n\n## Now discussing — DB\n' }), /Open discussion/);
 });

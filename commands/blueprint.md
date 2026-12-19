@@ -7,8 +7,8 @@ description: "Start Blueprint in a repository: creates blueprint/, offers Discov
 <!--
 Header comment: the start command of the Blueprint plugin (v3). It creates the project's
 blueprint/ folder (layout in blueprint:docs-management §1), offers Discovery when the repo holds
-code Claude doesn't know, and starts blueprint:get-context. It never creates the decisions folder: it
-is created only when the confirmed context card asks for one. Idempotent: it never overwrites an
+code Claude doesn't know, and starts blueprint:get-context. It never creates the decisions folder:
+create-plan does, with the plan. Idempotent: it never overwrites an
 existing file.
 -->
 
@@ -34,7 +34,7 @@ If `blueprint/` does not exist, create it by writing `blueprint/.gitkeep` with t
 and, on Windows, can write UTF-16 files.
 
 Create nothing else here: the card is written by get-context, the plan by create-plan, and the
-decisions folder (`blueprint/decisions/`) only when the confirmed card says the project needs one.
+decisions folder (`blueprint/decisions/`) by create-plan too, with the plan.
 
 Say once, in plain words, that `blueprint/` is committed with the code so every branch sees the
 context, the plan and the decisions at its own version, and that a private project can opt out by

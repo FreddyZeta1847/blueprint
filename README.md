@@ -125,7 +125,7 @@ The page is `blueprint/reader/index.html`, in the project and out of git. It is 
 | `constraints` | Budget, mandatory technologies, rules? |
 | `roles` | What do you decide, and what do you leave to Claude? |
 | `parts` | Which parts is the work made of? |
-| `documentation` | A decisions folder, a single decisions file, or the card alone? |
+| `documentation` | Are there decisions worth keeping? Then the decisions folder; if not, the card alone. |
 
 From the answers Claude states the size (tiny, small, medium, project), the difficulty and the pace. A small job gets 1–3 stages, a full project about 8–12.
 
@@ -166,14 +166,13 @@ blueprint/
 ├── checks/         test counts, read by the panel (local only)
 ├── reviews/        review findings, round by round (local only)
 ├── reader/         the reader's page (local only)
-├── decisions.md    the single decisions file, for light work
-└── decisions/      the decisions folder, when the project needs one
+└── decisions/      the decisions, divided from the first one
     ├── foundations/    shared choices
     ├── contracts/      API, types, events
     └── sections/       pieces of value for your users
 ```
 
-The card says where decisions go: the folder, the single file, or the card itself. A decision records its choice, how it works and why, whether it is hard to change, who decided, the options rejected, its topic and the stage that took it; when a later stage changes it, a `Changed` line says where and when. It is plain Markdown, readable in Obsidian.
+Decisions go in the folder from the first one; only a one-off with nothing to keep leaves them in the card. A decision records its choice, how it works and why, whether it is hard to change, who decided, the options rejected, its topic and the stage that took it; when a later stage changes it, a `Changed` line says where and when. It is plain Markdown, readable in Obsidian.
 
 </details>
 

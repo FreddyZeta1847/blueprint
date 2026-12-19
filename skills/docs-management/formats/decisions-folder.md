@@ -46,8 +46,8 @@ Who decides each area is not a decisions file: it is the `roles` answer of the c
 
 ## 3. Creating the decisions folder
 
-Create the decisions folder only when the confirmed card asks for one (usually right after the plan is
-confirmed). Write each file with `Write`; for an empty folder write a `.gitkeep` inside it.
+Create the decisions folder right after the plan is confirmed, unless the card keeps the decisions in
+the card alone. Write each file with `Write`; for an empty folder write a `.gitkeep` inside it.
 
 | File | Starting content |
 |---|---|
@@ -55,7 +55,7 @@ confirmed). Write each file with `Write`; for an empty folder write a `.gitkeep`
 | `_index.md` | template (§11), no entries yet |
 | `_architecture.md` | template (§11), sections empty |
 | `_sections.md` | template (§11), empty table |
-| `_current-task.md` | frontmatter `tags: [index]` + `# Current Task`, nothing else |
+| `_current-task.md` | frontmatter `tags: [index]`, nothing else: any text below it counts as a discussion to resume |
 | `Vocabulary/registry.json` | `{ "entries": [] }` |
 | `Vocabulary/dismissed.json` | `{ "entries": [] }` |
 | `Vocabulary/ignored-values.json` | `{ "values": ["none", "n/a", "not-applicable", "default", "standard", "disabled", "tbd"] }` |
@@ -73,9 +73,9 @@ _index/
   the user gives rules on how to write the docs).
 - If the decisions folder already exists, create only the missing files and never overwrite one.
 
-**From the single file to the folder.** When the card chose `blueprint/decisions.md` and the project
-outgrows it (about 30 decisions: a hook says so), propose the folder at the next opening, in one line.
-On the user's yes:
+**From the single file to the folder.** A project begun before 3.9.0 may keep its decisions in
+`blueprint/decisions.md` (a hook says so): propose the folder once, in one line. If the user says no,
+write «single file, the user's choice» in the card's `documentation` answer. On the user's yes:
 - every bullet becomes one block, in the area, contract or section the tests of
   `blueprint:using-blueprint` §3 give it: never a file per stage or per topic, the views do that;
 - `Stage` is the id of the stage it was under, `Topic` its `###` title or a few plain words; a choice

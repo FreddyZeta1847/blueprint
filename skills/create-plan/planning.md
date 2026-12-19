@@ -104,13 +104,10 @@ Show the plan in chat in plain words, one block per stage. Example:
 >    owner can open it from his phone.
 > 4. **Demo to the owner** (delivery) — the booking flow, end to end. Deadline 13 Nov.
 >
-> **Decisions folder:** yes — several areas of hard-to-change choices and a client who approves.
 > Anything to change?
 
 - Only the blocks: no introduction, no recap of the card. Say in one line why a stage sits where
   it is only when it is not obvious.
-- Propose where the decisions live according to the card's `documentation` answer (decisions
-  folder, single decisions file `blueprint/decisions.md`, or the card); the user confirms.
 - Real alternatives (for example "demo first or backend first?") → a multiple-choice question,
   recommendation first.
 - Discuss until the user says OK. Push back once if they drop something you think is needed (say
@@ -177,8 +174,8 @@ Show the plan in chat in plain words, one block per stage. Example:
 write again. Never work around it. If it asks for confirmation (a `done` stage being changed),
 that change needs the user's explicit request.
 
-If the card asks for a decisions folder and `blueprint/decisions/` does not exist yet, create it
-now with the scaffold in `blueprint:docs-management` §3.
+Unless the card keeps the decisions in the card alone, create `blueprint/decisions/` now, if it does
+not exist yet, with the scaffold in `blueprint:docs-management` §3.
 
 Then tell the user the plan is saved and ask whether to open the first stage.
 

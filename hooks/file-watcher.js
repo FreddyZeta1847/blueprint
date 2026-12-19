@@ -19,7 +19,7 @@
  *                                            command changed decision files
  *   blueprint/plans/ *.md, `claude --bg`  -> with or without a vault: the names that tie a child to
  *                                            its part of the plan (lib/parts.js)
- *   blueprint/decisions.md                -> sections that are no stage, and a file grown too long
+ *   blueprint/decisions.md                -> sections that are no stage; the folder is to be proposed
  *                                            (lib/single-file.js)
  *   blueprint/plan.json                   -> the rules of the phase a stage has just entered
  *                                            (lib/phase-rules.js)

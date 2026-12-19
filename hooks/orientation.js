@@ -10,6 +10,7 @@
  *     lives; and, when the current stage is still `todo`, the "not opened yet" instruction;
  *   - with a decisions folder (blueprint/decisions/, or a legacy vault-<project>/): the discussion to resume
  *     (_current-task.md) and a capped digest of confirmed one-way decisions;
+ *   - with decisions still in blueprint/decisions.md: propose the folder (3.9.0, lib/single-file.js);
  *   - the context card (blueprint/context.md, lib/card.js): a draft (no `Confirmed:` line) → resume
  *     get-context, with its open points; confirmed but no plan yet → go on with create-plan;
  *   - no plan and no card: one line — every new request starts with get-context (a tiny one: one
@@ -36,6 +37,7 @@ const { readStdinJson, projectDirOf, findVaultRoot, blueprintDirOf, worktreeOf, 
 const { loadLoops, currentStage } = require('./lib/plan');
 const { readCard, openList } = require('./lib/card');
 const { lettersOf } = require('./lib/parts');
+const { moveNote } = require('./lib/single-file');
 const { deliver, ROOM } = require('./lib/phase-rules');
 
 const BUDGET = 1500;
@@ -103,7 +105,7 @@ function planLines(projectDir, plan, where = 'blueprint/plan.json', focus = null
 function resumeHint(vaultRoot, vaultName) {
   const text = readText(path.join(vaultRoot, '_current-task.md'));
   if (!text) return [];
-  const body = text.replace(/^---[\s\S]*?---\s*/, '').trim();
+  const body = text.replace(/^---[\s\S]*?---\s*/, '').trim().replace(/^# Current Task$/, ''); // the scaffold's bare title is no discussion
   if (!body) return [];
   const heading = (body.match(/^#+\s*(.+)$/m) || [])[1];
   return [`Open discussion to resume: ${vaultName}/_current-task.md${heading ? ` (${heading.slice(0, 80)})` : ''}`];
@@ -248,6 +250,7 @@ function buildContext(projectDir) {
   const focus = isChild(wt, plan) ? parallelStage(plan) : null;
   try { if (plan) lines = [...worktreeLines(wt, own, plan), ...planLines(planDir, plan, where, focus), ...copyLines(wt, plan), ...workLines(wt, plan)]; } catch { lines = []; }
   if (vaultRoot) lines.push(...vaultLines(projectDir, vaultRoot, Boolean(plan)));
+  try { if (!focus) lines.push(...moveNote(projectDir)); } catch { /* never fail the session */ }
   try { lines.push(...cardLines(projectDir, Boolean(plan), Boolean(plan || vaultRoot))); } catch { /* never fail the session */ }
   const fixed = lines.join('\n');
   let digest = [];

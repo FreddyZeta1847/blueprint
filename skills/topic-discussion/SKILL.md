@@ -31,10 +31,8 @@ The rules that matter most here:
 | **Section** | A piece of value for the end user | `sections/SEZ/SEZ.md` (+ `SEZ--details.md`) |
 | **Note** | A small decision inside an existing area or section | a block in that file |
 
-**No decisions folder**: with the **single decisions file** answer the decisions go into
-`blueprint/decisions.md` (format in `blueprint:docs-management` §1); with **the card alone** they go
-in plain words into the context card, under a `## Decisions` section after the answers. Mark the
-one-way ones in both cases.
+**The card alone** (a one-off with no decisions folder): the decisions go in plain words into the
+context card, under a `## Decisions` section after the answers. Mark the one-way ones.
 
 **Form fixes the checks ask for** (a link to a section that does not exist yet, a missing
 registry entry, a misplaced block) are two-way bookkeeping: settle them yourself and say so in one
@@ -236,7 +234,7 @@ locked:
   every section in that decision's `Used by` is warned, in plain words. A **correction** forced by
   an implementation (the chosen library cannot do what we need) is a revision too. A revision
   keeps the block's `Stage` (the stage that first decided it) and adds `Changed: <stage id>
-  (<date>) — before <old choice>`; in the single decisions file, the marks of
+  (<date>) — before <old choice>`; in an old project's single file, the marks of
   `blueprint:docs-management` §1.
 - If it is unclear which of the two it is, ask as a multiple-choice question.
 - If the change is not part of the current plan, propose it as new topics first (re-planning).
