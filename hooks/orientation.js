@@ -250,8 +250,8 @@ function buildContext(projectDir) {
   const focus = isChild(wt, plan) ? parallelStage(plan) : null;
   try { if (plan) lines = [...worktreeLines(wt, own, plan), ...planLines(planDir, plan, where, focus), ...copyLines(wt, plan), ...workLines(wt, plan)]; } catch { lines = []; }
   if (vaultRoot) lines.push(...vaultLines(projectDir, vaultRoot, Boolean(plan)));
-  try { if (!focus) lines.push(...moveNote(projectDir)); } catch { /* never fail the session */ }
   try { lines.push(...cardLines(projectDir, Boolean(plan), Boolean(plan || vaultRoot))); } catch { /* never fail the session */ }
+  try { if (!focus) lines.push(...moveNote(projectDir).map((note) => `[Blueprint] ${note}`)); } catch { /* never fail the session */ }
   const fixed = lines.join('\n');
   let digest = [];
   try { if (vaultRoot) digest = digestLines(vaultRoot, BUDGET - fixed.length - 1); } catch { digest = []; }

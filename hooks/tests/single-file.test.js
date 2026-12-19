@@ -40,14 +40,22 @@ test('decisions under a title that is no stage: they would show nowhere', () => 
 test('one decision in the single file is enough to propose the folder, when written and at the start', () => {
   for (const ctx of [told(`## ${STAGE}\n${decisions(1)}\n`), atStart({ 'decisions.md': `## ${STAGE}\n${decisions(1)}\n` })]) {
     assert.match(ctx, MOVE);
+    assert.doesNotMatch(ctx, /\[Blueprint\]\s*\[Blueprint\]/);
     const rules = require('fs').readFileSync(/§3 of (.+?\.md)/.exec(ctx)[1], 'utf8');
     assert.ok(rules.includes('**From the single file to the folder.**'));
   }
 });
 
+test('at the start the proposal comes after the card, which is never cut for it', () => {
+  const ctx = atStart({ 'decisions.md': `## ${STAGE}\n${decisions(1)}\n`, 'context.md': '# C\n\n- **goal** · open — ?\n' });
+  assert.ok(ctx.indexOf('is a draft') > 0 && ctx.indexOf('is a draft') < ctx.search(MOVE), ctx);
+});
+
 test('no proposal without decisions, nor when the user chose to keep the single file', () => {
   assert.doesNotMatch(atStart({ 'decisions.md': '# Decisioni\n' }), MOVE);
-  assert.doesNotMatch(atStart({ 'decisions.md': `## ${STAGE}\n${decisions(1)}\n`, 'context.md': "# C\nConfirmed: 2026-12-19\n\n- **documentation** · user — single file, the user's choice\n" }), MOVE);
+  for (const kept of ["single file, the user's choice", 'Single file, the user’s choice']) {
+    assert.doesNotMatch(atStart({ 'decisions.md': `## ${STAGE}\n${decisions(1)}\n`, 'context.md': `# C\nConfirmed: 2026-12-19\n\n- **documentation** · user — ${kept}\n` }), MOVE);
+  }
 });
 
 test('a _current-task.md with nothing under its title is no discussion to resume', () => {

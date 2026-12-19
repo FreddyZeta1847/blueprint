@@ -27,12 +27,12 @@ function sectionsOf(text) {
   return sections;
 }
 
-const isKept = (projectDir) => /^- \*\*documentation\*\*.*single file, the user's choice/m.test(readText(path.join(projectDir, 'blueprint', 'context.md')) || '');
+const isKept = (projectDir) => /^- \*\*documentation\*\*.*single file, the user['’]s choice/im.test(readText(path.join(projectDir, 'blueprint', 'context.md')) || '');
 
 function moveNote(projectDir) {
   const text = readText(path.join(projectDir, 'blueprint', 'decisions.md')) || '';
   if (!sectionsOf(text).some((s) => s.decisions) || isKept(projectDir)) return [];
-  return [`[Blueprint] This project still keeps decisions in the single file blueprint/decisions.md. Propose to the user, once and in one line, to move them to the decisions folder (foundations/, contracts/, sections/); how: §3 of ${HOW}.`];
+  return [`This project still keeps decisions in the single file blueprint/decisions.md. Propose to the user, once and in one line, to move them to the decisions folder (foundations/, contracts/, sections/); how: §3 of ${HOW}.`];
 }
 
 function singleFileNotes(projectDir, filePath) {

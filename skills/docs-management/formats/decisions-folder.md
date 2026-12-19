@@ -55,7 +55,7 @@ the card alone. Write each file with `Write`; for an empty folder write a `.gitk
 | `_index.md` | template (§11), no entries yet |
 | `_architecture.md` | template (§11), sections empty |
 | `_sections.md` | template (§11), empty table |
-| `_current-task.md` | frontmatter `tags: [index]`, nothing else: any text below it counts as a discussion to resume |
+| `_current-task.md` | frontmatter `tags: [index]` + `# Current Task` (this title as it is), nothing else: any other text counts as a discussion to resume |
 | `Vocabulary/registry.json` | `{ "entries": [] }` |
 | `Vocabulary/dismissed.json` | `{ "entries": [] }` |
 | `Vocabulary/ignored-values.json` | `{ "values": ["none", "n/a", "not-applicable", "default", "standard", "disabled", "tbd"] }` |
