@@ -106,6 +106,14 @@ test('from a worktree without its own blueprint/, the main plan\'s moves bring t
   assert.match(wrote(makeWorktree(dir, 'altro'), file, newSession()), /is in «build»/);
 });
 
+test('a session that builds one part never gets the phases of the main session (review round 3)', () => {
+  const { dir } = makeProject({ vault: null, git: true });
+  const file = planOf(dir, { ...stageAt('build'), independent_parts: ['Area admin', 'Email'] });
+  const ran = (cwd) => contextOf(runHook('file-watcher.js', { session_id: newSession(), hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'cat blueprint/plan.json' }, cwd }));
+  assert.match(ran(dir), /is in «build»/);
+  assert.equal(wrote(makeWorktree(dir, 'area-admin'), file, newSession()), '');
+});
+
 test('every phase that has rules fits by itself', () => {
   for (const { id } of loadLoops().types.implementation.phases) {
     if (id === 'clarify') assert.equal(rulesOf(stageAt(id)), '');

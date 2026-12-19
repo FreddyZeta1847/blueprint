@@ -7,7 +7,7 @@
  * has «Correggi» / «Correggi tutto», which send them to Claude with $.prompt.submit (a turn of its
  * own once the session is idle) and mark them `sent` in the file before the prompt goes.
  */
-import type { Lang, PlanModel } from './types'
+import type { Lang } from './types'
 import { tr } from './text'
 import { SAFE_ID } from './repo'
 

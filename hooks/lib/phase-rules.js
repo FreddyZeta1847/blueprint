@@ -19,7 +19,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const fs = require('fs');
-const { readPlan, readText, readJson, writeJson, toPosix, worktreeOf } = require('./common');
+const { readPlan, readText, readJson, writeJson, toPosix, worktreeOf, slug } = require('./common');
 const { loadLoops } = require('./plan');
 
 const SKILLS = path.join(__dirname, '..', '..', 'skills');
@@ -102,13 +102,20 @@ function deliver(stages, { session, dir, always = false, room = ROOM, prefix = '
   return lines;
 }
 
+/** A session that builds one part: the phases are the main session's, it got its own rules at the start. */
+function isPart(projectDir, plan) {
+  const own = worktreeOf(projectDir);
+  return Boolean(own) && plan.stages.some((s) => s && s.status === 'in_progress' && hasParts(s) && s.independent_parts.some((p) => slug(p) === own.name));
+}
+
 /** For file-watcher: when the file just written is this project's plan. */
 function planRules(projectDir, filePath, session) {
   const wt = fs.existsSync(path.join(projectDir, 'blueprint')) ? null : worktreeOf(projectDir); // a worktree without blueprint/ works on the main plan
   const home = [projectDir, wt && wt.main].find((dir) => dir && path.relative(path.join(dir, 'blueprint', 'plan.json'), path.resolve(filePath)) === '');
   if (!home) return [];
   const plan = readPlan(home);
-  return plan && Array.isArray(plan.stages) ? deliver(plan.stages, { session, dir: projectDir }) : [];
+  if (!plan || !Array.isArray(plan.stages) || isPart(projectDir, plan)) return [];
+  return deliver(plan.stages, { session, dir: projectDir });
 }
 
 module.exports = { rulesOf, deliver, planRules, ROOM };

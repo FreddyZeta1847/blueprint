@@ -5,7 +5,7 @@ use, one after the other in the same turn, without asking whether to go on. Stop
 just the user can give: a choice that is hard to change or changes what was agreed, the same
 test red three times in a row or a high finding in the third review, an access or a payment.
 
-**Under git, commit often**: at every sub-task ticked, every correction and every small change, as
+**Under git, commit often**, on a branch of the stage, never on the main one: at every sub-task ticked, every correction and every small change, as
 soon as its tests are green. Never start the next thing on uncommitted work.
 
 Work by sub-tasks and tick each as it finishes, each session in its own section and its own

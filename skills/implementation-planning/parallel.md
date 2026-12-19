@@ -19,10 +19,10 @@ written, or the parts touch the same files. Say it in one line and build the par
 
 ## 1. Prepare
 
-1. Build your own letters that the parts need (contracts, shared files, setup) and run their tests.
+1. From the updated base: `git switch -c int/<stage id>`.
 2. Put `.claude/worktrees/` and `.claude/coordination/` in `.gitignore` if they are missing.
-3. From the updated base: `git switch -c int/<stage id>`, with everything committed (the plans too,
-   when `blueprint/` is in git).
+3. Build your own letters that the parts need (contracts, shared files, setup), run their tests and
+   commit everything (the plans too, when `blueprint/` is in git).
 4. For each part, a folder from that branch. `<part>` is its name in `plan.json` in lowercase, no
    accents, dashes for spaces and signs («Area admin» → `area-admin`): with any other name the panel
    cannot tie the session to its part.
@@ -58,6 +58,8 @@ claude --bg -w <part> -n <part> --permission-mode auto --model <your model> "You
   permission. Tell the user in one line, with the command to open it: `claude attach <id>`.
 - `STATUS: blocked` → read what it needs. A shared file or an easy choice: do it on `int/<stage id>`
   and answer the session. A hard-to-change choice: ask the user first.
+- Before you answer a session or send it something to fix, delete its
+  `.claude/worktrees/<part>/.claude/coordination/report-<part>.md`: the old one would end the next wait at once.
 - To answer: `SendMessage` to its name; if it has ended, `claude --bg --resume <session id> "<answer>"`
   from its folder.
 
@@ -69,12 +71,15 @@ claude --bg -w <part> -n <part> --permission-mode auto --model <your model> "You
 3. Something wrong → tell the session what to fix, and check again.
 4. `git merge --no-ff worktree-<part>` on `int/<stage id>`, then the tests again.
 5. Carry its ticks from its copy into the main plain plan (the plan-guard refuses to leave `build`
-   otherwise). When `blueprint/` is in git, its copy is now an unsaved change that stops the closing:
-   `git -C .claude/worktrees/<part> checkout -- blueprint/`.
+   otherwise).
 
 Then go on as always: the `test`, `review` and `first_use` phases are yours, on the merged work.
 
 ## 5. Close
+
+When `blueprint/` is in git, a part's ticks are an unsaved change that stops the closing: once they are in
+the main plan, `git -C .claude/worktrees/<part> checkout -- blueprint/`, right before closing it (the
+panel reads them until then).
 
 For each part: first check that its work is in, `git branch --merged int/<stage id>` lists
 `worktree-<part>`, and that `git status` in its folder shows nothing to keep. Then `claude stop <id>` and
