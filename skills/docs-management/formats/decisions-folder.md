@@ -98,7 +98,8 @@ write «single file, the user's choice» in the card's `documentation` answer. O
 | Decision id | lowercase kebab-case | `db-engine` |
 
 What makes something an area, a contract or a section is decided by the tests in
-`blueprint:using-blueprint`.
+`blueprint:using-blueprint` §3, never by the plan: no file per stage or per topic (the panel and the
+reader's page make those views from `Stage` and `Topic`).
 
 **`blueprint/` is committed by default.** Every branch and worktree then holds the card, the plan
 and the foundations at its own version, and git keeps their history. A project that must keep them
