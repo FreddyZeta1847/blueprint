@@ -26,6 +26,7 @@ Read a file **only when you get to it**; its path is next to this one.
 |---|---|
 | You make a plan, or change one (§1–6: best practices, stage types, how to propose it, the format of `plan.json`, re-planning) | `planning.md` |
 | An **implementation** stage enters a phase | `phases/<phase>.md` (`plan`, `build`, `test`, `review`, `first_use`, `integrate`) |
+| The build of a stage with `independent_parts` starts | `../implementation-planning/parallel.md` |
 | Something to fix or change in an implementation stage, before the user's «publish» (§7, Corrections) | `phases/corrections.md` |
 
 When `plan.json` moves an implementation stage to a new phase, a hook gives you that phase's rules in
@@ -43,7 +44,7 @@ ask yourself *"Do I have enough context to carry out this stage on my own?"* Loo
 written decisions, the stage's notes, the code. How often the answer is "no" depends on the type:
 - **discussion** — rarely: the discussion itself is where the context comes from;
 - **implementation** — sometimes (a decision missing, code you don't know); the stage always has
-  its own implementation plan anyway (the `plan` phase);
+  its own technical plan anyway (the `plan` phase);
 - **quick task** — sometimes: how the user wants it done, parameters someone gave them;
 - **delivery** — almost always: who it is for, the format, the message, the limits.
 

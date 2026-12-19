@@ -41,6 +41,7 @@ const TEXTS = {
   panel: read('hooks/panel/text.ts'),
   using: read('skills/using-blueprint/SKILL.md'),
   discussion: read('skills/topic-discussion/SKILL.md'),
+  planning: readAll('implementation-planning'),
 };
 
 /** Sentences that described the loop before 3.6.0: none may come back. */
@@ -89,6 +90,8 @@ const OLD = [
   ['createPlan', 'The round is always the same'],
   ['docs', '30 seconds later'],
   ['readme', 'Three rounds in a row with problems still open'],
+  ['createPlan', 'whatever tool the user uses'],
+  ['using', 'is decided at the opening. ##'],
   ['docs', 'format below)'],
   ['docs', 'Format below'],
   ['createPlan', '(implementation) Then work by sub-tasks'],
@@ -141,6 +144,18 @@ test('from the approved plan to the first use Claude goes on by itself; a small 
   assert.ok(TEXTS.createPlan.includes('**Under git, commit often**'), 'create-plan: no work left uncommitted');
   const { optional, when } = LOOPS.implementation.phases.find((p) => p.id === 'first_use');
   assert.ok(optional && when.includes('nothing a person could use'), 'loops.json: the first use is skipped only with nothing to use');
+});
+
+test('Blueprint plans and builds in parallel with no other plugin (3.9.0)', () => {
+  const { planning, createPlan, using, readme } = TEXTS;
+  assert.ok(!/superpowers:/.test(planning + createPlan + using), 'no skill of another plugin is needed');
+  const licence = read('skills/implementation-planning/LICENSE-superpowers.txt');
+  assert.ok(licence.includes('Copyright (c) 2025 Jesse Vincent') && licence.includes('shall be included'), 'the MIT notice travels with the skill');
+  assert.ok(readme.includes('LICENSE-superpowers.txt'), 'README: the credit');
+  for (const [name, text] of [['create-plan', createPlan], ['using-blueprint', using]]) assert.ok(text.includes('blueprint:implementation-planning'), name);
+  assert.ok(planning.includes('<stage id>--technical.md') && createPlan.includes('<stage id>--technical.md'), 'one place for the technical plan');
+  for (const words of ['claude --bg -w <part>', 'worktree-<part>', 'report-<part>.md', 'Never widen the permissions']) assert.ok(planning.includes(words), words);
+  for (const tool of ['`/code-review`', '`differential-review`', '`ponytail-review`', 'is not installed']) assert.ok(createPlan.includes(tool), `review: ${tool}`);
 });
 
 test('the opening of a stage is short and never explains the machinery (3.6.1)', () => {

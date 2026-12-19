@@ -26,7 +26,7 @@ Everything Blueprint keeps in a project sits in one folder at the repo root:
 |---|---|---|
 | `blueprint/context.md` | Claude, after the user's yes | the context card: one answer per context question, with its source. Format in `blueprint:get-context` §5 |
 | `blueprint/plan.json` | the main session only, after the user's OK | stages, topics, current phase, how, deadlines, independent parts. Format in `blueprint:create-plan` §5; checked by the plan-guard hook |
-| `blueprint/plans/<stage id>.md` | Claude | the **plain plan** of an implementation stage, written in its `plan` phase next to the technical plan, for the user to follow the work (format in `formats/plain-plan.md`) |
+| `blueprint/plans/<stage id>.md` | Claude | the **plain plan** of an implementation stage, written in its `plan` phase, to follow the work (format in `formats/plain-plan.md`); next to it `<stage id>--technical.md`, the technical plan |
 | `blueprint/checks/<stage id>--<session>.json` | the panel (a hook on test commands) | the test counts of each group of the plain plan, one file per session (`main` or the child's worktree), local only (`.gitignore`). Format in `formats/checks.md` |
 | `blueprint/reviews/<stage id>.json` | the main session, in the `review` phase | the findings of the review tools, one round at a time; the panel marks the ones it sends to be fixed. Local only (`.gitignore`). Format in `formats/reviews.md` |
 | `blueprint/notes.json` | the user (optional) | notes per stage: `{ "notes": [{ "stage": "<id>", "text": "...", "read": false }] }`. Read them when a stage opens; mark them `read` once told to the user |

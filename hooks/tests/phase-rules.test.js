@@ -135,7 +135,31 @@ test('a child is told the rules of the phase it builds in', () => {
   const { dir } = makeProject({ vault: null, git: true });
   planOf(dir, stageAt('build', { independent_parts: ['Area admin'], topics: [{ name: 'Area admin', done: false }] }));
   const child = makeWorktree(dir, 'area-admin');
-  assert.match(started(child, newSession(), 'startup'), /a child ticks its own section in its own folder/);
+  assert.match(started(child, newSession(), 'startup'), /A child ticks its own section in its own folder/);
+});
+
+test('a child gets its own rules whole, not the main session\'s (3.9.0)', () => {
+  const { dir } = makeProject({ vault: null, git: true });
+  planOf(dir, stageAt('build', { independent_parts: ['Area admin'], topics: [{ name: 'Area admin', done: false }] }));
+  const said = started(makeWorktree(dir, 'area-admin'), newSession(), 'startup');
+  assert.match(said, /STATUS: blocked/, 'how it reports');
+  assert.doesNotMatch(said, /\*\*Corrections\.\*\*|parallel\.md|read `[^`]*child\.md/);
+});
+
+test('the main session is told to read parallel.md only when it builds independent parts (3.9.0)', () => {
+  const dir = project();
+  const parts = { independent_parts: ['Calendario', 'Area admin'] };
+  const said = wrote(dir, planOf(dir, stageAt('build', parts)), newSession());
+  const file = /before building them read `([^`]+parallel\.md)`/.exec(said)[1];
+  assert.ok(fs.existsSync(file), file);
+  assert.match(said, /\*\*Corrections\.\*\*/, 'the rules of the build still arrive whole');
+  assert.doesNotMatch(wrote(dir, planOf(dir, stageAt('build')), newSession()), /parallel\.md/);
+  assert.doesNotMatch(wrote(dir, planOf(dir, stageAt('plan', parts)), newSession()), /before building them/);
+});
+
+test('the plan phase names the skill that writes the plans (3.9.0)', () => {
+  const dir = project();
+  assert.match(wrote(dir, planOf(dir, stageAt('plan')), newSession()), /Use `blueprint:implementation-planning`/);
 });
 
 test('no session id: told every time rather than never', () => {

@@ -75,7 +75,7 @@ test('in a worktree without its own folder it finds the main one', () => {
 test('collect: readable names, groups in order, only Markdown', () => {
   const dir = project({
     'context.md': '# Context — palestra\n', 'decisions.md': '# D\n', 'ripresa.md': '# Dove siamo\n', 'senza-titolo.md': 'testo',
-    'plans/soci.md': '# Piano\n', 'soci-piano-tecnico.md': '# x\n', 'plans/soci--tecnico.md': '# x\n', 'plans/altra.md': '# Piano — Altra\n',
+    'plans/soci.md': '# Piano\n', 'soci-piano-tecnico.md': '# x\n', 'plans/soci--tecnico.md': '# x\n', 'plans/soci--technical.md': '# x\n', 'plans/altra.md': '# Piano — Altra\n',
     'decisions/_index.md': '# i', 'decisions/foundations/DB/DB.md': '# DB', 'decisions/foundations/DB/DB--details.md': '# d',
     'decisions/contracts/API.md': '# API', 'decisions/sections/LOGIN/LOGIN.md': '# LOGIN', 'reports/misure.md': '# Le misure',
     'notes.json': '{}',
@@ -88,6 +88,7 @@ test('collect: readable names, groups in order, only Markdown', () => {
     ['senza-titolo.md', 'Senza titolo', 'Progetto'],
     ['plans/soci.md', 'Sito dei soci', 'Piani'],
     ['soci-piano-tecnico.md', 'Sito dei soci: piano tecnico', 'Piani'],
+    ['plans/soci--technical.md', 'Sito dei soci: piano tecnico', 'Piani'],
     ['plans/soci--tecnico.md', 'Sito dei soci: piano tecnico', 'Piani'],
     ['plans/altra.md', 'Piano — Altra', 'Piani'],
     ['decisions/foundations/DB/DB.md', 'DB', 'Scelte di fondo'],

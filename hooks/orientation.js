@@ -18,7 +18,8 @@
  *   - in a linked worktree (lib/common.js worktreeOf): a child always reads the main folder's live
  *     plan; any other worktree its own plan, else the main folder's. A child session is a worktree named after a part of the
  *     stage built in parallel: one line says so and, while it builds without its copy of the plain
- *     plan, one line tells it to warn the main session (it cannot write outside its folder). Any
+ *     plan, one line tells it to warn the main session (it cannot write outside its folder); with
+ *     the copy, one line names its letters and the technical plan (3.9.0). Any
  *     other worktree (the main session opened in one) only learns where the plan is;
  *   - apart from that budget, the rules of the phase an implementation stage is in (3.7.1,
  *     lib/phase-rules.js): a compaction takes them away, so they are told again after it.
@@ -34,6 +35,7 @@ const path = require('path');
 const { readStdinJson, projectDirOf, findVaultRoot, blueprintDirOf, worktreeOf, slug, readPlan, relInside, readText, readJson, toPosix } = require('./lib/common');
 const { loadLoops, currentStage } = require('./lib/plan');
 const { readCard, openList } = require('./lib/card');
+const { lettersOf } = require('./lib/parts');
 const { deliver, ROOM } = require('./lib/phase-rules');
 
 const BUDGET = 1500;
@@ -196,7 +198,19 @@ function copyLines(wt, plan) {
   if (stage.type !== 'implementation' || stage.phase !== 'build') return [];
   const rel = `blueprint/plans/${stage.id}.md`;
   if (fs.existsSync(path.join(wt.root, rel))) return [];
-  return [`[Blueprint] No copy of the plain plan in this folder (${rel}): you cannot tick your sub-tasks and must not write outside this folder. Tell the main session now (SendMessage), keep building, and write your report inside this folder.`];
+  return [`[Blueprint] No copy of the plain plan in this folder (${rel}): you cannot tick your sub-tasks and must not write outside this folder. Tell the main session now (SendMessage, and your report), and keep building.`];
+}
+
+/** What a child builds: its letters, and where the technical plan says how (3.9.0). */
+function workLines(wt, plan) {
+  if (!isChild(wt, plan)) return [];
+  const { id } = parallelStage(plan);
+  const at = (dir, file) => path.join(dir, 'blueprint', 'plans', file);
+  const letters = lettersOf(readText(at(wt.root, `${id}.md`)) || '', wt.name);
+  if (!letters.length) return [];
+  const technical = [wt.main, wt.root].map((dir) => at(dir, `${id}--technical.md`)).find((f) => fs.existsSync(f));
+  const how = technical ? ` How to build them, and the files you may touch, are in the same chapters of ${toPosix(technical)}.` : '';
+  return [`[Blueprint] Your work: ${letters.join(', ')} of blueprint/plans/${id}.md (tick them in this folder).${how}`];
 }
 
 // ---------------------------------------------------------------- assembly
@@ -219,8 +233,9 @@ function planFor(projectDir) {
 function phaseRules(input, projectDir, room) {
   const { wt, plan } = planFor(projectDir);
   if (!plan || plan.unreadable) return [];
-  const stages = isChild(wt, plan) ? [parallelStage(plan)] : plan.stages;
-  const options = { session: input && input.session_id, dir: projectDir, always: !input || input.source !== 'resume', room };
+  const child = isChild(wt, plan);
+  const stages = child ? [parallelStage(plan)] : plan.stages;
+  const options = { session: input && input.session_id, dir: projectDir, always: !input || input.source !== 'resume', room, child };
   return deliver(stages, { ...options, prefix: '[Blueprint] ' });
 }
 
@@ -231,7 +246,7 @@ function buildContext(projectDir) {
   let lines = [];
   const where = planDir === projectDir ? undefined : `${toPosix(planDir)}/blueprint/plan.json`;
   const focus = isChild(wt, plan) ? parallelStage(plan) : null;
-  try { if (plan) lines = [...worktreeLines(wt, own, plan), ...planLines(planDir, plan, where, focus), ...copyLines(wt, plan)]; } catch { lines = []; }
+  try { if (plan) lines = [...worktreeLines(wt, own, plan), ...planLines(planDir, plan, where, focus), ...copyLines(wt, plan), ...workLines(wt, plan)]; } catch { lines = []; }
   if (vaultRoot) lines.push(...vaultLines(projectDir, vaultRoot, Boolean(plan)));
   try { lines.push(...cardLines(projectDir, Boolean(plan), Boolean(plan || vaultRoot))); } catch { /* never fail the session */ }
   const fixed = lines.join('\n');

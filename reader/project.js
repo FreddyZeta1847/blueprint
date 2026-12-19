@@ -19,7 +19,7 @@ const { word } = require('./words');
 const SIGNS = ['plan.json', 'context.md', 'decisions.md', 'decisions'];
 const GROUPS = ['gProject', 'gPlans', 'gFoundations', 'gContracts', 'gSections'];
 const FOLDER_GROUP = new Map([['plans', 'gPlans'], ['foundations', 'gFoundations'], ['contracts', 'gContracts'], ['sections', 'gSections']]);
-const TECH_PLAN = /^(.+?)(?:-piano-tecnico|--tecnico|-tecnico)$/;
+const TECH_PLAN = /^(.+?)(?:--technical|-piano-tecnico|--tecnico|-tecnico)$/;
 const str = (v) => (typeof v === 'string' ? v : '');
 
 // ---------------------------------------------------------------- the project

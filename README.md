@@ -18,7 +18,7 @@
 
 Claude Code forgets everything between sessions, and its plans live and die inside one chat. It starts building before it knows what matters (who approves? is there a deadline? how costly is a mistake?), and a few weeks in it no longer knows which stage the work is in or what was decided at the start.
 
-Blueprint writes the context, the plan and the decisions to files every session reads, and gives each stage a fixed loop that hooks check. **How** a stage is built (your tools, sessions, git workflow) stays up to you: Blueprint never hides your other plugins.
+Blueprint writes the context, the plan and the decisions to files every session reads, and gives each stage a fixed loop that hooks check. It works on its own, with no other plugin: it writes the technical plan, builds independent parts in parallel and reviews the work. Your tools and habits are added to it: Blueprint never hides your other plugins.
 
 > Writing code is becoming cheap; **deciding well** is not. Engineers are becoming architects and decision-makers, with AI agents as builders, so the source of truth should be the written decisions.
 
@@ -132,7 +132,9 @@ The loops are in `data/loops.json`: which phases a stage goes through and what e
 - **First use**: Claude starts the work with the instructions you will get and uses it, ticking concrete checks. Tests do not replace it; it is skipped only when there is nothing to use.
 - **Check and publish**: you try the work. Until you say «publish», a small change is made at once, a bigger problem goes back to build inside the same stage; «publish» merges it and, when the project has versions, releases it.
 - **On its own**: once you approve the plan, Claude goes from build to first use without stopping. Along the way, red tests and review findings are fixed inside their own phase.
-- **Review**: three rounds at most. If the third still finds a serious problem, Claude stops and calls you.
+- **Technical plan**: Blueprint writes it itself, with the same names as the plain plan you follow in the panel.
+- **Parallel work**: one background session per independent part, each in its own folder and branch; the main session checks and merges them, and the panel shows what each is doing.
+- **Review**: `/code-review`, plus `differential-review` and `ponytail-review` if you have them (otherwise a separate agent covers security and unneeded code); three rounds at most. If the third still finds a serious problem, Claude stops and calls you.
 - **Small requests**: a question, another button, a small bug do not touch the plan. Claude does them and goes on; what changes a decision, the data or the plan waits for your OK.
 
 </details>
@@ -145,7 +147,7 @@ blueprint/
 ├── context.md      the context card
 ├── plan.json       stages, topics, current phase, deadlines
 ├── notes.json      your notes per stage (optional)
-├── plans/          the plain plan of each implementation stage
+├── plans/          the plain plan and the technical plan of each implementation stage
 ├── checks/         test counts, read by the panel (local only)
 ├── reviews/        review findings, round by round (local only)
 ├── reader/         the reader's page (local only)
@@ -184,6 +186,7 @@ The card says where decisions go: the folder, the single file, or the card itsel
 | Skill | `using-blueprint` | The pipeline, the hard rules, the routing |
 | Skill | `get-context` | Works out the context and writes the card |
 | Skill | `create-plan` | Makes and changes the plan; opens, runs and closes stages |
+| Skill | `implementation-planning` | Writes the technical plan; builds independent parts in parallel |
 | Skill | `topic-discussion` | One proposal, your choice, the decision written |
 | Skill | `discovery` | Reads an existing codebase first |
 | Skill | `docs-management` | The formats of `blueprint/` |
@@ -214,5 +217,7 @@ claude plugin validate .
 | `hooks/` | the Node hooks with `lib/` and `tests/`; `panel.tsx` and `panel/` for the panel |
 | `reader/` | the `blueprint-reader` command and its page |
 | `assets/` | logo and the «How it works» picture (`how-it-works.js` draws it) |
+
+The technical plan's method is adapted from the `writing-plans` skill of [superpowers](https://github.com/obra/superpowers) by Jesse Vincent (MIT, [licence](skills/implementation-planning/LICENSE-superpowers.txt)).
 
 What changed in each version: [Releases](https://github.com/FreddyZeta1847/blueprint/releases) and [PROGRESS.md](PROGRESS.md).

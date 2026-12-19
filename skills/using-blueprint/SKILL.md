@@ -7,7 +7,7 @@ description: "How Blueprint works: the pipeline, the hard rules, routing to its 
 
 <!--
 Header comment: the entry point of Blueprint v3. It tells Claude how Blueprint works — the
-pipeline, the hard rules every other Blueprint skill assumes, the routing table to the six
+pipeline, the hard rules every other Blueprint skill assumes, the routing table to the other
 skills, the boundary between planning (Blueprint) and execution (not Blueprint) and the shared
 concepts. It does not size requests: get-context does, from the context it derives. Keep it
 short: details belong to the skill that uses them.
@@ -57,11 +57,12 @@ plugin; the check uses whatever the user checks with. In parallel work, each ses
 plugins, skills and agents its part needs; a single session can use all of them. Being in a
 Blueprint project is never a reason to skip a tool the user would otherwise use.
 
-Two exceptions only:
+Exceptions, because the panel and the hooks rely on them:
 - **Discussion** is Blueprint's own job (`blueprint:topic-discussion`): deciding is its trade.
-- **Parallel work.** Blueprint knows work can run in parallel, so the plan puts the shared
-  contracts first and records which parts are independent (`independent_parts`). *How* the
-  parallel work is organised is decided at the opening.
+- **The plans of an implementation** (`blueprint:implementation-planning`): their names and places.
+- **Parallel work.** The plan puts the shared contracts first and records which parts are
+  independent (`independent_parts`); the same skill says how one session per part is started,
+  followed and merged. The user's own preferences for those sessions are added to it.
 
 ## Hard rules — these override everything else in this project
 
@@ -107,6 +108,7 @@ Two exceptions only:
 | **Understand existing code** | `blueprint:discovery` | Code exists that Claude doesn't know. On request, or proposed by get-context. |
 | **Plan** | `blueprint:create-plan` | After the card is confirmed; re-planning; opening and closing a stage. |
 | **Discuss & decide** | `blueprint:topic-discussion` | Every topic of a discussion stage. |
+| **Plan an implementation** | `blueprint:implementation-planning` | The `plan` phase of an implementation stage; its `parallel.md` when the build has independent parts. |
 | **Decisions format** | `blueprint:docs-management` | Before writing anything in `blueprint/decisions/`. |
 | **Semantic review** | `/deep-review` (command) | Opt-in, expensive check of the decisions' meaning. Explicit only. |
 

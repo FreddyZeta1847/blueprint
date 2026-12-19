@@ -7,6 +7,10 @@
  *   titleNotes(projectDir, filePath)   the `## ` titles of a parallel stage's plain plan just written
  *   launchNotes(projectDir, command)   the worktree named by a `claude --bg -w <name>` just run
  *
+ * and, for the child's own start (hooks/orientation.js):
+ *
+ *   lettersOf(text, name)              the letters of the `## ` section of the worktree `name`
+ *
  * A wrong note would make Claude stop a good session, so a doubtful command gets no note.
  * shortcut: not seen are a plan written by the shell, titles written inside a worktree (a child
  * cannot fix them), and a launch that does not start its command (`$out = claude …`, `(claude …)`),
@@ -45,6 +49,18 @@ function titlesOf(text) {
     else if (open && BODY.test(line)) { titles.push(open); open = null; }
   }
   return titles;
+}
+
+/** The letters (A, B…) a child builds: those of its own section of the plain plan. */
+function lettersOf(text, name) {
+  const letters = [];
+  let mine = false;
+  for (const line of text.split(/\r?\n/)) {
+    if (/^##\s/.test(line)) mine = slug(plain(line.slice(2).trim())) === name;
+    const letter = mine && /^###\s+([A-Z]+)\.\s/.exec(line);
+    if (letter) letters.push(letter[1]);
+  }
+  return letters;
 }
 
 function titleNotes(projectDir, filePath) {
@@ -101,4 +117,4 @@ function launchNotes(projectDir, command) {
   return [`Worktree ${wrong.slice(0, MAX_NAMES).map((n) => `\`${n}\``).join(', ')} is no part of the stage built in parallel: if it is one of its children, the panel cannot tie it to its part. Stop it and launch it again with its part's name (${parts.join(', ')}).`];
 }
 
-module.exports = { titleNotes, launchNotes };
+module.exports = { titleNotes, launchNotes, lettersOf };

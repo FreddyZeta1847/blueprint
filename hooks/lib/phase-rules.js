@@ -6,9 +6,11 @@
  * new phase, orientation at the start of a session and after a compaction.
  *
  *   rulesOf(stage)                      the text of the stage's phase, or '' when it has none
- *   deliver(stages, { session, dir, always, room })   the lines to say: each stage's rules, or the
- *                                       file to read when they do not fit in `room` characters.
- *                                       Once per session, stage and phase, unless `always`.
+ *   deliver(stages, { session, dir, always, room, child })   the lines to say: each stage's rules, or
+ *                                       the file to read when they do not fit in `room` characters.
+ *                                       Once per session, stage and phase, unless `always`. A child
+ *                                       session gets its own rules (3.9.0); the main one is told to
+ *                                       read parallel.md when a stage with independent parts is built.
  *
  * What was told is remembered in the temp folder, one file per session and project; without a
  * session id, or when it cannot be read, the rules are told again: twice is better than never.
@@ -23,6 +25,8 @@ const { loadLoops } = require('./plan');
 const SKILLS = path.join(__dirname, '..', '..', 'skills');
 const ROOM = 3400; // the longest text seen to arrive whole
 const CORRECTIONS = 'create-plan/phases/corrections.md';
+const CHILD = 'implementation-planning/child.md';
+const PARALLEL = 'implementation-planning/parallel.md';
 const MORE = {
   build: [CORRECTIONS], // a correction is built here
   test: [CORRECTIONS],
@@ -32,7 +36,8 @@ const MORE = {
 };
 
 const isRunning = (stage) => Boolean(stage) && typeof stage === 'object' && stage.type === 'implementation' && stage.status === 'in_progress';
-const filesOf = (phase) => [`create-plan/phases/${phase}.md`, ...(MORE[phase] || [])].map((f) => path.join(SKILLS, f));
+const filesOf = (phase, child) => (child ? [CHILD] : [`create-plan/phases/${phase}.md`, ...(MORE[phase] || [])]).map((f) => path.join(SKILLS, f));
+const hasParts = (stage) => Array.isArray(stage.independent_parts) && stage.independent_parts.length > 0;
 
 /** The phases are the loop's: a name of another kind never becomes a path. */
 function isPhase(phase) {
@@ -40,9 +45,9 @@ function isPhase(phase) {
   return Boolean(loops) && loops.types.implementation.phases.some((p) => p.id === phase);
 }
 
-function rulesOf(stage) {
+function rulesOf(stage, child) {
   if (!isRunning(stage) || !isPhase(stage.phase)) return '';
-  const texts = filesOf(stage.phase).map((f) => readText(f) || '');
+  const texts = filesOf(stage.phase, child).map((f) => readText(f) || '');
   if (!texts[0]) return '';
   return texts.map((t) => t.replace(/\r\n/g, '\n').replace(/^# .*\n+/, '').trim()).filter(Boolean).join('\n\n');
 }
@@ -66,22 +71,28 @@ function remember(session, dir, told) {
 
 // ---------------------------------------------------------------- what to say
 
-function textOf(stage, room) {
-  const head = `Stage «${stage.name || stage.id}» is in «${stage.phase}»: `;
-  const whole = `${head}these are the rules of this phase (part of blueprint:create-plan: follow them).\n\n${rulesOf(stage)}`;
-  if (whole.length <= room) return whole;
-  return `${head}read ${filesOf(stage.phase).map((f) => `\`${toPosix(f)}\``).join(', ')} before working: the rules of this phase, part of blueprint:create-plan.`;
+/** What the main session needs before building a stage with independent parts. */
+function parallelLine(stage, child) {
+  if (child || stage.phase !== 'build' || !hasParts(stage)) return '';
+  return ` (independent parts: before building them read \`${toPosix(path.join(SKILLS, PARALLEL))}\`, one session per part)`;
 }
 
-function deliver(stages, { session, dir, always = false, room = ROOM, prefix = '' }) {
+function textOf(stage, room, child) {
+  const head = `Stage «${stage.name || stage.id}» is in «${stage.phase}»${parallelLine(stage, child)}: `;
+  const whole = `${head}these are the rules of this phase (part of blueprint:create-plan: follow them).\n\n${rulesOf(stage, child)}`;
+  if (whole.length <= room) return whole;
+  return `${head}read ${filesOf(stage.phase, child).map((f) => `\`${toPosix(f)}\``).join(', ')} before working: the rules of this phase, part of blueprint:create-plan.`;
+}
+
+function deliver(stages, { session, dir, always = false, room = ROOM, prefix = '', child = false }) {
   const told = recall(session, dir);
-  const due = stages.filter((s) => rulesOf(s) && (always || told[s.id] !== s.phase));
+  const due = stages.filter((s) => rulesOf(s, child) && (always || told[s.id] !== s.phase));
   if (!due.length) return [];
   const more = (n) => `${prefix}(+${n} more: create-plan/phases/<phase>.md)`;
   let left = room - more(due.length).length;
   const lines = [];
   for (const [i, stage] of due.entries()) {
-    const text = prefix + textOf(stage, left - prefix.length);
+    const text = prefix + textOf(stage, left - prefix.length, child);
     if (text.length > left) { lines.push(more(due.length - i)); break; } // not told: the next start tells them
     lines.push(text);
     left -= text.length + 1;

@@ -80,11 +80,9 @@ Sette colonne, una per giorno, con i posti liberi di ogni corso.
   own copy of the file**: the main session in the project; a child in its own folder
   (`<worktree>/blueprint/plans/<stage id>.md`, the panel reads it there), never outside it. When
   `blueprint/` is not committed the worktree has no copy: the main session puts one there before
-  the launch. A child writes its report in its own folder too
-  (`<worktree>/.claude/coordination/report-<part>.md`). At the gate the main session reads copy and
-  report from `.claude/worktrees/<part>/`, checks the work, and carries the ticks into the main
-  file.
-- The file is written in the `plan` phase in three moves (`blueprint:create-plan` §7): the skeleton
+  the launch, and carries the ticks into the main file when it merges the part
+  (`parallel.md` of `blueprint:implementation-planning`).
+- The file is written in the `plan` phase with `blueprint:implementation-planning`: the skeleton
   (letters with title, plain words, `Test` line and session) for the user's OK; then the technical
   plan with the letters as its chapters; then the Tasks and sub-tasks. Then both complete plans go
   to the user for the OK before the build. After that it changes only by ticks, by the new letter
