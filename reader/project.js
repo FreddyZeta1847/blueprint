@@ -17,7 +17,7 @@ const { lines, headingOf, plain } = require('./page/markdown');
 const { word } = require('./words');
 
 const SIGNS = ['plan.json', 'context.md', 'decisions.md', 'decisions'];
-const GROUPS = ['gProject', 'gPlans', 'gFoundations', 'gContracts', 'gSections'];
+const GROUPS = ['gProject', 'gFoundations', 'gContracts', 'gSections', 'gPlans']; // the decisions before the many plans
 const FOLDER_GROUP = new Map([['plans', 'gPlans'], ['foundations', 'gFoundations'], ['contracts', 'gContracts'], ['sections', 'gSections']]);
 const TECH_PLAN = /^(.+?)(?:--technical|-piano-tecnico|--tecnico|-tecnico)$/;
 const str = (v) => (typeof v === 'string' ? v : '');
@@ -145,6 +145,12 @@ function compare(a, b) {
   return i < 0 ? 0 : a.key[i] < b.key[i] ? -1 : 1;
 }
 
+/** The technical plan of a stage: next to its plain one, or (older) loose in blueprint/. */
+function isTechnical(rel, stages) {
+  const tech = TECH_PLAN.exec(path.posix.basename(rel).replace(/\.md$/i, ''));
+  return Boolean(tech) && stages.has(tech[1]);
+}
+
 function readPage(dir, rel, stages, lang) {
   const file = path.join(dir, rel);
   const text = readText(file);
@@ -153,7 +159,7 @@ function readPage(dir, rel, stages, lang) {
   const group = groupOf(rel, stages, lang);
   let date = '';
   try { date = fs.statSync(file).mtime.toISOString(); } catch { /* the date is only shown */ }
-  return [{ path: rel, label: labelOf(rel, clean, stages, lang), group: group.name, key: sortKey(rel, group, stages), date, text: clean }];
+  return [{ path: rel, label: labelOf(rel, clean, stages, lang), group: group.name, key: sortKey(rel, group, stages), date, text: clean, ...(isTechnical(rel, stages) ? { technical: true } : {}) }];
 }
 
 function collect(projectDir, lang) {

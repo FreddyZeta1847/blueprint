@@ -73,6 +73,18 @@ _index/
   the user gives rules on how to write the docs).
 - If the decisions folder already exists, create only the missing files and never overwrite one.
 
+**From the single file to the folder.** When the card chose `blueprint/decisions.md` and the project
+outgrows it (about 30 decisions: a hook says so), propose the folder at the next opening, in one line.
+On the user's yes:
+- every bullet becomes one block, in the area, contract or section the tests of
+  `blueprint:using-blueprint` §3 give it: never a file per stage or per topic, the views do that;
+- `Stage` is the id of the stage it was under, `Topic` its `###` title or a few plain words; a choice
+  that changed is **one** block, with today's choice and a `Changed` entry;
+- what is no decision (a fact, a one-off note) stays as prose under `## Notes` of the file it is about;
+- a hard-to-change one with no clear word of the user is `inherited`: ask them, don't decide it;
+- count the bullets before and the blocks and notes after: none may be lost. Then move the old file out
+  of `blueprint/`, or it shows twice, and change the card's `documentation` answer.
+
 ## 4. Naming and versioning
 
 | Type | Convention | Example |

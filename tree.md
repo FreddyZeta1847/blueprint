@@ -25,6 +25,7 @@
 │   │   ├── phase-rules.js
 │   │   ├── plan.js
 │   │   ├── reader-refresh.js
+│   │   ├── single-file.js
 │   │   └── vault.js
 │   ├── panel/
 │   │   ├── tests/
@@ -90,6 +91,7 @@
 │   │   ├── reader-markdown.test.js
 │   │   ├── reader-pages.test.js
 │   │   ├── reader-search.test.js
+│   │   ├── single-file.test.js
 │   │   ├── skills-agree.test.js
 │   │   ├── step-close.test.js
 │   │   └── subfolder.test.js

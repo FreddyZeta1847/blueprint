@@ -95,7 +95,7 @@ Points that need care:
     plan will create `blueprint/decisions/`;
   - **a single decisions file** (`blueprint/decisions.md`) — for light work that still takes
     choices worth keeping: a redesign or mockups (design direction, colours, "no dark
-    backgrounds"), a few quick tasks, a small feature;
+    backgrounds"), a few quick tasks, a small feature; when the project outgrows it, it becomes the folder;
   - **the card alone** — for tiny or one-off work where nothing needs to outlive the session.
   Whatever the answer, every stage type (discussion, implementation, delivery feedback, quick task)
   writes the decisions it takes into that place (`blueprint:docs-management` §1).

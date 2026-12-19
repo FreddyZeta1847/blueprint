@@ -19,6 +19,8 @@
  *                                            command changed decision files
  *   blueprint/plans/ *.md, `claude --bg`  -> with or without a vault: the names that tie a child to
  *                                            its part of the plan (lib/parts.js)
+ *   blueprint/decisions.md                -> sections that are no stage, and a file grown too long
+ *                                            (lib/single-file.js)
  *   blueprint/plan.json                   -> the rules of the phase a stage has just entered
  *                                            (lib/phase-rules.js)
  *   always, at the end                    -> the reader's page, when the person asked for one and it
@@ -40,6 +42,7 @@ const { unitOf } = require('./lib/decisions');
 const { isIgnoredSourcePath } = require('./lib/ignore');
 const vault = require('./lib/vault');
 const { titleNotes, launchNotes } = require('./lib/parts');
+const { singleFileNotes } = require('./lib/single-file');
 const { planRules } = require('./lib/phase-rules');
 const { refreshReader } = require('./lib/reader-refresh');
 
@@ -128,7 +131,7 @@ function main(input) {
   const vaultRoot = findVaultRoot(projectDir);   // no vault — only the plan's names are checked
   const toolInput = input.tool_input || {};
   if (typeof toolInput.file_path === 'string' && toolInput.file_path) {
-    emit([...notesOf(planRules, projectDir, toolInput.file_path, input.session_id), ...notesOf(titleNotes, projectDir, toolInput.file_path), ...(vaultRoot ? handleFileWrite({ ...input, tool_input: toolInput }, vaultRoot, projectDir) : [])]);
+    emit([...notesOf(planRules, projectDir, toolInput.file_path, input.session_id), ...notesOf(titleNotes, projectDir, toolInput.file_path), ...notesOf(singleFileNotes, projectDir, toolInput.file_path), ...(vaultRoot ? handleFileWrite({ ...input, tool_input: toolInput }, vaultRoot, projectDir) : [])]);
   } else if (SHELL_TOOLS.has(input.tool_name)) {
     emit([...notesOf(shellPlanRules, projectDir, toolInput.command, input.session_id), ...notesOf(launchNotes, projectDir, toolInput.command), ...(vaultRoot ? handleShell(input, vaultRoot, projectDir) : [])]);
   }

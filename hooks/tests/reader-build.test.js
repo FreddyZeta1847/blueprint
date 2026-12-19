@@ -86,18 +86,23 @@ test('collect: readable names, groups in order, only Markdown', () => {
     ['decisions.md', 'Decisioni', 'Progetto'],
     ['ripresa.md', 'Dove siamo', 'Progetto'],
     ['senza-titolo.md', 'Senza titolo', 'Progetto'],
+    ['decisions/foundations/DB/DB.md', 'DB', 'Scelte di fondo'],
+    ['decisions/foundations/DB/DB--details.md', 'DB: dettagli', 'Scelte di fondo'],
+    ['decisions/contracts/API.md', 'API', 'Contratti'],
+    ['decisions/sections/LOGIN/LOGIN.md', 'LOGIN', 'Sezioni'],
     ['plans/soci.md', 'Sito dei soci', 'Piani'],
     ['soci-piano-tecnico.md', 'Sito dei soci: piano tecnico', 'Piani'],
     ['plans/soci--technical.md', 'Sito dei soci: piano tecnico', 'Piani'],
     ['plans/soci--tecnico.md', 'Sito dei soci: piano tecnico', 'Piani'],
     ['plans/altra.md', 'Piano — Altra', 'Piani'],
-    ['decisions/foundations/DB/DB.md', 'DB', 'Scelte di fondo'],
-    ['decisions/foundations/DB/DB--details.md', 'DB: dettagli', 'Scelte di fondo'],
-    ['decisions/contracts/API.md', 'API', 'Contratti'],
-    ['decisions/sections/LOGIN/LOGIN.md', 'LOGIN', 'Sezioni'],
     ['reports/misure.md', 'Le misure', 'Reports'],
     ['decisions/_index.md', 'Mappa dei file', 'Di servizio'],
   ]);
+});
+
+test('collect: a technical plan is marked, so its boxes are not counted as work to do (3.9.0)', () => {
+  const pages = collect(project({ 'plans/soci.md': '- [x] a\n', 'plans/soci--technical.md': '- [ ] a\n', 'soci-piano-tecnico.md': '- [ ] a\n', 'altro--technical.md': '- [ ] a\n' }), 'it');
+  assert.deepEqual(pages.filter((p) => p.technical).map((p) => p.path), ['soci-piano-tecnico.md', 'plans/soci--technical.md']);
 });
 
 test('collect: the plans follow the stages, not the alphabet', () => {
