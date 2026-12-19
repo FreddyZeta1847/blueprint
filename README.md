@@ -45,7 +45,7 @@ Blueprint offers to read the existing code first (Discovery), then asks only wha
 
 <picture>
   <source media="(max-width: 600px)" srcset="assets/how-it-works-phone.svg">
-  <img src="assets/how-it-works.svg" width="100%" alt="From a request to a plan (get-context, its size, the card, create-plan), then the loop of the stages: open a stage, run the loop of its type, close it, next stage, until the plan is done. The steps are written below.">
+  <img src="assets/how-it-works.svg" width="100%" alt="From a request to a plan (get-context, its size, the card, create-plan), then the loop of the stages: open a stage, run the loop of its type, close it, next stage, until the plan is done. Last, an implementation up close: two plans, one session per independent part, the main session that merges, then test, review, first use and your check. The steps are written below.">
 </picture>
 
 1. **Context.** Claude works out what the plan needs from the repo and the chat, asks only what is missing, and writes the card `blueprint/context.md` for you to confirm. A tiny request gets no card and no plan: one line and it is done.
@@ -57,13 +57,28 @@ Blueprint offers to read the existing code first (Discovery), then asks only wha
    - **Quick task**: context check, do, check, report (you).
 4. **Hooks.** Plain Node scripts check the plan, the decisions and every phase change. No model is involved, so they cost no tokens.
 
+### Inside an implementation
+
+You say yes twice: to the two plans, and at the end. Between the two, Claude goes on by itself.
+
+1. **Two plans, the same names.** The plain plan says in simple words what each part (A, B…) gives you; the technical plan says how each task (A1, A2…) is built. You approve both.
+2. **Build.** One sub-task, one tick, one commit. When the plan has two or more independent parts, each can get its own session in the background, with its own folder and branch; the panel shows them live. The main session checks each part, merges it and closes its session.
+3. **Test.** Every group of tests again, on the merged work.
+4. **Review.** Agents that did not write the code look for problems; Claude fixes them at once. Three rounds at most: a serious problem still open after the third is yours to decide.
+5. **First use.** Claude starts the result and uses it like a person. Skipped only when there is nothing to use, and it says why.
+6. **Check and publish.** You get what changed, how to try it, and the link of the pull request. Nothing is published before your «publish».
+
+**You ask for something midway?** A small, clear request is done at once and the plan stays as it is. A bigger one changes the plan, as before → after, with your OK.
+
+No other plugin is needed for any of this: the review uses `/code-review`, which comes with Claude Code, and uses other review plugins only if you have them.
+
 ## The panel
 
 In a project with a plan, a pane opens beside the chat and follows the work:
 
 - **«Adesso»**: who works on what, what waits for you, and what went wrong (failed tests, open review findings). Each line opens the right stage.
 - **Plan**: one row per stage with a bar of its phases; open a stage to see the phase you pick.
-- **Work tree**, **test counts** and **review findings** of an implementation, with a **Correggi** (fix) button on each finding.
+- **Work tree**, **test counts** and **review findings** of an implementation, which Claude fixes by itself; the **Correggi** (fix) button shows only on those waiting for you.
 - **Decisions** of every stage, grouped by topic: the choice, how it works and why in a few lines, and where it changed later.
 - **Notes** on a stage, read by Claude at the next session; **Sessions** for work in parallel; a **Legend**.
 
