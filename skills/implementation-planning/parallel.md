@@ -72,7 +72,9 @@ Then go on as always: the `test`, `review` and `first_use` phases are yours, on 
 
 ## 5. Close
 
-For each part already merged: `claude stop <id>`, then `claude rm <id>`. If its folder or branch is
-still there: `git worktree remove .claude/worktrees/<part>` and `git branch -d worktree-<part>`. When
-git or Claude refuses because something is not merged or not saved, look at what it is: never force it.
+For each part: first check that its work is in, `git branch --merged int/<stage id>` lists
+`worktree-<part>`, and that `git status` in its folder shows nothing to keep. Then `claude stop <id>` and
+`claude rm <id>` (session, folder and branch). It refuses when the commits are not on a remote, even if
+merged: only after that check, run the command it prints to discard them. Not listed as merged, or a
+file you don't recognise → look at what it is, never force it.
 Delete `blueprint/sessions/<part>.json`. The pull request starts from `int/<stage id>`.

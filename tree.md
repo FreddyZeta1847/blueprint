@@ -146,6 +146,11 @@
 │   │   └── SKILL.md
 │   ├── get-context/
 │   │   └── SKILL.md
+│   ├── implementation-planning/
+│   │   ├── child.md
+│   │   ├── LICENSE-superpowers.txt
+│   │   ├── parallel.md
+│   │   └── SKILL.md
 │   ├── topic-discussion/
 │   │   └── SKILL.md
 │   └── using-blueprint/
