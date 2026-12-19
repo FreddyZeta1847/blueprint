@@ -50,9 +50,9 @@ claude --bg -w <part> -n <part> --permission-mode auto --model <your model> "You
 ## 3. While they work
 
 - **Wait with one background command**, at most 10 minutes; then look, and start it again if needed.
-  Don't poll in the chat. With the Bash tool, for the parts `one` and `two`:
+  Don't poll in the chat. With the Bash tool, the parts' names first:
   ```
-  for i in $(seq 30); do n=0; for p in one two; do grep -q '^STATUS: \(done\|blocked\)' .claude/worktrees/$p/.claude/coordination/report-$p.md 2>/dev/null && n=$((n+1)); done; [ $n -eq 2 ] && break; sleep 20; done
+  parts="one two"; for i in $(seq 30); do left=; for p in $parts; do grep -qE '^STATUS: (done|blocked)' .claude/worktrees/$p/.claude/coordination/report-$p.md 2>/dev/null || left=1; done; [ -z "$left" ] && break; sleep 20; done
   ```
 - After each wait run `claude agents --json`: a session `blocked` with no report is waiting for a
   permission. Tell the user in one line, with the command to open it: `claude attach <id>`.
