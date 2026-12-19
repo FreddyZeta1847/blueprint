@@ -228,6 +228,8 @@ test('a child is told its letters and where the technical plan is (3.9.0)', () =
   const ctx = contextOf(runHook('orientation.js', start(wt)));
   assert.ok(ctx.includes(technical.split(path.sep).join('/')), ctx);
   assert.ok(withoutRules(ctx).length <= 1500);
+  const own = write(path.join(wt, 'blueprint', 'plans', 'raccolta-e-pannello--technical.md'), '# x\n');
+  assert.ok(contextOf(runHook('orientation.js', start(wt))).includes(own.split(path.sep).join('/')), 'its own copy first: no reading outside its folder');
   assert.doesNotMatch(contextOf(runHook('orientation.js', start(main))), /Your work/);
 });
 

@@ -2,8 +2,8 @@
 
 **From the plan's OK to the user's check the work goes on by itself**: build, test, review, first
 use, one after the other in the same turn, without asking whether to go on. Stop only for what
-just the user can give: a choice that is hard to change or changes what was agreed, a limit of
-three rounds reached, an access or a payment.
+just the user can give: a choice that is hard to change or changes what was agreed, the same
+test red three times in a row or a high finding in the third review, an access or a payment.
 
 **Under git, commit often**: at every sub-task ticked, every correction and every small change, as
 soon as its tests are green. Never start the next thing on uncommitted work.

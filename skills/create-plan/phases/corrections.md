@@ -14,4 +14,4 @@
   - A question gets an answer and nothing moves. An idea for later is noted, and the work goes on.
 - A red test or a review finding is fixed inside its own phase: no going back, no new steps in the
   plan. Every fixed error leaves a test that catches it, written first. Three rounds in a row with
-  the problem still there → stop and call the user (the review's own limit is in its phase).
+  the problem still there → stop and call the user (in `review` only for a high finding).

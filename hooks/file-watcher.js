@@ -118,6 +118,11 @@ function notesOf(check, ...args) {
   try { return check(...args); } catch { return []; }
 }
 
+/** The plan may be moved by a shell command too (seen in 3.9.0's trial): its rules still come. */
+function shellPlanRules(projectDir, command, session) {
+  return /plan\.json/.test(command || '') ? planRules(projectDir, path.join(projectDir, 'blueprint', 'plan.json'), session) : [];
+}
+
 function main(input) {
   const projectDir = projectDirOf(input);
   const vaultRoot = findVaultRoot(projectDir);   // no vault — only the plan's names are checked
@@ -125,7 +130,7 @@ function main(input) {
   if (typeof toolInput.file_path === 'string' && toolInput.file_path) {
     emit([...notesOf(planRules, projectDir, toolInput.file_path, input.session_id), ...notesOf(titleNotes, projectDir, toolInput.file_path), ...(vaultRoot ? handleFileWrite({ ...input, tool_input: toolInput }, vaultRoot, projectDir) : [])]);
   } else if (SHELL_TOOLS.has(input.tool_name)) {
-    emit([...notesOf(launchNotes, projectDir, toolInput.command), ...(vaultRoot ? handleShell(input, vaultRoot, projectDir) : [])]);
+    emit([...notesOf(shellPlanRules, projectDir, toolInput.command, input.session_id), ...notesOf(launchNotes, projectDir, toolInput.command), ...(vaultRoot ? handleShell(input, vaultRoot, projectDir) : [])]);
   }
 }
 

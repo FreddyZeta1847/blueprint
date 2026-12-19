@@ -7,8 +7,8 @@ merges your work; test, review and first use of the whole stage are its job, not
   in the technical plan say. Tests first. Run them with the exact command of the `Test (…)` line: the
   panel counts them by it.
 - **A child ticks its own section in its own folder**: as soon as a sub-task is finished, tick its
-  box in your copy of the plain plan, then commit (`A1.2 …`), adding only your files by name. Never
-  commit anything in `blueprint/` or `.claude/`; never push, never merge, never write outside your folder.
+  box in your copy of the plain plan, then commit (`A1.2 …`), adding only your files by name. One
+  sub-task, one tick, one commit, also when they are small: the user follows them live. Never commit anything in `blueprint/` or `.claude/`; never push, never merge, never write outside your folder.
 - **Your files**: only those your Tasks name. If you need another file, or a contract is wrong, don't
   touch it: write it in the report.
 - **Permissions**: you work in the background, so a question may wait a long time. Short, plain
@@ -19,4 +19,5 @@ merges your work; test, review and first use of the whole stage are its job, not
   First line: `STATUS: blocked` (you cannot go on without something) or `STATUS: done` (every box of
   yours ticked, tests green, all committed). Then, in a few lines: what is done, the tests, what you
   need, what the main session must know. Write it, then end your turn.
-- Nobody to ask: for a choice that is easy to change, take the simplest and write it in the report.
+- Your folder has no plain plan to tick → `STATUS: blocked`. For a choice that is easy to change, don't
+  ask: take the simplest and write it in the report.

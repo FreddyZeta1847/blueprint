@@ -1,10 +1,9 @@
 # Phase `review` (implementation)
 
-The work is read by an agent that did not write the code, with `/code-review` (everyone has it),
-`differential-review` (security) and `ponytail-review` (unneeded code); when one of the last two
-is not installed, a separate agent looks for that. Write what they find to
-`blueprint/reviews/<stage id>.json` (format below). Then fix the findings **at once, without asking or
-waiting**, run the tests and the review again, and write the next round. **Three rounds at most**,
-fewer when one finds nothing. The third is the last look: a **high** finding there stays `open`, stop
-and call the user; the others are fixed, the tests run again and the stage goes on. At the handover
-tell the user what the third round found.
+Reviewed by an agent that did not write the code, which runs with the Skill tool `/code-review`
+(everyone has it), `differential-review` (security) and `ponytail-review` (unneeded code); if one
+of the last two is not installed, a separate agent looks for that. Write the findings to
+`blueprint/reviews/<stage id>.json` (format: docs-management `formats/reviews.md`), fix them **at once,
+without asking**, run the tests and the review again, write the next round. **Three rounds at most**,
+fewer when one finds nothing. In the third a **high** finding stays `open`: stop and call the user; the
+others are fixed, the tests run again and the stage goes on. At the handover say what it found.

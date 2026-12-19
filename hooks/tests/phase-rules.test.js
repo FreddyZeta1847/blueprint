@@ -41,6 +41,16 @@ test('a new phase in plan.json brings its rules, signed', () => {
   assert.match(said, /\*\*Corrections\.\*\*/);
 });
 
+test('a phase moved from the shell brings its rules too (3.9.0)', () => {
+  const dir = project();
+  planOf(dir, stageAt('test'));
+  const s = newSession();
+  const ran = (command) => contextOf(runHook('file-watcher.js', { session_id: s, hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command }, cwd: dir }));
+  assert.equal(ran('ls'), '');
+  assert.match(ran("sed -i 's/build/test/' blueprint/plan.json"), /is in «test»/);
+  assert.equal(ran('cat blueprint/plan.json'), '', 'once');
+});
+
 test('the rules come once per session and phase', () => {
   const dir = project();
   const s = newSession();

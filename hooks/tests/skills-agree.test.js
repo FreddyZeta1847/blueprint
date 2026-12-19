@@ -154,8 +154,8 @@ test('Blueprint plans and builds in parallel with no other plugin (3.9.0)', () =
   assert.ok(readme.includes('LICENSE-superpowers.txt'), 'README: the credit');
   for (const [name, text] of [['create-plan', createPlan], ['using-blueprint', using]]) assert.ok(text.includes('blueprint:implementation-planning'), name);
   assert.ok(planning.includes('<stage id>--technical.md') && createPlan.includes('<stage id>--technical.md'), 'one place for the technical plan');
-  for (const words of ['claude --bg -w <part>', 'worktree-<part>', 'report-<part>.md', 'Never widen the permissions']) assert.ok(planning.includes(words), words);
-  for (const tool of ['`/code-review`', '`differential-review`', '`ponytail-review`', 'is not installed']) assert.ok(createPlan.includes(tool), `review: ${tool}`);
+  for (const words of ['claude --bg -w <part>', 'worktree-<part>', 'report-$p.md', 'Never widen the permissions']) assert.ok(planning.includes(words), words);
+  for (const tool of ['`/code-review`', '`differential-review`', '`ponytail-review`', 'is not installed', 'with the Skill tool']) assert.ok(createPlan.includes(tool), `review: ${tool}`);
 });
 
 test('the opening of a stage is short and never explains the machinery (3.6.1)', () => {

@@ -88,7 +88,7 @@ Exceptions, because the panel and the hooks rely on them:
    else in Blueprint (not in get-context, create-plan or `/blueprint`).
 6. **Blueprint's plan wins over other planning, and only over planning.** A planning skill from
    another plugin never re-plans what Blueprint has planned or decided; it may still help *inside*
-   a stage (for example, writing the implementation plan of the `plan` phase). Every other plugin
+   a stage (the two plans of an implementation are `blueprint:implementation-planning`'s). Every other plugin
    is free in every phase (see "The boundary").
 7. **The decisions live in the same repository as the code.** Never move the code elsewhere "away
    from the decisions": parallel work only sees them when they sit next to the code. Two

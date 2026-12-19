@@ -29,8 +29,9 @@ written, or the parts touch the same files. Say it in one line and build the par
    ```
    git worktree add .claude/worktrees/<part> -b worktree-<part> int/<stage id>
    ```
-5. When `blueprint/` is **not** in git, copy `blueprint/plans/<stage id>.md` into
-   `.claude/worktrees/<part>/blueprint/plans/`: the session ticks that copy.
+5. When `blueprint/` is **not** in git, copy both plans, `blueprint/plans/<stage id>.md` and
+   `<stage id>--technical.md`, into `.claude/worktrees/<part>/blueprint/plans/`: the session reads
+   them there and ticks its copy.
 
 ## 2. Start
 
@@ -48,9 +49,11 @@ claude --bg -w <part> -n <part> --permission-mode auto --model <your model> "You
 
 ## 3. While they work
 
-- **Wait with one background command** that ends when every report
-  `.claude/worktrees/<part>/.claude/coordination/report-<part>.md` has a first line `STATUS: done` or
-  `STATUS: blocked`, or after 10 minutes; then look, and start it again if needed. Don't poll in the chat.
+- **Wait with one background command**, at most 10 minutes; then look, and start it again if needed.
+  Don't poll in the chat. With the Bash tool, for the parts `one` and `two`:
+  ```
+  for i in $(seq 30); do n=0; for p in one two; do grep -q '^STATUS: \(done\|blocked\)' .claude/worktrees/$p/.claude/coordination/report-$p.md 2>/dev/null && n=$((n+1)); done; [ $n -eq 2 ] && break; sleep 20; done
+  ```
 - After each wait run `claude agents --json`: a session `blocked` with no report is waiting for a
   permission. Tell the user in one line, with the command to open it: `claude attach <id>`.
 - `STATUS: blocked` → read what it needs. A shared file or an easy choice: do it on `int/<stage id>`
@@ -66,7 +69,8 @@ claude --bg -w <part> -n <part> --permission-mode auto --model <your model> "You
 3. Something wrong → tell the session what to fix, and check again.
 4. `git merge --no-ff worktree-<part>` on `int/<stage id>`, then the tests again.
 5. Carry its ticks from its copy into the main plain plan (the plan-guard refuses to leave `build`
-   otherwise).
+   otherwise). When `blueprint/` is in git, its copy is now an unsaved change that stops the closing:
+   `git -C .claude/worktrees/<part> checkout -- blueprint/`.
 
 Then go on as always: the `test`, `review` and `first_use` phases are yours, on the merged work.
 

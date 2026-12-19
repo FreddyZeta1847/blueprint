@@ -198,7 +198,7 @@ function copyLines(wt, plan) {
   if (stage.type !== 'implementation' || stage.phase !== 'build') return [];
   const rel = `blueprint/plans/${stage.id}.md`;
   if (fs.existsSync(path.join(wt.root, rel))) return [];
-  return [`[Blueprint] No copy of the plain plan in this folder (${rel}): you cannot tick your sub-tasks and must not write outside this folder. Tell the main session now (SendMessage, and your report), and keep building.`];
+  return [`[Blueprint] No copy of the plain plan in this folder (${rel}): you cannot tick your sub-tasks and must not write outside this folder. Say so in your report to the main session and stop.`];
 }
 
 /** What a child builds: its letters, and where the technical plan says how (3.9.0). */
@@ -208,7 +208,7 @@ function workLines(wt, plan) {
   const at = (dir, file) => path.join(dir, 'blueprint', 'plans', file);
   const letters = lettersOf(readText(at(wt.root, `${id}.md`)) || '', wt.name);
   if (!letters.length) return [];
-  const technical = [wt.main, wt.root].map((dir) => at(dir, `${id}--technical.md`)).find((f) => fs.existsSync(f));
+  const technical = [wt.root, wt.main].map((dir) => at(dir, `${id}--technical.md`)).find((f) => fs.existsSync(f));
   const how = technical ? ` How to build them, and the files you may touch, are in the same chapters of ${toPosix(technical)}.` : '';
   return [`[Blueprint] Your work: ${letters.join(', ')} of blueprint/plans/${id}.md (tick them in this folder).${how}`];
 }
