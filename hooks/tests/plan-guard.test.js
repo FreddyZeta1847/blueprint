@@ -293,6 +293,12 @@ test('a running stage that skipped the merge before 3.6.0 drops the skip and goe
   expectDecision(writePlan(q, planOf([impl({ status: 'in_progress', phase: 'first_use', skipped })])), 'deny', /mandatory and cannot be skipped/);
 });
 
+test('the first use is skipped only with a reason (3.9.0)', () => {
+  const p = setup(planOf([impl({ status: 'in_progress', phase: 'review' })]));
+  expectDecision(writePlan(p, planOf([impl({ status: 'in_progress', phase: 'integrate' })])), 'deny', /optional phase "first_use"/);
+  expectDecision(writePlan(p, planOf([impl({ status: 'in_progress', phase: 'integrate', skipped: [{ id: 'first_use', reason: 'only documents: nothing to use' }] })])), 'allow');
+});
+
 test('a broken done stage on disk is still refused at the next write (review round 1)', () => {
   const broken = impl({ id: 'broken', name: 'Broken', status: 'done', phase: 'build', topics: [{ name: 'Calendar', done: false }] });
   const p = setup(planOf([broken, impl({ status: 'in_progress', phase: 'build' })]));

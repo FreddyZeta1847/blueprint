@@ -26,7 +26,7 @@ Read a file **only when you get to it**; its path is next to this one.
 |---|---|
 | You make a plan, or change one (§1–6: best practices, stage types, how to propose it, the format of `plan.json`, re-planning) | `planning.md` |
 | An **implementation** stage enters a phase | `phases/<phase>.md` (`plan`, `build`, `test`, `review`, `first_use`, `integrate`) |
-| Something is wrong in an implementation stage, before the user's «publish» (§7, Corrections) | `phases/corrections.md` |
+| Something to fix or change in an implementation stage, before the user's «publish» (§7, Corrections) | `phases/corrections.md` |
 
 When `plan.json` moves an implementation stage to a new phase, a hook gives you that phase's rules in
 a message signed `[Blueprint]`, and again after a compaction: they are part of this skill, follow

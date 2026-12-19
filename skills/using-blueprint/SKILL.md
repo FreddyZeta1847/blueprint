@@ -26,7 +26,7 @@ Blueprint gives the **pipeline**: **context → plan → stages**.
      that shows up midway stops it: propose to continue with Blueprint;
    - **fits the existing plan** → re-planning: new topics or a new stage, before → after;
    - a **correction** to a stage not published yet («this didn't work», a screenshot) is no new
-     request: it goes back to build inside that stage (`blueprint:create-plan` §7, Corrections);
+     request: it is fixed inside that stage (`blueprint:create-plan` §7, Corrections);
    - **new work** (small, medium or a project) → the context card `blueprint/context.md`, confirmed
      by the user, then the plan.
 2. **Plan** (`blueprint:create-plan`). Stages, each of one type, with optional topics and
@@ -74,6 +74,9 @@ Two exceptions only:
 2. **Every new request goes through `blueprint:get-context` first**, even a small one. For a tiny
    request it takes one line; it is never a questionnaire. A correction to a stage not published
    yet is not a new request: it stays in that stage, with no card and no new plan.
+   **Small things asked while a stage is open** are no request either: a question gets its answer;
+   a change that is clear, low risk and touches no decision, no data and no contract is done at once
+   («small change, on it»), tested and committed. Plan and phase stay as they are.
 3. **Nothing is planned before the context card is confirmed, and no stage starts before its
    opening is confirmed.** The card is confirmed in `blueprint:get-context`; the opening is in
    `blueprint:create-plan` §7.

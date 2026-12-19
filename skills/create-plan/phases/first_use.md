@@ -10,3 +10,5 @@
   and repeatably (an API answers, a limit holds) is a `Test` line, not a check here. Graphics, UX
   and taste are the user's, at the check. Never give the user start-up instructions you have not
   run yourself.
+- **Skip it only when there is nothing to use** (documents, code tidied up that behaves as before),
+  with the reason in `skipped`. Little time or green tests are no reason.

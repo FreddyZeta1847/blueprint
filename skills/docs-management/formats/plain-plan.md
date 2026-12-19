@@ -87,5 +87,5 @@ Sette colonne, una per giorno, con i posti liberi di ogni corso.
 - The file is written in the `plan` phase in three moves (`blueprint:create-plan` §7): the skeleton
   (letters with title, plain words, `Test` line and session) for the user's OK; then the technical
   plan with the letters as its chapters; then the Tasks and sub-tasks. Then both complete plans go
-  to the user for the OK before the build. After that it changes only by ticks, by a correction's
-  new letter (no approval, `blueprint:create-plan` §7), or when the plan changes (say so to the user).
+  to the user for the OK before the build. After that it changes only by ticks, by the new letter
+  of a correction that is not small (no approval, `blueprint:create-plan` §7), or when the plan changes (say so to the user).

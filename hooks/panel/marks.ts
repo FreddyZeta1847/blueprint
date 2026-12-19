@@ -120,14 +120,6 @@ export function splitBarSvg(done: number, live: number, of: number, width = 360)
     (b > 0 ? `<rect x="${a}" y="1" width="${b}" height="8" rx="3" fill="${C.amber}"/>` : ''))
 }
 
-/** The countdown's ring: an amber arc for the part of the 30 seconds still left. */
-export function ringSvg(fraction: number): string {
-  const r = 7; const c = 2 * Math.PI * r
-  const left = Math.min(Math.max(fraction, 0), 1) * c
-  return doc(18, 18, `<circle cx="9" cy="9" r="${r}" fill="none" stroke="${C.line}" stroke-width="2"/>` +
-    `<circle cx="9" cy="9" r="${r}" fill="none" stroke="${C.amber}" stroke-width="2" stroke-dasharray="${left.toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 9 9)"/>`)
-}
-
 /** A topic's own small rail: one dot per phase of the discussion, done, current or to do. */
 export function topicRailSvg(states: PhaseState[]): string {
   // small dots read as shapes, not marks: no tick inside (it looked like «Ø»)

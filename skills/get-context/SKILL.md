@@ -20,8 +20,9 @@ for new work, writes them on one card and gets the user's yes. First read
 `blueprint:using-blueprint` (hard rules, plain language).
 
 **Not for corrections.** A problem with a stage that is not published yet («this didn't work», a
-screenshot, a test of the user's) skips this skill: no draft card, no re-planning. It goes back to
-build inside that stage (`blueprint:create-plan` §7, Corrections).
+screenshot, a test of the user's) skips this skill: no draft card, no re-planning. It is handled
+inside that stage (`blueprint:create-plan` §7, Corrections). The same for a question or a small,
+clear change asked while any stage is open: answer it, or do it, and go on.
 
 ## 1. What must be known
 

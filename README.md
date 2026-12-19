@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-3.8.2-1F4E8C?style=for-the-badge" />
+  <img src="https://img.shields.io/badge/version-3.9.0-1F4E8C?style=for-the-badge" />
   <img src="https://img.shields.io/badge/Claude_Code-Plugin-D97757?style=for-the-badge&logo=anthropic&logoColor=white" />
   <img src="https://img.shields.io/badge/Node.js-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" />
   <img src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white" />
@@ -129,9 +129,11 @@ The loops are in `data/loops.json`: which phases a stage goes through and what e
 | `quick_task` | a short, low-risk job |
 
 - **Context check**: every loop starts by asking whether Claude knows enough to do the stage alone.
-- **First use**: Claude starts the work with the instructions you will get and uses it, ticking concrete checks. Tests do not replace it.
-- **Check and publish**: you try the work. Until you say «publish», any problem goes back to build inside the same stage; «publish» merges it and, when the project has versions, releases it.
-- Along the way, red tests and review findings are fixed inside their own phase. Three rounds in a row with problems still open: Claude stops and calls you.
+- **First use**: Claude starts the work with the instructions you will get and uses it, ticking concrete checks. Tests do not replace it; it is skipped only when there is nothing to use.
+- **Check and publish**: you try the work. Until you say «publish», a small change is made at once, a bigger problem goes back to build inside the same stage; «publish» merges it and, when the project has versions, releases it.
+- **On its own**: once you approve the plan, Claude goes from build to first use without stopping. Along the way, red tests and review findings are fixed inside their own phase.
+- **Review**: three rounds at most. If the third still finds a serious problem, Claude stops and calls you.
+- **Small requests**: a question, another button, a small bug do not touch the plan. Claude does them and goes on; what changes a decision, the data or the plan waits for your OK.
 
 </details>
 
