@@ -217,6 +217,22 @@ test('with the copy, or outside the build phase, the warning is silent', () => {
   assert.doesNotMatch(contextOf(runHook('orientation.js', start(other.wt))), /No copy/);
 });
 
+test('a child is told its letters and where the technical plan is (3.9.0)', () => {
+  const { main, wt } = child();
+  const plain = '# Piano\n\n## Raccolta\n### A. Uno\n### C. Tre\n\n## **Pannello**\n### B. Due\n';
+  write(path.join(wt, 'blueprint', 'plans', 'raccolta-e-pannello.md'), plain);
+  const before = contextOf(runHook('orientation.js', start(wt)));
+  assert.match(before, /Your work: A, C of blueprint\/plans\/raccolta-e-pannello\.md/);
+  assert.doesNotMatch(before, /--technical/, 'no technical plan: none is named');
+  const technical = write(path.join(main, 'blueprint', 'plans', 'raccolta-e-pannello--technical.md'), '# x\n');
+  const ctx = contextOf(runHook('orientation.js', start(wt)));
+  assert.ok(ctx.includes(technical.split(path.sep).join('/')), ctx);
+  assert.ok(withoutRules(ctx).length <= 1500);
+  const own = write(path.join(wt, 'blueprint', 'plans', 'raccolta-e-pannello--technical.md'), '# x\n');
+  assert.ok(contextOf(runHook('orientation.js', start(wt))).includes(own.split(path.sep).join('/')), 'its own copy first: no reading outside its folder');
+  assert.doesNotMatch(contextOf(runHook('orientation.js', start(main))), /Your work/);
+});
+
 test('the main session sees no child line and no warning', () => {
   const { main } = child();
   const ctx = contextOf(runHook('orientation.js', start(main)));

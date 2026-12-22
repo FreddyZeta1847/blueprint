@@ -26,9 +26,11 @@ Read a file **only when you get to it**; its path is next to this one.
 |---|---|
 | You make a plan, or change one (§1–6: best practices, stage types, how to propose it, the format of `plan.json`, re-planning) | `planning.md` |
 | An **implementation** stage enters a phase | `phases/<phase>.md` (`plan`, `build`, `test`, `review`, `first_use`, `integrate`) |
-| Something is wrong in an implementation stage, before the user's «publish» (§7, Corrections) | `phases/corrections.md` |
+| The build of a stage with `independent_parts` starts | `../implementation-planning/parallel.md` |
+| Something to fix or change in an implementation stage, before the user's «publish» (§7, Corrections) | `phases/corrections.md` |
 
-When `plan.json` moves an implementation stage to a new phase, a hook gives you that phase's rules in
+Change `plan.json` only with Write or Edit, never from the shell: the hooks check and answer only those.
+When it moves an implementation stage to a new phase, a hook gives you that phase's rules in
 a message signed `[Blueprint]`, and again after a compaction: they are part of this skill, follow
 them. If the message did not come, or names a file, read the file yourself before working.
 
@@ -43,7 +45,7 @@ ask yourself *"Do I have enough context to carry out this stage on my own?"* Loo
 written decisions, the stage's notes, the code. How often the answer is "no" depends on the type:
 - **discussion** — rarely: the discussion itself is where the context comes from;
 - **implementation** — sometimes (a decision missing, code you don't know); the stage always has
-  its own implementation plan anyway (the `plan` phase);
+  its own technical plan anyway (the `plan` phase);
 - **quick task** — sometimes: how the user wants it done, parameters someone gave them;
 - **delivery** — almost always: who it is for, the format, the message, the limits.
 
@@ -93,7 +95,7 @@ prescribes it and never limits it: any plugin, skill or agent can serve any phas
 
 ### Phases (not Blueprint)
 
-The phases run in order, with the tools chosen at the opening. A discussion stage runs its phases
+The phases run in order, with the tools at hand. A discussion stage runs its phases
 through `blueprint:topic-discussion`. Blueprint only records each move:
 - move the `phase` forward **one phase at a time**, as soon as the phase has produced what the loop
   says it `produces`;
@@ -110,7 +112,7 @@ through `blueprint:topic-discussion`. Blueprint only records each move:
   user's to make); if it changes later stages, propose the re-planning
   (§6);
 - every stage type records the choices it settles (a quick task's parameters, the direction a
-  delivery's feedback rounds converge on) in the same place: decisions folder, single decisions file
+  delivery's feedback rounds converge on) in the same place: the decisions folder
   or the card (`blueprint:docs-management` §1). A choice that lives only in the chat is lost;
 - anything the user must judge by looking (a mockup, a page, a design) is shown as **real images**
   or a running page, never only described in words; the user's OK counts only on what they saw;

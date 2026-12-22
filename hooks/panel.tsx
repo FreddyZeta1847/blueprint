@@ -28,7 +28,6 @@ import { sessionsSummary } from './panel/sessions-data'
 import { registerStatusWriter } from './panel/status-writer'
 import { registerTestRecorder } from './panel/checks'
 import { registerActivity } from './panel/activity'
-import { autoFix, howMany, markStart } from './panel/reviews'
 
 const PANE = 'blueprint'
 const REFRESH_MS = 5000
@@ -43,8 +42,6 @@ let lang: Lang = 'en'
 let lastPlan: PlanModel | null = null
 let unreadable = false
 let summary: SessionsSummary = { kids: 0, blocked: [] }
-// The review's countdown (findings open, seconds left): while it runs the panel refreshes every second.
-let countdown: { open: number; seconds: number } | null = null
 
 const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '')
 
@@ -86,9 +83,6 @@ async function refresh($: any, options: any): Promise<void> {
   else if (!hasPlanFile) lastPlan = null
   if (moved && lastPlan && options?.autoOpen !== false) openTries = 24
   await updateStatus($)
-  markStart(await $.clock.now()) // a review round already there now waits for a press
-  countdown = await autoFix($, main, lastPlan, lang).catch(() => null)
-  if (countdown) await $.ui.status(tr(lang, 'statusFix', { what: howMany(lang, countdown.open), s: countdown.seconds }))
   await notifyIfYourTurn($, options)
   await tryAutoOpen($)
   void update($, tick, n => (n + 1) % 1_000_000)
@@ -147,7 +141,6 @@ export const register: Register = (on, options) => {
     })
     await refresh($, options) // finds where the session works, reads the plan, opens the pane if wanted
     $.clock.every(REFRESH_MS, () => void refresh($, options))
-    $.clock.every(1000, () => { if (countdown) void refresh($, options) })
     return result
   })
 

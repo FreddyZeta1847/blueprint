@@ -75,7 +75,7 @@ test('in a worktree without its own folder it finds the main one', () => {
 test('collect: readable names, groups in order, only Markdown', () => {
   const dir = project({
     'context.md': '# Context — palestra\n', 'decisions.md': '# D\n', 'ripresa.md': '# Dove siamo\n', 'senza-titolo.md': 'testo',
-    'plans/soci.md': '# Piano\n', 'soci-piano-tecnico.md': '# x\n', 'plans/soci--tecnico.md': '# x\n', 'plans/altra.md': '# Piano — Altra\n',
+    'plans/soci.md': '# Piano\n', 'soci-piano-tecnico.md': '# x\n', 'plans/soci--tecnico.md': '# x\n', 'plans/soci--technical.md': '# x\n', 'plans/altra.md': '# Piano — Altra\n',
     'decisions/_index.md': '# i', 'decisions/foundations/DB/DB.md': '# DB', 'decisions/foundations/DB/DB--details.md': '# d',
     'decisions/contracts/API.md': '# API', 'decisions/sections/LOGIN/LOGIN.md': '# LOGIN', 'reports/misure.md': '# Le misure',
     'notes.json': '{}',
@@ -86,17 +86,23 @@ test('collect: readable names, groups in order, only Markdown', () => {
     ['decisions.md', 'Decisioni', 'Progetto'],
     ['ripresa.md', 'Dove siamo', 'Progetto'],
     ['senza-titolo.md', 'Senza titolo', 'Progetto'],
-    ['plans/soci.md', 'Sito dei soci', 'Piani'],
-    ['soci-piano-tecnico.md', 'Sito dei soci: piano tecnico', 'Piani'],
-    ['plans/soci--tecnico.md', 'Sito dei soci: piano tecnico', 'Piani'],
-    ['plans/altra.md', 'Piano — Altra', 'Piani'],
     ['decisions/foundations/DB/DB.md', 'DB', 'Scelte di fondo'],
     ['decisions/foundations/DB/DB--details.md', 'DB: dettagli', 'Scelte di fondo'],
     ['decisions/contracts/API.md', 'API', 'Contratti'],
     ['decisions/sections/LOGIN/LOGIN.md', 'LOGIN', 'Sezioni'],
+    ['plans/soci.md', 'Sito dei soci', 'Piani'],
+    ['soci-piano-tecnico.md', 'Sito dei soci: piano tecnico', 'Piani'],
+    ['plans/soci--technical.md', 'Sito dei soci: piano tecnico', 'Piani'],
+    ['plans/soci--tecnico.md', 'Sito dei soci: piano tecnico', 'Piani'],
+    ['plans/altra.md', 'Piano — Altra', 'Piani'],
     ['reports/misure.md', 'Le misure', 'Reports'],
     ['decisions/_index.md', 'Mappa dei file', 'Di servizio'],
   ]);
+});
+
+test('collect: a technical plan is marked, so its boxes are not counted as work to do (3.9.0)', () => {
+  const pages = collect(project({ 'plans/soci.md': '- [x] a\n', 'plans/soci--technical.md': '- [ ] a\n', 'soci-piano-tecnico.md': '- [ ] a\n', 'altro--technical.md': '- [ ] a\n' }), 'it');
+  assert.deepEqual(pages.filter((p) => p.technical).map((p) => p.path), ['soci-piano-tecnico.md', 'plans/soci--technical.md']);
 });
 
 test('collect: the plans follow the stages, not the alphabet', () => {

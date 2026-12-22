@@ -1,8 +1,9 @@
 # Phase `review` (implementation)
 
-In `review` the main
-session runs the review tools chosen at the opening, by an agent that did not write the code,
-writes what they found to `blueprint/reviews/<stage id>.json` (format in
-`blueprint:docs-management`) and stops: the user fixes them from the panel, or the panel sends
-them by itself 30 seconds later. After fixing, run the tools again and write the next round. The
-review is done when a round finds nothing.
+Reviewed by an agent that did not write the code, which runs with the Skill tool `/code-review`
+(everyone has it), `differential-review` (security) and `ponytail-review` (unneeded code); if one
+of the last two is not installed, a separate agent looks for that. Write the findings to
+`blueprint/reviews/<stage id>.json` (format: docs-management `formats/reviews.md`), fix them **at once,
+without asking**, run the tests and the review again, write the next round. **Three rounds at most**,
+fewer when one finds nothing. In the third a **high** finding stays `open`: stop and call the user; the
+others are fixed, the tests run again and the stage goes on. At the handover say what it found.

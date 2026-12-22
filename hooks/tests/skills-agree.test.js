@@ -41,6 +41,7 @@ const TEXTS = {
   panel: read('hooks/panel/text.ts'),
   using: read('skills/using-blueprint/SKILL.md'),
   discussion: read('skills/topic-discussion/SKILL.md'),
+  planning: readAll('implementation-planning'),
 };
 
 /** Sentences that described the loop before 3.6.0: none may come back. */
@@ -84,6 +85,13 @@ const OLD = [
   ['panel', 'scelta e opzioni scartate da ciò che ha scritto'],
   ['panel', 'the choice and the rejected options from what it wrote'],
   // before 3.7.1 the formats were further down in the same file
+  // before 3.9.0 the review waited for a press or 30 seconds, and every change made the same round
+  ['createPlan', 'the panel sends them by itself'],
+  ['createPlan', 'The round is always the same'],
+  ['docs', '30 seconds later'],
+  ['readme', 'Three rounds in a row with problems still open'],
+  ['createPlan', 'whatever tool the user uses'],
+  ['using', 'is decided at the opening. ##'],
   ['docs', 'format below)'],
   ['docs', 'Format below'],
   ['createPlan', '(implementation) Then work by sub-tasks'],
@@ -121,11 +129,33 @@ test('the skills and the README say what the loop says (3.6.0)', () => {
   assert.ok(TEXTS.readme.includes('when the project has versions'), 'README: a release only when the project has versions');
   assert.ok(TEXTS.getContext.includes('**Not for corrections.**'), 'get-context: corrections skip it');
   assert.ok(TEXTS.createPlan.includes('Three rounds in a row with the problem still there'), 'create-plan: one stop rule');
-  assert.ok(TEXTS.readme.includes('Three rounds in a row with problems still open'), 'README: the same stop rule');
   assert.ok(TEXTS.createPlan.includes('A red test or a review finding is fixed inside its own phase'), 'create-plan: tests and reviews keep their own loop');
   assert.ok(TEXTS.createPlan.includes('A stage in `test` or `review` does not go back'), 'create-plan: re-planning from test or review is built in place');
   assert.ok(TEXTS.docs.includes('`build`, `test` or `review` phase'), 'docs-management: test runs count in review too');
   assert.ok(TEXTS.readme.includes('red tests and review findings are fixed inside their own phase'), 'README: the same');
+});
+
+test('from the approved plan to the first use Claude goes on by itself; a small change makes no new round (3.9.0)', () => {
+  assert.ok(TEXTS.createPlan.includes('the work goes on by itself'), 'create-plan: no stop between the phases');
+  assert.ok(TEXTS.createPlan.includes('**Three rounds at most**'), 'create-plan: the review ends at the third round');
+  assert.ok(TEXTS.readme.includes('three rounds at most'), 'README: the same');
+  assert.ok(TEXTS.createPlan.includes('**Small: just do it, in the phase you are in.**'), 'create-plan: a small change');
+  assert.ok(TEXTS.using.includes('**Small things asked while a stage is open**'), 'using-blueprint: in every type of stage');
+  assert.ok(TEXTS.createPlan.includes('**Under git, commit often**'), 'create-plan: no work left uncommitted');
+  const { optional, when } = LOOPS.implementation.phases.find((p) => p.id === 'first_use');
+  assert.ok(optional && when.includes('nothing a person could use'), 'loops.json: the first use is skipped only with nothing to use');
+});
+
+test('Blueprint plans and builds in parallel with no other plugin (3.9.0)', () => {
+  const { planning, createPlan, using, readme } = TEXTS;
+  assert.ok(!/superpowers:/.test(planning + createPlan + using), 'no skill of another plugin is needed');
+  const licence = read('skills/implementation-planning/LICENSE-superpowers.txt');
+  assert.ok(licence.includes('Copyright (c) 2025 Jesse Vincent') && licence.includes('shall be included'), 'the MIT notice travels with the skill');
+  assert.ok(readme.includes('LICENSE-superpowers.txt'), 'README: the credit');
+  for (const [name, text] of [['create-plan', createPlan], ['using-blueprint', using]]) assert.ok(text.includes('blueprint:implementation-planning'), name);
+  assert.ok(planning.includes('<stage id>--technical.md') && createPlan.includes('<stage id>--technical.md'), 'one place for the technical plan');
+  for (const words of ['claude --bg -w <part>', 'worktree-<part>', 'report-$p.md', 'Never widen the permissions']) assert.ok(planning.includes(words), words);
+  for (const tool of ['`/code-review`', '`differential-review`', '`ponytail-review`', 'is not installed', 'with the Skill tool']) assert.ok(createPlan.includes(tool), `review: ${tool}`);
 });
 
 test('the opening of a stage is short and never explains the machinery (3.6.1)', () => {

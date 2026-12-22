@@ -41,6 +41,16 @@ test('a new phase in plan.json brings its rules, signed', () => {
   assert.match(said, /\*\*Corrections\.\*\*/);
 });
 
+test('a phase moved from the shell brings its rules too (3.9.0)', () => {
+  const dir = project();
+  planOf(dir, stageAt('test'));
+  const s = newSession();
+  const ran = (command) => contextOf(runHook('file-watcher.js', { session_id: s, hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command }, cwd: dir }));
+  assert.equal(ran('ls'), '');
+  assert.match(ran("sed -i 's/build/test/' blueprint/plan.json"), /is in «test»/);
+  assert.equal(ran('cat blueprint/plan.json'), '', 'once');
+});
+
 test('the rules come once per session and phase', () => {
   const dir = project();
   const s = newSession();
@@ -96,6 +106,14 @@ test('from a worktree without its own blueprint/, the main plan\'s moves bring t
   assert.match(wrote(makeWorktree(dir, 'altro'), file, newSession()), /is in «build»/);
 });
 
+test('a session that builds one part never gets the phases of the main session (review round 3)', () => {
+  const { dir } = makeProject({ vault: null, git: true });
+  const file = planOf(dir, { ...stageAt('build'), independent_parts: ['Area admin', 'Email'] });
+  const ran = (cwd) => contextOf(runHook('file-watcher.js', { session_id: newSession(), hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'cat blueprint/plan.json' }, cwd }));
+  assert.match(ran(dir), /is in «build»/);
+  assert.equal(wrote(makeWorktree(dir, 'area-admin'), file, newSession()), '');
+});
+
 test('every phase that has rules fits by itself', () => {
   for (const { id } of loadLoops().types.implementation.phases) {
     if (id === 'clarify') assert.equal(rulesOf(stageAt(id)), '');
@@ -135,7 +153,31 @@ test('a child is told the rules of the phase it builds in', () => {
   const { dir } = makeProject({ vault: null, git: true });
   planOf(dir, stageAt('build', { independent_parts: ['Area admin'], topics: [{ name: 'Area admin', done: false }] }));
   const child = makeWorktree(dir, 'area-admin');
-  assert.match(started(child, newSession(), 'startup'), /a child ticks its own section in its own folder/);
+  assert.match(started(child, newSession(), 'startup'), /A child ticks its own section in its own folder/);
+});
+
+test('a child gets its own rules whole, not the main session\'s (3.9.0)', () => {
+  const { dir } = makeProject({ vault: null, git: true });
+  planOf(dir, stageAt('build', { independent_parts: ['Area admin'], topics: [{ name: 'Area admin', done: false }] }));
+  const said = started(makeWorktree(dir, 'area-admin'), newSession(), 'startup');
+  assert.match(said, /STATUS: blocked/, 'how it reports');
+  assert.doesNotMatch(said, /\*\*Corrections\.\*\*|parallel\.md|read `[^`]*child\.md/);
+});
+
+test('the main session is told to read parallel.md only when it builds independent parts (3.9.0)', () => {
+  const dir = project();
+  const parts = { independent_parts: ['Calendario', 'Area admin'] };
+  const said = wrote(dir, planOf(dir, stageAt('build', parts)), newSession());
+  const file = /before building them read `([^`]+parallel\.md)`/.exec(said)[1];
+  assert.ok(fs.existsSync(file), file);
+  assert.match(said, /\*\*Corrections\.\*\*/, 'the rules of the build still arrive whole');
+  assert.doesNotMatch(wrote(dir, planOf(dir, stageAt('build')), newSession()), /parallel\.md/);
+  assert.doesNotMatch(wrote(dir, planOf(dir, stageAt('plan', parts)), newSession()), /before building them/);
+});
+
+test('the plan phase names the skill that writes the plans (3.9.0)', () => {
+  const dir = project();
+  assert.match(wrote(dir, planOf(dir, stageAt('plan')), newSession()), /Use `blueprint:implementation-planning`/);
 });
 
 test('no session id: told every time rather than never', () => {

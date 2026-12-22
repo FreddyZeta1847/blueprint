@@ -10,6 +10,7 @@
  *     lives; and, when the current stage is still `todo`, the "not opened yet" instruction;
  *   - with a decisions folder (blueprint/decisions/, or a legacy vault-<project>/): the discussion to resume
  *     (_current-task.md) and a capped digest of confirmed one-way decisions;
+ *   - with decisions still in blueprint/decisions.md: propose the folder (3.9.0, lib/single-file.js);
  *   - the context card (blueprint/context.md, lib/card.js): a draft (no `Confirmed:` line) → resume
  *     get-context, with its open points; confirmed but no plan yet → go on with create-plan;
  *   - no plan and no card: one line — every new request starts with get-context (a tiny one: one
@@ -18,7 +19,8 @@
  *   - in a linked worktree (lib/common.js worktreeOf): a child always reads the main folder's live
  *     plan; any other worktree its own plan, else the main folder's. A child session is a worktree named after a part of the
  *     stage built in parallel: one line says so and, while it builds without its copy of the plain
- *     plan, one line tells it to warn the main session (it cannot write outside its folder). Any
+ *     plan, one line tells it to warn the main session (it cannot write outside its folder); with
+ *     the copy, one line names its letters and the technical plan (3.9.0). Any
  *     other worktree (the main session opened in one) only learns where the plan is;
  *   - apart from that budget, the rules of the phase an implementation stage is in (3.7.1,
  *     lib/phase-rules.js): a compaction takes them away, so they are told again after it.
@@ -34,6 +36,8 @@ const path = require('path');
 const { readStdinJson, projectDirOf, findVaultRoot, blueprintDirOf, worktreeOf, slug, readPlan, relInside, readText, readJson, toPosix } = require('./lib/common');
 const { loadLoops, currentStage } = require('./lib/plan');
 const { readCard, openList } = require('./lib/card');
+const { lettersOf } = require('./lib/parts');
+const { moveNote } = require('./lib/single-file');
 const { deliver, ROOM } = require('./lib/phase-rules');
 
 const BUDGET = 1500;
@@ -101,7 +105,7 @@ function planLines(projectDir, plan, where = 'blueprint/plan.json', focus = null
 function resumeHint(vaultRoot, vaultName) {
   const text = readText(path.join(vaultRoot, '_current-task.md'));
   if (!text) return [];
-  const body = text.replace(/^---[\s\S]*?---\s*/, '').trim();
+  const body = text.replace(/^---[\s\S]*?---\s*/, '').trim().replace(/^# Current Task$/, ''); // the scaffold's bare title is no discussion
   if (!body) return [];
   const heading = (body.match(/^#+\s*(.+)$/m) || [])[1];
   return [`Open discussion to resume: ${vaultName}/_current-task.md${heading ? ` (${heading.slice(0, 80)})` : ''}`];
@@ -196,7 +200,19 @@ function copyLines(wt, plan) {
   if (stage.type !== 'implementation' || stage.phase !== 'build') return [];
   const rel = `blueprint/plans/${stage.id}.md`;
   if (fs.existsSync(path.join(wt.root, rel))) return [];
-  return [`[Blueprint] No copy of the plain plan in this folder (${rel}): you cannot tick your sub-tasks and must not write outside this folder. Tell the main session now (SendMessage), keep building, and write your report inside this folder.`];
+  return [`[Blueprint] No copy of the plain plan in this folder (${rel}): you cannot tick your sub-tasks and must not write outside this folder. Say so in your report to the main session and stop.`];
+}
+
+/** What a child builds: its letters, and where the technical plan says how (3.9.0). */
+function workLines(wt, plan) {
+  if (!isChild(wt, plan)) return [];
+  const { id } = parallelStage(plan);
+  const at = (dir, file) => path.join(dir, 'blueprint', 'plans', file);
+  const letters = lettersOf(readText(at(wt.root, `${id}.md`)) || '', wt.name);
+  if (!letters.length) return [];
+  const technical = [wt.root, wt.main].map((dir) => at(dir, `${id}--technical.md`)).find((f) => fs.existsSync(f));
+  const how = technical ? ` How to build them, and the files you may touch, are in the same chapters of ${toPosix(technical)}.` : '';
+  return [`[Blueprint] Your work: ${letters.join(', ')} of blueprint/plans/${id}.md (tick them in this folder).${how}`];
 }
 
 // ---------------------------------------------------------------- assembly
@@ -219,8 +235,9 @@ function planFor(projectDir) {
 function phaseRules(input, projectDir, room) {
   const { wt, plan } = planFor(projectDir);
   if (!plan || plan.unreadable) return [];
-  const stages = isChild(wt, plan) ? [parallelStage(plan)] : plan.stages;
-  const options = { session: input && input.session_id, dir: projectDir, always: !input || input.source !== 'resume', room };
+  const child = isChild(wt, plan);
+  const stages = child ? [parallelStage(plan)] : plan.stages;
+  const options = { session: input && input.session_id, dir: projectDir, always: !input || input.source !== 'resume', room, child };
   return deliver(stages, { ...options, prefix: '[Blueprint] ' });
 }
 
@@ -231,9 +248,10 @@ function buildContext(projectDir) {
   let lines = [];
   const where = planDir === projectDir ? undefined : `${toPosix(planDir)}/blueprint/plan.json`;
   const focus = isChild(wt, plan) ? parallelStage(plan) : null;
-  try { if (plan) lines = [...worktreeLines(wt, own, plan), ...planLines(planDir, plan, where, focus), ...copyLines(wt, plan)]; } catch { lines = []; }
+  try { if (plan) lines = [...worktreeLines(wt, own, plan), ...planLines(planDir, plan, where, focus), ...copyLines(wt, plan), ...workLines(wt, plan)]; } catch { lines = []; }
   if (vaultRoot) lines.push(...vaultLines(projectDir, vaultRoot, Boolean(plan)));
   try { lines.push(...cardLines(projectDir, Boolean(plan), Boolean(plan || vaultRoot))); } catch { /* never fail the session */ }
+  try { if (!focus) lines.push(...moveNote(projectDir).map((note) => `[Blueprint] ${note}`)); } catch { /* never fail the session */ }
   const fixed = lines.join('\n');
   let digest = [];
   try { if (vaultRoot) digest = digestLines(vaultRoot, BUDGET - fixed.length - 1); } catch { digest = []; }

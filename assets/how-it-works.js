@@ -2,7 +2,8 @@
  * Draws the README's «How it works» picture, twice: how-it-works.svg (wide) and how-it-works-phone.svg
  * (tall, for narrow screens). It tells what happens from a request to a plan, the loop of the stages,
  * and the loop of each type of stage, read from data/loops.json: which phases, which wait for the
- * user, and where implementation goes back. Each SVG is complete by itself (GitHub loads nothing for it): the reader's
+ * user, and where implementation goes back; last, an implementation up close: the two plans, the
+ * sessions in parallel, the merge and what follows (3.9.0). Each SVG is complete by itself (GitHub loads nothing for it): the reader's
  * fonts are inside, and the dots move with SMIL unless the person asked for less motion.
  *
  * - draw() → { wide, phone }, the two texts. Run by itself it writes them: node assets/how-it-works.js
@@ -105,9 +106,33 @@ function wideRail(loops, [id, title, sub], y, i) {
 
 const legend = (x, y) => `<circle cx="${x}" cy="${y - 8}" r="10" fill="${C.you}"/>${text(x + 20, y - 1, 'waits for you', { size: 20, fill: C.you })}`;
 
+const INSIDE = {
+  plans: ['Two plans', ['plain: A, B…', 'technical: A1, A2…'], 'you confirm'],
+  merge: ['Main session', ['checks each part', 'and merges it']],
+  then: [['Test', ['every group,', 'on the merged work']], ['Review', ['fixes at once,', '3 rounds at most']], ['First use', ['Claude uses it', 'like a person']], ['Check & publish', ['you try it'], 'you say «publish»']],
+};
+
+/** An implementation up close (3.9.0): one background session per independent part, then the rest by itself. */
+function wideInside(y) {
+  const [top, row] = [y + 92, y + 372];
+  const then = INSIDE.then.map(([t, subs, you], i) => sheet(64 + i * 281, row, 229, 124, t, subs, you) + (i ? arrow(`M${64 + i * 281 - 52} ${row + 62}H${64 + i * 281 - 10}`) : ''));
+  const way = (s) => `M284 ${top + 96}H330V${s}H392`;
+  const on = (s) => `M692 ${s}H738V${top + 96}H790`;
+  return [
+    text(64, y, 'Inside an implementation', { size: 32, cls: 't' }), text(64, y + 34, 'after your OK on the plans it goes on by itself, up to your check', { fill: C.soft }),
+    sheet(64, top + 36, 220, 120, ...INSIDE.plans), arrow(way(top + 42)), arrow(way(top + 150)),
+    sheet(402, top, 290, 84, 'Session · part A', 'its own folder and branch'), sheet(402, top + 108, 290, 84, 'Session · part B', 'ticks, tests, report'),
+    text(547, top + 220, 'one part only: one session', { size: 19, at: 'middle', fill: C.soft }),
+    arrow(on(top + 42)), arrow(on(top + 150)), sheet(800, top + 36, 336, 120, ...INSIDE.merge),
+    arrow(`M968 ${top + 156}V${row - 34}H178V${row - 10}`), ...then,
+    ...[top + 42, top + 150].map((s) => run(`${way(s)}H692H738V${top + 96}H968V${row - 34}H178V${row + 62}H1021`, 14, 8)),
+    text(64, row + 226, 'You ask for something midway', { size: 26, cls: 't' }), ghost(490, row + 176, 280, 84, 'A small request', 'done at once, the plan stays'), sheet(806, row + 176, 330, 84, 'Re-plan', 'before → after', 'you confirm'),
+  ];
+}
+
 function wide(loops) {
   const rails = TYPES.map((t, i) => wideRail(loops, t, [1228, 1432, 1560, 1690][i], i));
-  return svg(1200, 1790, [...wideStart(), ...wideCircuit(), text(64, 1120, 'The loop of each type', { size: 32, cls: 't' }), legend(1008, 1120), ...rails]);
+  return svg(1200, 2530, [...wideStart(), ...wideCircuit(), text(64, 1120, 'The loop of each type', { size: 32, cls: 't' }), legend(1008, 1120), ...rails, ...wideInside(1850)]);
 }
 
 // ---------------------------------------------------------------- the tall one, for phones
@@ -152,9 +177,24 @@ function phoneRail(loops, [id, title], x, y, i) {
   return [text(x - 22, y, title, { size: 24, cls: 't' }), line(d, 5), ...stops, ...back, why, each, run(d, 5 + phases.length * 0.6, 6, i * 0.7)].join('');
 }
 
+function phoneInside(y) {
+  const top = y + 206;
+  const down = (from, to) => arrow(`M240 ${from}V${to}`);
+  const then = [INSIDE.merge, ...INSIDE.then].map(([t, subs, you], i) => down(top + (i ? 142 + i * 142 : 116), top + 172 + i * 142) + sheet(98, top + 182 + i * 142, 284, 100, t, subs, you));
+  const low = top + 182 + 5 * 142 + 34;
+  return [
+    text(24, y, 'Inside an implementation', { size: 28, cls: 't' }), text(24, y + 30, 'after your OK on the plans it goes on', { size: 19, fill: C.soft }), text(24, y + 54, 'by itself, up to your check', { size: 19, fill: C.soft }),
+    sheet(98, y + 68, 284, 108, ...INSIDE.plans), arrow(`M126 ${y + 176}V${top - 8}`), arrow(`M354 ${y + 176}V${top - 8}`),
+    sheet(24, top, 208, 92, 'Session', ['part A, its own', 'folder and branch']), sheet(248, top, 208, 92, 'Session', ['part B: ticks,', 'tests, report']),
+    line(`M126 ${top + 92}V${top + 116}H354V${top + 92}`), text(256, top + 148, 'one part: one session', { size: 18, fill: C.soft }),
+    ...then, text(24, low, 'You ask for something midway', { size: 24, cls: 't' }),
+    ghost(24, low + 24, 208, 96, 'Small request', 'done at once'), sheet(248, low + 24, 208, 96, 'Re-plan', 'before → after', 'you confirm'),
+  ];
+}
+
 function phone(loops) {
   const at = [[48, 1740], [288, 1740], [48, 2360], [288, 2360]];
-  return svg(480, 2720, [...phoneStart(), ...phoneCircuit(), text(24, 1654, 'The loop of each type', { size: 28, cls: 't' }), legend(34, 1694), ...TYPES.map((t, i) => phoneRail(loops, t, ...at[i], i))]);
+  return svg(480, 4090, [...phoneStart(), ...phoneCircuit(), text(24, 1654, 'The loop of each type', { size: 28, cls: 't' }), legend(34, 1694), ...TYPES.map((t, i) => phoneRail(loops, t, ...at[i], i)), ...phoneInside(2780)]);
 }
 
 // ---------------------------------------------------------------- the file
@@ -167,7 +207,7 @@ function style() {
 function svg(w, h, parts) {
   const head = (id, color) => `<marker id="${id}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${color}"/></marker>`;
   const defs = `<defs>${style()}<pattern id="g" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="${C.grid}"/></pattern>${head('m', C.line)}${head('y', C.you)}</defs>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img"><title>How Blueprint works: from a request to a plan, the loop of the stages, and the loop of each type of stage</title>${defs}<rect width="${w}" height="${h}" fill="${C.bg}"/><rect width="${w}" height="${h}" fill="url(#g)"/>\n${parts.join('\n')}\n</svg>\n`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img"><title>How Blueprint works: from a request to a plan, the loop of the stages, the loop of each type of stage, and an implementation up close</title>${defs}<rect width="${w}" height="${h}" fill="${C.bg}"/><rect width="${w}" height="${h}" fill="url(#g)"/>\n${parts.join('\n')}\n</svg>\n`;
 }
 
 function draw(loops = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'loops.json'), 'utf8')).types) {

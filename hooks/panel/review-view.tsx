@@ -1,20 +1,18 @@
 /*
  * The review phase of an open implementation stage (stages «Test e revisione» and «Il pannello come
- * cruscotto», mockup «revisione» direction 2): an amber banner while findings are open (how many,
- * the seconds left before they are fixed by themselves, a ring that empties, «Correggi tutto
- * ora»); then a small dashboard over every round so far — «12 problemi in 2 giri», a bar fixed /
- * open, how many per severity, and per tool a bar of what it found (grey in past rounds, amber in
- * this one); then the open findings from the most severe down (severity as three bars and a word,
- * «trovato da», «Correggi»); the fixed ones behind a button. A round already there when the
- * session started has no countdown: it waits for a press. Three rounds in a row with findings still
- * open say it is the user's turn and offer no button (a clean round starts the count again); before the first round, one line saying so.
+ * cruscotto», mockup «revisione» direction 2): an amber banner with «Correggi tutto ora» while
+ * findings wait for the user (`open`; after three rounds it says so); then a small dashboard over
+ * every round so far — «12 problemi in 2 giri», a bar fixed / open, how many per severity, and per
+ * tool a bar of what it found (grey in past rounds, amber in this one); then the findings not fixed
+ * from the most severe down (severity as three bars and a word, «trovato da», «Correggi» on the
+ * open ones); the fixed ones behind a button. Before the first round, one line saying so.
  * Data and sending: reviews.ts.
  */
 import type { StageModel, ViewCtx } from './types'
-import { C, ringSvg, severitySvg, splitBarSvg } from './marks'
+import { C, severitySvg, splitBarSvg } from './marks'
 import { tr } from './text'
 import { atom, read, update } from 'claude-code'
-import { AUTO_FIX_MS, allFindings, howMany, openOnes, readReviews, secondsLeft, sendFixes, stuck, type Finding, type Reviews } from './reviews'
+import { allFindings, howMany, openOnes, readReviews, sendFixes, stuck, type Finding, type Reviews } from './reviews'
 
 const ORDER = { high: 0, medium: 1, low: 2 }
 const LEVELS = ['high', 'medium', 'low'] as const
@@ -89,14 +87,13 @@ function Dashboard(ctx: ViewCtx, r: Reviews, all: Found[]) {
 }
 
 export async function ReviewResults($: any, ctx: ViewCtx, stage: StageModel) {
-  const { Box, Text, Button, Svg } = ctx.el
+  const { Box, Text, Button } = ctx.el
   const r = await readReviews($, ctx.main, stage.id)
   // no findings file yet: in the review phase the tools are still running; elsewhere it has not started
   if (!r) return <Text wrap="wrap" dimColor>{tr(ctx.lang, stage.phase === 'review' && stage.status === 'in_progress' ? 'reviewRunning' : 'reviewNotYet')}</Text>
   const open = openOnes(r).length
   const sent = r.findings.filter(f => f.status === 'sent').length
   const isStuck = stuck(r)
-  const left = secondsLeft(stage.id, r, await $.clock.now())
   const fixAll = () => void sendFixes($, ctx.main, stage.id, 'all', ctx.lang)
   const all = allFindings(r)
   // every finding not fixed, a past round's too (it is counted as open, so it must be found here);
@@ -107,11 +104,9 @@ export async function ReviewResults($: any, ctx: ViewCtx, stage: StageModel) {
   const flipFixed = () => void update($, fixedOpen, list => (list.includes(stage.id) ? list.filter(id => id !== stage.id) : [...list, stage.id]))
   return (
     <Box flexDirection="column" gap={1}>
-      {isStuck ? <Text wrap="wrap" bold color={C.amber}>{tr(ctx.lang, 'reviewStuck')}</Text>
-        : open > 0 ? (
+      {open > 0 ? (
           <Box flexDirection="row" gap={1} borderStyle="round" borderColor={C.amber} paddingX={1}>
-            {left !== null && ctx.surface !== 'terminal' && <Box key="ring"><Svg source={ringSvg(left / (AUTO_FIX_MS / 1000))} alt={`${left} s`} /></Box>}
-            <Box flexGrow={1} flexShrink={1}><Text wrap="wrap" color={C.amber}>{left === null ? tr(ctx.lang, 'reviewWaiting', { what: howMany(ctx.lang, open) }) : tr(ctx.lang, 'reviewCountdown', { what: howMany(ctx.lang, open), s: left })}</Text></Box>
+            <Box flexGrow={1} flexShrink={1}><Text wrap="wrap" color={C.amber}>{tr(ctx.lang, isStuck ? 'reviewStuck' : 'reviewWaiting', { what: howMany(ctx.lang, open) })}</Text></Box>
             <Button key="fix-all" variant="primary" onPress={fixAll}>{tr(ctx.lang, 'reviewFixAll')}</Button>
           </Box>
         )
@@ -119,14 +114,14 @@ export async function ReviewResults($: any, ctx: ViewCtx, stage: StageModel) {
         : fixed.length > 0 ? <Text wrap="wrap" color={C.muted}>{tr(ctx.lang, 'reviewAllFixed', { what: howMany(ctx.lang, fixed.length), r: r.round })}</Text>
         : <Text wrap="wrap" color={C.muted}>{tr(ctx.lang, 'reviewNone', { r: r.round })}</Text>}
       {Dashboard(ctx, r, all)}
-      {current.sort(bySeverity).map(f => FindingRow($, ctx, stage, f, !isStuck && f.round === r.round))}
+      {current.sort(bySeverity).map(f => FindingRow($, ctx, stage, f, f.round === r.round))}
       {fixed.length > 0 && (
         <Button key={`fixed:${stage.id}`} plain dimColor onPress={flipFixed}>
           {`${showFixed ? '▾' : '▸'} ${tr(ctx.lang, 'reviewShowFixed', { what: howMany(ctx.lang, fixed.length) })}`}
         </Button>
       )}
       {showFixed && [...fixed].sort(bySeverity).map(f => FindingRow($, ctx, stage, f, false))}
-      {open + sent > 0 && !isStuck && <Text wrap="wrap" dimColor>{tr(ctx.lang, 'reviewFoot', { next: r.round + 1 })}</Text>}
+      {open + sent > 0 && !isStuck && <Text wrap="wrap" dimColor>{tr(ctx.lang, 'reviewFoot')}</Text>}
     </Box>
   )
 }

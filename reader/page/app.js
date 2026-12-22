@@ -81,7 +81,8 @@
   // -------------------------------------------------------------- drawing
 
   let current = null;
-  const boxesOf = (f) => { const t = f.text || ''; return { done: (t.match(/^[ \t]*[-*+] \[[xX]\] /gm) || []).length, all: (t.match(/^[ \t]*[-*+] \[[ xX]\] /gm) || []).length }; };
+  // the work is ticked in the plain plan: a technical plan's boxes would look like work never done
+  const boxesOf = (f) => { const t = f.technical ? '' : f.text || ''; return { done: (t.match(/^[ \t]*[-*+] \[[xX]\] /gm) || []).length, all: (t.match(/^[ \t]*[-*+] \[[ xX]\] /gm) || []).length }; };
   const GROUPS = [...new Set(PAGES.map((p) => p.group))];
 
   function treeRow(p) {

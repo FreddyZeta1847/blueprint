@@ -7,7 +7,7 @@ description: "How Blueprint works: the pipeline, the hard rules, routing to its 
 
 <!--
 Header comment: the entry point of Blueprint v3. It tells Claude how Blueprint works — the
-pipeline, the hard rules every other Blueprint skill assumes, the routing table to the six
+pipeline, the hard rules every other Blueprint skill assumes, the routing table to the other
 skills, the boundary between planning (Blueprint) and execution (not Blueprint) and the shared
 concepts. It does not size requests: get-context does, from the context it derives. Keep it
 short: details belong to the skill that uses them.
@@ -26,7 +26,7 @@ Blueprint gives the **pipeline**: **context → plan → stages**.
      that shows up midway stops it: propose to continue with Blueprint;
    - **fits the existing plan** → re-planning: new topics or a new stage, before → after;
    - a **correction** to a stage not published yet («this didn't work», a screenshot) is no new
-     request: it goes back to build inside that stage (`blueprint:create-plan` §7, Corrections);
+     request: it is fixed inside that stage (`blueprint:create-plan` §7, Corrections);
    - **new work** (small, medium or a project) → the context card `blueprint/context.md`, confirmed
      by the user, then the plan.
 2. **Plan** (`blueprint:create-plan`). Stages, each of one type, with optional topics and
@@ -40,7 +40,7 @@ Blueprint gives the **pipeline**: **context → plan → stages**.
    (the missing context, a real choice); the user confirms.
 
 The decisions taken in discussions (and the corrections an implementation forces on them) are
-written, when the project needs it, in the **decisions folder** `blueprint/decisions/`.
+written, from the first one, in the **decisions folder** `blueprint/decisions/`.
 
 ## The boundary — what Blueprint does not do
 
@@ -57,11 +57,12 @@ plugin; the check uses whatever the user checks with. In parallel work, each ses
 plugins, skills and agents its part needs; a single session can use all of them. Being in a
 Blueprint project is never a reason to skip a tool the user would otherwise use.
 
-Two exceptions only:
+Exceptions, because the panel and the hooks rely on them:
 - **Discussion** is Blueprint's own job (`blueprint:topic-discussion`): deciding is its trade.
-- **Parallel work.** Blueprint knows work can run in parallel, so the plan puts the shared
-  contracts first and records which parts are independent (`independent_parts`). *How* the
-  parallel work is organised is decided at the opening.
+- **The plans of an implementation** (`blueprint:implementation-planning`): their names and places.
+- **Parallel work.** The plan puts the shared contracts first and records which parts are
+  independent (`independent_parts`); the same skill says how one session per part is started,
+  followed and merged. The user's own preferences for those sessions are added to it.
 
 ## Hard rules — these override everything else in this project
 
@@ -74,6 +75,9 @@ Two exceptions only:
 2. **Every new request goes through `blueprint:get-context` first**, even a small one. For a tiny
    request it takes one line; it is never a questionnaire. A correction to a stage not published
    yet is not a new request: it stays in that stage, with no card and no new plan.
+   **Small things asked while a stage is open** are no request either: a question gets its answer;
+   a change that is clear, low risk and touches no decision, no data and no contract is done at once
+   («small change, on it»), tested and committed. Plan and phase stay as they are.
 3. **Nothing is planned before the context card is confirmed, and no stage starts before its
    opening is confirmed.** The card is confirmed in `blueprint:get-context`; the opening is in
    `blueprint:create-plan` §7.
@@ -84,7 +88,7 @@ Two exceptions only:
    else in Blueprint (not in get-context, create-plan or `/blueprint`).
 6. **Blueprint's plan wins over other planning, and only over planning.** A planning skill from
    another plugin never re-plans what Blueprint has planned or decided; it may still help *inside*
-   a stage (for example, writing the implementation plan of the `plan` phase). Every other plugin
+   a stage (the two plans of an implementation are `blueprint:implementation-planning`'s). Every other plugin
    is free in every phase (see "The boundary").
 7. **The decisions live in the same repository as the code.** Never move the code elsewhere "away
    from the decisions": parallel work only sees them when they sit next to the code. Two
@@ -104,6 +108,7 @@ Two exceptions only:
 | **Understand existing code** | `blueprint:discovery` | Code exists that Claude doesn't know. On request, or proposed by get-context. |
 | **Plan** | `blueprint:create-plan` | After the card is confirmed; re-planning; opening and closing a stage. |
 | **Discuss & decide** | `blueprint:topic-discussion` | Every topic of a discussion stage. |
+| **Plan an implementation** | `blueprint:implementation-planning` | The `plan` phase of an implementation stage; its `parallel.md` when the build has independent parts. |
 | **Decisions format** | `blueprint:docs-management` | Before writing anything in `blueprint/decisions/`. |
 | **Semantic review** | `/deep-review` (command) | Opt-in, expensive check of the decisions' meaning. Explicit only. |
 
@@ -150,7 +155,7 @@ user can switch an area at any time: update the card in the same turn.
 
 ### 3. How decisions are organised
 
-When a project keeps a decisions folder, its decisions are filed in three kinds of places
+Decisions are filed, from the first one, in three kinds of places
 (details in `blueprint:docs-management`):
 - **shared areas** (`foundations/`) — choices many parts rely on: database, hosting, login and
   security, deploy, external systems, project rules. Test: *"Would changing it later force changes

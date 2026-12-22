@@ -1,15 +1,18 @@
-# Corrections (implementation: from `test` to the user's check)
+# Corrections (implementation: from `build` to the user's check)
 
-- **Corrections.** A red test or a review finding is fixed inside its own phase, as above: no
-  going back and no new steps in the plan (the tests run again; the review writes its next round). Until the user
-  says «publish», anything that is not right in the simulated first use or at the user's check (a
-  screenshot, a local test of theirs) goes back to `build` at once, without asking. Add the next letter to the plain plan, in the section of
-  the session that fixes it (`## Madre` once the children are merged): `### E. Correzione: …` with
-  its plain words, its `Test (…)` and `Finita quando` lines, one Task `#### E1.` and its sub-tasks
-  (understand what happened; fix it, with the test that catches the error written first); and the
-  same chapter to the technical plan, then the usual round: build → test → review → first use →
-  the user's check, where every round ends, like the stage. No discussion, no new plan to approve,
-  no confirmations in between: the plan changes only by that letter. Every fixed error leaves a test
-  that catches it. Three rounds in a row with the problem still there (a test still red, or the
-  review still finding problems) → stop and call the user; a clean round starts the count again. The round
-  is always the same, whatever the correction touches: only its length changes.
+- **Corrections.** What is wrong, or what the user asks to change, before they say «publish»:
+  - **Small: just do it, in the phase you are in.** Clear, low risk, and it touches no written
+    decision, no stored data and no contract between parts (another button, a text, a small bug).
+    Say so, do it, run the tests of that part, commit (in `integrate` push it to the pull request
+    too). No letter, no new round, no confirmation. First finish the sub-task in hand.
+  - **Bigger, but still what was agreed** (it does not do what the plan says): no asking. From
+    `first_use` and `integrate` back to `build`; in `test` and `review`, built there. Add the next
+    letter to the plain plan (`### E. Correzione: …`, in the section of the session that fixes it,
+    with words, `Test (…)`, `Finita quando`, one Task `#### E1.`, sub-tasks) and to the technical plan,
+    then the usual round.
+  - **It changes what was agreed** (a new feature, a decision, the data): say it as before → after
+    and wait for the OK (§6).
+  - A question, or an idea for later, moves nothing.
+- A red test or a review finding is fixed inside its own phase: no going back, no new steps in the
+  plan. Every fixed error leaves a test that catches it, written first. Three rounds in a row with
+  the problem still there → stop and call the user (in `review` only for a high finding).

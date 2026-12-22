@@ -26,20 +26,20 @@ Everything Blueprint keeps in a project sits in one folder at the repo root:
 |---|---|---|
 | `blueprint/context.md` | Claude, after the user's yes | the context card: one answer per context question, with its source. Format in `blueprint:get-context` §5 |
 | `blueprint/plan.json` | the main session only, after the user's OK | stages, topics, current phase, how, deadlines, independent parts. Format in `blueprint:create-plan` §5; checked by the plan-guard hook |
-| `blueprint/plans/<stage id>.md` | Claude | the **plain plan** of an implementation stage, written in its `plan` phase next to the technical plan, for the user to follow the work (format in `formats/plain-plan.md`) |
+| `blueprint/plans/<stage id>.md` | Claude | the **plain plan** of an implementation stage, written in its `plan` phase, to follow the work (format in `formats/plain-plan.md`); next to it `<stage id>--technical.md`, the technical plan |
 | `blueprint/checks/<stage id>--<session>.json` | the panel (a hook on test commands) | the test counts of each group of the plain plan, one file per session (`main` or the child's worktree), local only (`.gitignore`). Format in `formats/checks.md` |
 | `blueprint/reviews/<stage id>.json` | the main session, in the `review` phase | the findings of the review tools, one round at a time; the panel marks the ones it sends to be fixed. Local only (`.gitignore`). Format in `formats/reviews.md` |
 | `blueprint/notes.json` | the user (optional) | notes per stage: `{ "notes": [{ "stage": "<id>", "text": "...", "read": false }] }`. Read them when a stage opens; mark them `read` once told to the user |
-| `blueprint/decisions/` | Claude, checked by the hooks | **only decisions**: those taken in discussions, and the corrections an implementation or a delivery forces on them — filed by shared area, contract and section. Created **only when the card's `documentation` answer says a decisions folder is needed** |
-| `blueprint/decisions.md` | Claude | the **single decisions file**, when the card's `documentation` answer chose it: one `## <stage name>` section per stage, `### <topic>` headings, one bullet per decision (`- **<the choice>** — how it works and why, 1–3 plain sentences; one-way/two-way; decided by user/Claude; date`). A change: the old bullet ends with `· cambiata in «<stage>» (<date>)`, the new one, in the stage of the change, has `(dalla tappa «<first stage>»)` after its bold words. Every stage type writes here. The hooks refuse only a hard-to-change decision decided by Claude |
+| `blueprint/decisions/` | Claude, checked by the hooks | **only decisions**: those taken in discussions, and the corrections an implementation or a delivery forces on them — filed by shared area, contract and section. Created with the plan, unless the card's `documentation` answer is the card alone |
+| `blueprint/decisions.md` | Claude | the old **single decisions file** (before 3.9.0): never create it, propose the folder (`formats/decisions-folder.md` §3). One `## <stage name>` section per stage, `### <topic>` headings, one bullet per decision (`- **<the choice>** — how it works and why, 1–3 plain sentences; one-way/two-way; decided by user/Claude; date`). A change: the old bullet ends with `· cambiata in «<stage>» (<date>)`, the new one, in the stage of the change, has `(dalla tappa «<first stage>»)` after its bold words. The hooks refuse only a hard-to-change decision decided by Claude |
 
 **The reader's page.** The panel's button and the `blueprint-reader` command show this folder to the
 user as a page, `blueprint/reader/index.html`, out of git: it is a copy of these files, so never read it
 as a source, nor write in its folder.
 
 **Where a stage writes its decisions**, by the card's `documentation` answer: decisions folder →
-`blueprint/decisions/`; single file → `blueprint/decisions.md`; card alone → the card's
-`## Decisions` section. This holds for **every** stage type, not only discussions: a choice settled
+`blueprint/decisions/`, from the first decision; card alone → the card's `## Decisions` section.
+This holds for **every** stage type, not only discussions: a choice settled
 in a quick task or in the feedback of a delivery is a decision too, and it must not live only in the
 chat.
 
@@ -53,7 +53,7 @@ its path is next to this one. The section numbers are the ones the other skills 
 | the review findings, `blueprint/reviews/` | §1 | `formats/reviews.md` |
 | anything in `blueprint/decisions/`: where it goes, the scaffold, names, the decision block, tags, how the hooks talk, the save sequence, the checks | §2, §3, §4, §6, §7, §8, §9, §10 | `formats/decisions-folder.md` |
 | a new file of `blueprint/decisions/` | §11 | `formats/templates.md` |
-| `blueprint/decisions.md` or the card's `## Decisions` | §1 | nothing more: the table above is enough |
+| the card's `## Decisions`, or an old `decisions.md` | §1 | nothing more |
 
 Other folders that the execution of a stage may create inside `blueprint/` are not Blueprint's: never
 read them as decisions and never write them from a Blueprint step.

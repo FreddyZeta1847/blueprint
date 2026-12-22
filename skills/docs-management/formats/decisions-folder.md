@@ -46,8 +46,8 @@ Who decides each area is not a decisions file: it is the `roles` answer of the c
 
 ## 3. Creating the decisions folder
 
-Create the decisions folder only when the confirmed card asks for one (usually right after the plan is
-confirmed). Write each file with `Write`; for an empty folder write a `.gitkeep` inside it.
+Create the decisions folder right after the plan is confirmed, unless the card keeps the decisions in
+the card alone. Write each file with `Write`; for an empty folder write a `.gitkeep` inside it.
 
 | File | Starting content |
 |---|---|
@@ -55,7 +55,7 @@ confirmed). Write each file with `Write`; for an empty folder write a `.gitkeep`
 | `_index.md` | template (§11), no entries yet |
 | `_architecture.md` | template (§11), sections empty |
 | `_sections.md` | template (§11), empty table |
-| `_current-task.md` | frontmatter `tags: [index]` + `# Current Task`, nothing else |
+| `_current-task.md` | frontmatter `tags: [index]` + `# Current Task` (this title as it is), nothing else: any other text counts as a discussion to resume |
 | `Vocabulary/registry.json` | `{ "entries": [] }` |
 | `Vocabulary/dismissed.json` | `{ "entries": [] }` |
 | `Vocabulary/ignored-values.json` | `{ "values": ["none", "n/a", "not-applicable", "default", "standard", "disabled", "tbd"] }` |
@@ -73,6 +73,18 @@ _index/
   the user gives rules on how to write the docs).
 - If the decisions folder already exists, create only the missing files and never overwrite one.
 
+**From the single file to the folder.** A project begun before 3.9.0 may keep its decisions in
+`blueprint/decisions.md` (a hook says so): propose the folder once, in one line. If the user says no,
+write «single file, the user's choice» in the card's `documentation` answer. On the user's yes:
+- every bullet becomes one block, in the area, contract or section the tests of
+  `blueprint:using-blueprint` §3 give it: never a file per stage or per topic, the views do that;
+- `Stage` is the id of the stage it was under, `Topic` its `###` title or a few plain words; a choice
+  that changed is **one** block, with today's choice and a `Changed` entry;
+- what is no decision (a fact, a one-off note) stays as prose under `## Notes` of the file it is about;
+- a hard-to-change one with no clear word of the user is `inherited`: ask them, don't decide it;
+- count the bullets before and the blocks and notes after: none may be lost. Then move the old file out
+  of `blueprint/`, or it shows twice, and change the card's `documentation` answer.
+
 ## 4. Naming and versioning
 
 | Type | Convention | Example |
@@ -86,7 +98,8 @@ _index/
 | Decision id | lowercase kebab-case | `db-engine` |
 
 What makes something an area, a contract or a section is decided by the tests in
-`blueprint:using-blueprint`.
+`blueprint:using-blueprint` §3, never by the plan: no file per stage or per topic (the panel and the
+reader's page make those views from `Stage` and `Topic`).
 
 **`blueprint/` is committed by default.** Every branch and worktree then holds the card, the plan
 and the foundations at its own version, and git keeps their history. A project that must keep them

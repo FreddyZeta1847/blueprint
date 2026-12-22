@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-3.8.2-1F4E8C?style=for-the-badge" />
+  <img src="https://img.shields.io/badge/version-3.9.0-1F4E8C?style=for-the-badge" />
   <img src="https://img.shields.io/badge/Claude_Code-Plugin-D97757?style=for-the-badge&logo=anthropic&logoColor=white" />
   <img src="https://img.shields.io/badge/Node.js-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" />
   <img src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white" />
@@ -18,7 +18,7 @@
 
 Claude Code forgets everything between sessions, and its plans live and die inside one chat. It starts building before it knows what matters (who approves? is there a deadline? how costly is a mistake?), and a few weeks in it no longer knows which stage the work is in or what was decided at the start.
 
-Blueprint writes the context, the plan and the decisions to files every session reads, and gives each stage a fixed loop that hooks check. **How** a stage is built (your tools, sessions, git workflow) stays up to you: Blueprint never hides your other plugins.
+Blueprint writes the context, the plan and the decisions to files every session reads, and gives each stage a fixed loop that hooks check. It works on its own, with no other plugin: it writes the technical plan, builds independent parts in parallel and reviews the work. Your tools and habits are added to it: Blueprint never hides your other plugins.
 
 > Writing code is becoming cheap; **deciding well** is not. Engineers are becoming architects and decision-makers, with AI agents as builders, so the source of truth should be the written decisions.
 
@@ -45,7 +45,7 @@ Blueprint offers to read the existing code first (Discovery), then asks only wha
 
 <picture>
   <source media="(max-width: 600px)" srcset="assets/how-it-works-phone.svg">
-  <img src="assets/how-it-works.svg" width="100%" alt="From a request to a plan (get-context, its size, the card, create-plan), then the loop of the stages: open a stage, run the loop of its type, close it, next stage, until the plan is done. The steps are written below.">
+  <img src="assets/how-it-works.svg" width="100%" alt="From a request to a plan (get-context, its size, the card, create-plan), then the loop of the stages: open a stage, run the loop of its type, close it, next stage, until the plan is done. Last, an implementation up close: two plans, one session per independent part, the main session that merges, then test, review, first use and your check. The steps are written below.">
 </picture>
 
 1. **Context.** Claude works out what the plan needs from the repo and the chat, asks only what is missing, and writes the card `blueprint/context.md` for you to confirm. A tiny request gets no card and no plan: one line and it is done.
@@ -57,13 +57,28 @@ Blueprint offers to read the existing code first (Discovery), then asks only wha
    - **Quick task**: context check, do, check, report (you).
 4. **Hooks.** Plain Node scripts check the plan, the decisions and every phase change. No model is involved, so they cost no tokens.
 
+### Inside an implementation
+
+You say yes twice: to the two plans, and at the end. Between the two, Claude goes on by itself.
+
+1. **Two plans, the same names.** The plain plan says in simple words what each part (A, B…) gives you; the technical plan says how each task (A1, A2…) is built. You approve both.
+2. **Build.** One sub-task, one tick, one commit. When the plan has two or more independent parts, each can get its own session in the background, with its own folder and branch; the panel shows them live. The main session checks each part, merges it and closes its session.
+3. **Test.** Every group of tests again, on the merged work.
+4. **Review.** Agents that did not write the code look for problems; Claude fixes them at once. Three rounds at most: a serious problem still open after the third is yours to decide.
+5. **First use.** Claude starts the result and uses it like a person. Skipped only when there is nothing to use, and it says why.
+6. **Check and publish.** You get what changed, how to try it, and the link of the pull request. Nothing is published before your «publish».
+
+**You ask for something midway?** A small, clear request is done at once and the plan stays as it is. A bigger one changes the plan, as before → after, with your OK.
+
+No other plugin is needed for any of this: the review uses `/code-review`, which comes with Claude Code, and uses other review plugins only if you have them.
+
 ## The panel
 
 In a project with a plan, a pane opens beside the chat and follows the work:
 
 - **«Adesso»**: who works on what, what waits for you, and what went wrong (failed tests, open review findings). Each line opens the right stage.
 - **Plan**: one row per stage with a bar of its phases; open a stage to see the phase you pick.
-- **Work tree**, **test counts** and **review findings** of an implementation, with a **Correggi** (fix) button on each finding.
+- **Work tree**, **test counts** and **review findings** of an implementation, which Claude fixes by itself; the **Correggi** (fix) button shows only on those waiting for you.
 - **Decisions** of every stage, grouped by topic: the choice, how it works and why in a few lines, and where it changed later.
 - **Notes** on a stage, read by Claude at the next session; **Sessions** for work in parallel; a **Legend**.
 
@@ -110,7 +125,7 @@ The page is `blueprint/reader/index.html`, in the project and out of git. It is 
 | `constraints` | Budget, mandatory technologies, rules? |
 | `roles` | What do you decide, and what do you leave to Claude? |
 | `parts` | Which parts is the work made of? |
-| `documentation` | A decisions folder, a single decisions file, or the card alone? |
+| `documentation` | Are there decisions worth keeping? Then the decisions folder; if not, the card alone. |
 
 From the answers Claude states the size (tiny, small, medium, project), the difficulty and the pace. A small job gets 1–3 stages, a full project about 8–12.
 
@@ -129,9 +144,13 @@ The loops are in `data/loops.json`: which phases a stage goes through and what e
 | `quick_task` | a short, low-risk job |
 
 - **Context check**: every loop starts by asking whether Claude knows enough to do the stage alone.
-- **First use**: Claude starts the work with the instructions you will get and uses it, ticking concrete checks. Tests do not replace it.
-- **Check and publish**: you try the work. Until you say «publish», any problem goes back to build inside the same stage; «publish» merges it and, when the project has versions, releases it.
-- Along the way, red tests and review findings are fixed inside their own phase. Three rounds in a row with problems still open: Claude stops and calls you.
+- **First use**: Claude starts the work with the instructions you will get and uses it, ticking concrete checks. Tests do not replace it; it is skipped only when there is nothing to use.
+- **Check and publish**: you try the work. Until you say «publish», a small change is made at once, a bigger problem goes back to build inside the same stage; «publish» merges it and, when the project has versions, releases it.
+- **On its own**: once you approve the plan, Claude goes from build to first use without stopping. Along the way, red tests and review findings are fixed inside their own phase.
+- **Technical plan**: Blueprint writes it itself, with the same names as the plain plan you follow in the panel.
+- **Parallel work**: one background session per independent part, each in its own folder and branch; the main session checks and merges them, and the panel shows what each is doing.
+- **Review**: `/code-review`, plus `differential-review` and `ponytail-review` if you have them (otherwise a separate agent covers security and unneeded code); three rounds at most. If the third still finds a serious problem, Claude stops and calls you.
+- **Small requests**: a question, another button, a small bug do not touch the plan. Claude does them and goes on; what changes a decision, the data or the plan waits for your OK.
 
 </details>
 
@@ -143,18 +162,17 @@ blueprint/
 ├── context.md      the context card
 ├── plan.json       stages, topics, current phase, deadlines
 ├── notes.json      your notes per stage (optional)
-├── plans/          the plain plan of each implementation stage
+├── plans/          the plain plan and the technical plan of each implementation stage
 ├── checks/         test counts, read by the panel (local only)
 ├── reviews/        review findings, round by round (local only)
 ├── reader/         the reader's page (local only)
-├── decisions.md    the single decisions file, for light work
-└── decisions/      the decisions folder, when the project needs one
+└── decisions/      the decisions, divided from the first one
     ├── foundations/    shared choices
     ├── contracts/      API, types, events
     └── sections/       pieces of value for your users
 ```
 
-The card says where decisions go: the folder, the single file, or the card itself. A decision records its choice, how it works and why, whether it is hard to change, who decided, the options rejected, its topic and the stage that took it; when a later stage changes it, a `Changed` line says where and when. It is plain Markdown, readable in Obsidian.
+Decisions go in the folder from the first one; only a one-off with nothing to keep leaves them in the card. A decision records its choice, how it works and why, whether it is hard to change, who decided, the options rejected, its topic and the stage that took it; when a later stage changes it, a `Changed` line says where and when. It is plain Markdown, readable in Obsidian.
 
 </details>
 
@@ -182,6 +200,7 @@ The card says where decisions go: the folder, the single file, or the card itsel
 | Skill | `using-blueprint` | The pipeline, the hard rules, the routing |
 | Skill | `get-context` | Works out the context and writes the card |
 | Skill | `create-plan` | Makes and changes the plan; opens, runs and closes stages |
+| Skill | `implementation-planning` | Writes the technical plan; builds independent parts in parallel |
 | Skill | `topic-discussion` | One proposal, your choice, the decision written |
 | Skill | `discovery` | Reads an existing codebase first |
 | Skill | `docs-management` | The formats of `blueprint/` |
@@ -212,5 +231,7 @@ claude plugin validate .
 | `hooks/` | the Node hooks with `lib/` and `tests/`; `panel.tsx` and `panel/` for the panel |
 | `reader/` | the `blueprint-reader` command and its page |
 | `assets/` | logo and the «How it works» picture (`how-it-works.js` draws it) |
+
+The technical plan's method is adapted from the `writing-plans` skill of [superpowers](https://github.com/obra/superpowers) by Jesse Vincent (MIT, [licence](skills/implementation-planning/LICENSE-superpowers.txt)).
 
 What changed in each version: [Releases](https://github.com/FreddyZeta1847/blueprint/releases) and [PROGRESS.md](PROGRESS.md).

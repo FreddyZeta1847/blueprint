@@ -20,8 +20,9 @@ for new work, writes them on one card and gets the user's yes. First read
 `blueprint:using-blueprint` (hard rules, plain language).
 
 **Not for corrections.** A problem with a stage that is not published yet («this didn't work», a
-screenshot, a test of the user's) skips this skill: no draft card, no re-planning. It goes back to
-build inside that stage (`blueprint:create-plan` §7, Corrections).
+screenshot, a test of the user's) skips this skill: no draft card, no re-planning. It is handled
+inside that stage (`blueprint:create-plan` §7, Corrections). The same for a question or a small,
+clear change asked while any stage is open: answer it, or do it, and go on.
 
 ## 1. What must be known
 
@@ -89,14 +90,12 @@ Points that need care:
 - **`parts`** — name the parts (frontend, backend, app, documents…) and say which ones can be
   built **independently** once their shared contracts are fixed. This is what lets the plan work in
   parallel.
-- **`documentation`** — you propose, the user confirms. Three answers:
-  - **decisions folder** — for a project, high risk, several areas of choices or client work; the
-    plan will create `blueprint/decisions/`;
-  - **a single decisions file** (`blueprint/decisions.md`) — for light work that still takes
-    choices worth keeping: a redesign or mockups (design direction, colours, "no dark
-    backgrounds"), a few quick tasks, a small feature;
-  - **the card alone** — for tiny or one-off work where nothing needs to outlive the session.
-  Whatever the answer, every stage type (discussion, implementation, delivery feedback, quick task)
+- **`documentation`** — you say it, the user can object. Work that takes decisions worth keeping, of
+  any size (a project, a small feature, the direction of a redesign), keeps them in the **decisions
+  folder** from the first one: the plan creates `blueprint/decisions/`, divided into `foundations/`,
+  `contracts/` and `sections/`. Never a single file «for now». Only a one-off with nothing that must
+  outlive the session keeps them in **the card alone**.
+  Either way, every stage type (discussion, implementation, delivery feedback, quick task)
   writes the decisions it takes into that place (`blueprint:docs-management` §1).
 
 ## 4. Draw the conclusions

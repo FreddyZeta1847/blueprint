@@ -1,9 +1,8 @@
 /*
  * Tests of the review phase (groups E and F of stage «Test e revisione»): findings grouped by tool
  * with «Correggi» each and «Correggi tutto ora»; a press sends one prompt and marks the findings
- * sent; no open finding, no banner; round 3 with open findings is the user's turn, no button; the
- * 30-second countdown in the banner and the status line, one prompt at 0 and never a second one,
- * only for a round written while the session is open, and from one session only.
+ * sent; no open finding, no banner; round 3 with open findings is the user's turn, with the buttons;
+ * nothing is ever sent by itself (3.9.0: Claude fixes in its own turn, the findings are `sent`).
  * Run: claude plugin test .   (from the repository root)
  */
 import { expect, test } from 'claude-code/testing'
@@ -35,7 +34,6 @@ const saved = (seen: any) => JSON.parse(seen.files['blueprint/reviews/fb.json'])
 test('findings by tool, each with «Correggi»; one press sends one prompt and marks it sent', async ($, on) => {
   const seen = await open($, on, reviews())
   const ui = await $.ui.mount(PANE('desktop'))
-  // already there when the session started: no countdown, it waits for a press
   expect(await ui.find({ text: /^2 problemi · premi «Correggi» o «Correggi tutto ora»$/ })).toBeDefined()
   // one list from the most severe down, «trovato da» under each, the tools that ran at the end
   expect(await ui.find({ text: /^trovato da: differential-review$/ })).toBeDefined()
@@ -59,7 +57,7 @@ test('findings by tool, each with «Correggi»; one press sends one prompt and m
   await ui.unmount()
 })
 
-test('no open finding: no banner, the round line; round 3 with open findings: your turn, no button', async ($, on) => {
+test('no open finding: no banner, the round line; round 3 with open findings: your turn, with the button', async ($, on) => {
   const seen = await open($, on, reviews({ status: 'fixed' }))
   let ui = await $.ui.mount(PANE('desktop'))
   // every finding fixed: say how many were found and fixed, and what each tool found (not «niente»)
@@ -74,55 +72,25 @@ test('no open finding: no banner, the round line; round 3 with open findings: yo
   await ui.unmount()
   seen.files['blueprint/reviews/fb.json'] = withPast(3, [1, 2])
   ui = await $.ui.mount(PANE('desktop'))
-  expect(await ui.find({ text: /^Tre giri di fila con problemi ancora aperti: tocca a te\.$/ })).toBeDefined()
-  expect(await ui.find({ key: 'fix:f1' })).toBeUndefined()
+  expect(await ui.find({ text: /^Dopo tre giri: 2 problemi da decidere\. Tocca a te\.$/ })).toBeDefined()
   await seen.clock.advance(40_000)
   expect(seen.prompts).toEqual([])
+  await ui.press({ key: 'fix:f1' }) // the user decides: fix this one too
+  expect(seen.prompts.length).toBe(1)
   await ui.unmount()
 })
 
-test('a round already there when the session starts never fixes itself, whatever its own clock says', async ($, on) => {
-  const seen = await open($, on, reviews({ agoS: -3600 })) // a cloned project could write any time
+test('Claude is fixing (`sent`): no button, no banner, and the panel never sends anything by itself (3.9.0)', async ($, on) => {
+  const seen = await open($, on, reviews({ status: 'fixed' }))
+  seen.files['blueprint/reviews/fb.json'] = reviews({ round: 2, status: 'sent' })
+  await seen.clock.advance(60_000)
+  const ui = await $.ui.mount(PANE('desktop'))
+  expect(await ui.find({ text: /^2 problemi · correzione in corso$/ })).toBeDefined()
+  expect(await ui.find({ key: 'fix-all' })).toBeUndefined()
+  await ui.unmount()
+  seen.files['blueprint/reviews/fb.json'] = reviews({ round: 3 })
   await seen.clock.advance(120_000)
   expect(seen.prompts).toEqual([])
-})
-
-test('the countdown of a round written during the session: status line, one prompt at 30 s, never a second one', async ($, on) => {
-  const seen = await open($, on, reviews({ status: 'fixed' }))
-  seen.files['blueprint/reviews/fb.json'] = reviews({ round: 2, agoS: 999 }) // its own time does not matter
-  await seen.clock.advance(5_000) // the next refresh sees it
-  expect(seen.status.at(-1)).toBe('Blueprint · 2 problemi, correzione tra 30 s')
-  await seen.clock.advance(20_000)
-  expect(seen.prompts).toEqual([])
-  await seen.clock.advance(11_000)
-  expect(seen.prompts.length).toBe(1)
-  expect(seen.prompts[0]).toMatch(/\(f1\)[\s\S]*\(f2\)/)
-  expect(saved(seen)).toEqual(['sent', 'sent'])
-  await seen.clock.advance(30_000)
-  const ui = await $.ui.mount(PANE('desktop'))
-  expect(seen.prompts.length).toBe(1)
-  expect(await ui.find({ text: /^2 problemi · correzione in corso$/ })).toBeDefined()
-  await ui.unmount()
-})
-
-test('a round another session has claimed is not sent again from here', async ($, on) => {
-  const seen = await open($, on, reviews({ status: 'fixed' }))
-  seen.files['blueprint/reviews/fb.r2.sent-by'] = 'another-session'
-  seen.files['blueprint/reviews/fb.json'] = reviews({ round: 2 })
-  await seen.clock.advance(45_000)
-  expect(seen.prompts).toEqual([])
-})
-
-test('the ring of the countdown shows only while a countdown runs', async ($, on) => {
-  const seen = await open($, on, reviews({ status: 'fixed' }))
-  let ui = await $.ui.mount(PANE('desktop'))
-  expect(await ui.find({ key: 'ring' })).toBeUndefined()
-  await ui.unmount()
-  seen.files['blueprint/reviews/fb.json'] = reviews({ round: 2 })
-  await seen.clock.advance(5_000)
-  ui = await $.ui.mount(PANE('desktop'))
-  expect(JSON.stringify(await ui.find({ key: 'ring' }))).toContain('stroke-dasharray')
-  await ui.unmount()
 })
 
 test('in the review phase with no findings file yet, the tools are at work — not «not started»', async ($, on) => {
@@ -164,31 +132,21 @@ test('a past round\'s finding still open is listed (without «Correggi»); one r
 test('a correction\'s review does not inherit the stage\'s old rounds: after a clean round the count starts again (3.6.0, review round 1)', async ($, on) => {
   const seen = await open($, on, withPast(3, [1, 2], [2]))
   const ui = await $.ui.mount(PANE('desktop'))
-  expect(await ui.find({ text: /^Tre giri di fila con problemi ancora aperti: tocca a te\.$/ })).toBeUndefined()
+  expect(await ui.find({ text: /^Dopo tre giri: 2 problemi da decidere\. Tocca a te\.$/ })).toBeUndefined()
   expect(await ui.find({ key: 'fix:f1' })).toBeDefined()
   await ui.unmount()
   seen.files['blueprint/reviews/fb.json'] = withPast(5, [1, 2, 3, 4], [2])
   const again = await $.ui.mount(PANE('desktop'))
-  expect(await again.find({ text: /^Tre giri di fila con problemi ancora aperti: tocca a te\.$/ })).toBeDefined()
+  expect(await again.find({ text: /^Dopo tre giri: 2 problemi da decidere\. Tocca a te\.$/ })).toBeDefined()
   await again.unmount()
 })
 
-test('a review file with no past rounds still stops at round 3: never an endless auto-fix (review round 2)', async ($, on) => {
+test('a review file with no past rounds still stops at round 3: the user decides (review round 2)', async ($, on) => {
   const seen = await open($, on, reviews({ round: 3 }))
   const ui = await $.ui.mount(PANE('desktop'))
-  expect(await ui.find({ text: /^Tre giri di fila con problemi ancora aperti: tocca a te\.$/ })).toBeDefined()
+  expect(await ui.find({ text: /^Dopo tre giri: 2 problemi da decidere\. Tocca a te\.$/ })).toBeDefined()
   await seen.clock.advance(40_000)
   expect(seen.prompts).toEqual([])
   await ui.unmount()
 })
 
-test('an earlier stage waiting at «controllo e pubblicazione»: the countdown of the later stage in review still sends its fixes (review round 6)', async ($, on) => {
-  const plan = JSON.parse(planJson({ phase: 'review' }))
-  plan.stages.splice(2, 0, { id: 'prima', name: 'Prima', type: 'implementation', status: 'in_progress', phase: 'integrate' })
-  const seen = engine(on, { files: { ...defaultFiles(), 'blueprint/plan.json': JSON.stringify(plan), 'blueprint/reviews/fb.json': reviews({ status: 'fixed' }) } })
-  await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
-  seen.files['blueprint/reviews/fb.json'] = reviews({ round: 2 })
-  await seen.clock.advance(5_000)
-  await seen.clock.advance(31_000)
-  expect(seen.prompts.length).toBe(1)
-})
