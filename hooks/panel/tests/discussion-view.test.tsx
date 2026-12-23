@@ -70,6 +70,8 @@ test('a decision written with its own words, in both languages', async () => {
     const odd = it.replace('leggono gli', 'leggono\n  gli').replace('In più', 'In piu').replace('sì', '`sì`').replace(/\n/g, eol)
     expect(decisionsFromBlocks(odd, 'db')[0]).toMatchObject({ choice: 'Tutti leggono gli stessi dati.', more: 'Niente copie da allineare.', important: true })
   }
+  // round 2: the value may also start on the line under its key
+  for (const eol of ['\n', '\r\n']) expect(decisionsFromBlocks(it.replace('**Tappa:** ', '**Tappa:**\n  ').replace('breve:** ', 'breve:**\n  ').replace(/\n/g, eol), 'db')[0]).toMatchObject({ text: 'Un solo archivio', choice: 'Tutti leggono gli stessi dati.' })
   expect(decisionsFromBlocks(it.replace(' Un solo archivio', ''), 'db')[0]).toMatchObject({ text: 'Quale database?', choice: 'PostgreSQL' })
 })
 

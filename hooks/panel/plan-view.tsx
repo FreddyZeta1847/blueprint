@@ -245,7 +245,7 @@ function caption(ctx: ViewCtx, stage: StageModel): string {
   const live = liveIndex(stage)
   const topic = stage.topics.find(t => t.current) ?? stage.topics.find(t => !t.done)
   if (stage.type === 'discussion' && stage.status === 'in_progress' && topic) {
-    // a discussion's bar has one segment per topic: say which topic, and its phase
+    // a discussion goes topic by topic: say which one, and its phase
     const phase = tr(ctx.lang, `ph_${topic.phase ?? stage.phases[0]?.id ?? ''}`)
     return `${type} · ${tr(ctx.lang, 'topicOf', { n: stage.topics.indexOf(topic) + 1, m: stage.topics.length, phase })}`
   }

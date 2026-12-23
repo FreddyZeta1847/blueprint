@@ -36,6 +36,11 @@ test('each decision knows its line in the file, whatever the line ends', async (
   }
 })
 
+test('a file without a `title:` shows its `# ` title, never a mark of the frontmatter (review round 2)', async () => {
+  const name = (head: string) => decisionsByStage(FIXTURE.stages[0], names, [{ path: 'decisions/A.md', text: `---\n${head}\n---\n# Dati\n\n### a — Q?\n- **Stage:** basi\n` }])[0]!.name
+  expect(['title: "I dati"', 'title: ""', 'title:', '# a note\ntags: [x]'].map(name)).toEqual(['I dati', 'Dati', 'Dati', 'Dati'])
+})
+
 /** Fondamenta (done) and Migrazione (a quick task), with the fixture's files in the project. */
 function files() {
   const p = JSON.parse(planJson())
@@ -58,7 +63,7 @@ async function openStage($: any, on: any, id: string) {
 
 test('the files with their numbers, then the list all shut, «importante» only where it is written', async ($, on) => {
   const { ui, has } = await openStage($, on, 'basi')
-  expect([await has(/^2 file$/), await has(/^5, di cui 1 importanti$/)]).toEqual([true, true])
+  expect([await has(/^2 file$/), await has(/^5, di cui 1 importante$/)]).toEqual([true, true])
   expect((await ui.find({ key: 'decfile:basi:0' }))?.text).toBe('Decisioni') // no `title:`, its `# ` title
   expect((await ui.findAll({ type: 'Text', text: /^importante$/ })).length).toBe(1)
   // a choice changed later (single file) never looks like today's, shut too (review round 1)
@@ -86,7 +91,7 @@ test('open, a decision tells the rest and goes to its place in the file; pressed
 
 test('a stage that is no discussion shows the decisions it changed, «dalla tappa»', async ($, on) => {
   const { ui, has } = await openStage($, on, 'migrazione')
-  await ui.press({ key: 'decopen:migrazione:decisions/foundations/CLOUD/CLOUD.md:hosting' })
+  await ui.press({ key: 'decopen:migrazione:decisions/foundations/CLOUD/CLOUD.md:hosting:App Service' })
   expect(await has(/^dalla tappa «Fondamenta e contratti» · prima App Service$/)).toBe(true)
   await ui.unmount()
 })

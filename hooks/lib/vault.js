@@ -299,15 +299,17 @@ function changeCheck(changes) {
   return findings;
 }
 
-/** Decided days ago: it only looks new to an index just made (a fresh clone) or after a renamed folder. */
-const isOld = (atom) => Date.now() - Date.parse(atom.decided_on) > 2 * 24 * 3600 * 1000;
+const isRecent = (atom) => Date.now() - Date.parse((/\d{4}-\d{2}-\d{2}/.exec(atom.decided_on || '') || [])[0]) < 2 * 24 * 3600 * 1000;
 
-/** 3.11.0: the panel shows a decision by its own title and sentence. Decisions written before keep what they have. */
-function wordsCheck(changes, projectDir) {
+/** 3.11.0: the panel shows a decision by its own title and sentence. Decisions written before keep what they have:
+ * with no index yet (a fresh clone) all look new, so only the date tells; a renamed folder removes and adds the same ids. */
+function wordsCheck(changes, projectDir, isFirstIndex) {
   const plan = readPlan(projectDir);
   if (!plan || plan.unreadable) return [];
   const lacks = (atom) => !atom.title || !atom.brief;
-  const findings = changes.filter(({ type, atom }) => type === 'added' && lacks(atom) && !isOld(atom))
+  const removed = new Set(changes.filter(({ type }) => type === 'removed').map(({ atom }) => atom.id));
+  const isNew = (atom) => (isFirstIndex ? isRecent(atom) : !removed.has(atom.id));
+  const findings = changes.filter(({ type, atom }) => type === 'added' && lacks(atom) && isNew(atom))
     .map(({ unit, atom }) => `${unit} — \`${atom.id}\` has no **Title** or no **In short** (\`Titolo\`, \`In breve\` in Italian)`);
   for (const { type, unit, atom, previous } of changes) {
     if (type === 'changed' && previous.choice !== atom.choice && atom.brief && previous.brief === atom.brief) findings.push(`${unit} — \`${atom.id}\` changed its choice: check that its **Title** and **In short** still say it`);
@@ -374,6 +376,7 @@ function processDecisionChange(vaultRoot, projectDir, sessionId, folders, extraN
   const reported = new Set([...folders, ...staleFolders(vaultRoot)]);
 
   const indexFile = path.join(vaultRoot, INDEX_FILE);
+  const isFirstIndex = !fs.existsSync(indexFile);
   const oldIndex = readJson(indexFile, { features: {} });
   const { index: newIndex, problems: problemsByFolder } = compileVault(vaultRoot);
   writeJson(indexFile, newIndex);
@@ -407,7 +410,7 @@ function processDecisionChange(vaultRoot, projectDir, sessionId, folders, extraN
   }
   const changeNotes = changeCheck(changes); // bookkeeping: Claude fixes it, the user decides nothing
   if (changeNotes.length) findings.push('CHANGE CHECK (fix it yourself, nothing to ask the user):', ...changeNotes.map((f) => `  - ${f}`));
-  const words = wordsCheck(changes, projectDir);
+  const words = wordsCheck(changes, projectDir, isFirstIndex);
   if (words.length) findings.push('WORDS CHECK (fix it yourself, nothing to ask the user; the rule is in docs-management §6):', ...words.map((f) => `  - ${f}`));
   return findings;
 }

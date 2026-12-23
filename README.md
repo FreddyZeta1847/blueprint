@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-3.10.0-1F4E8C?style=for-the-badge" />
+  <img src="https://img.shields.io/badge/version-3.11.0-1F4E8C?style=for-the-badge" />
   <img src="https://img.shields.io/badge/Claude_Code-Plugin-D97757?style=for-the-badge&logo=anthropic&logoColor=white" />
   <img src="https://img.shields.io/badge/Node.js-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" />
   <img src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white" />
@@ -102,7 +102,7 @@ blueprint-reader
 |---|---|
 | read another project | `blueprint-reader path/to/project` |
 | make the page without opening it | `blueprint-reader --no-open` |
-| open it at a place in a file | `blueprint-reader --at=decisions/foundations/DB/DB.md:12` |
+| open it at a place in a file of `blueprint/` | `blueprint-reader --at=decisions/foundations/DB/DB.md:12` |
 | update the command | `npm install -g FreddyZeta1847/blueprint` |
 | remove it | `npm uninstall -g blueprint-reader` |
 

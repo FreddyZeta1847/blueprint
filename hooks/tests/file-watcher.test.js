@@ -248,7 +248,7 @@ test('a new decision needs its words for people; telling one better is no change
   registry(vault, ['db-engine', 'backup']);
   write(path.join(dir, 'blueprint', 'plan.json'), JSON.stringify({ version: 3, project: 'x', stages: [{ id: 'basi', name: 'Basi', type: 'discussion', status: 'todo', topics: [{ name: 'Dati', done: false }] }] }));
   const file = path.join(vault, 'foundations', 'DB', 'DB.md');
-  const said = (words, choice = 'PostgreSQL') => `---\ntags: [foundation]\n---\n# DB\n\n${block({ id: 'db-engine', choice }).trimEnd()}\n- **Stage:** basi\n${words}`;
+  const said = (words, choice = 'PostgreSQL') => `---\ntags: [foundation]\n---\n# DB\n\n${block({ id: 'db-engine', choice, by: `user (${new Date().toISOString().slice(0, 10)}, a voce)` }).trimEnd()}\n- **Stage:** basi\n${words}`;
   const run = (text) => contextOf(runHook('file-watcher.js', writePayload(dir, write(file, text))));
   assert.match(run(said('')), /WORDS CHECK[^]*db-engine[^]*Title/);
   assert.doesNotMatch(run(said('- **Topic:** Dati\n')), /WORDS CHECK/, 'one already there keeps what it has');
@@ -261,13 +261,18 @@ test('a new decision needs its words for people; telling one better is no change
 
 test('decisions of the past are not asked for their words when the index is new, as in a fresh clone (3.11.0, review round 1)', () => {
   const { dir, vault } = makeProject();
-  registry(vault, ['old-one', 'new-one']);
+  registry(vault, ['old-one', 'undated', 'new-one', 'late-one']);
   write(path.join(dir, 'blueprint', 'plan.json'), JSON.stringify({ version: 3, project: 'x', stages: [{ id: 'basi', name: 'Basi', type: 'discussion', status: 'todo', topics: [{ name: 'Dati', done: false }] }] }));
   const today = new Date().toISOString().slice(0, 10);
-  const at = (id, date) => block({ id, choice: 'x', by: `user (${date})` }) + '- **Stage:** basi\n';
-  const ctx = contextOf(runHook('file-watcher.js', writePayload(dir, write(path.join(vault, 'foundations', 'DB', 'DB.md'), at('old-one', '2026-01-10') + at('new-one', today)))));
+  const at = (id, date) => block({ id, choice: `x ${id}`, by: date ? `user (${date})` : 'user' }) + '- **Stage:** basi\n';
+  const run = (area, text) => contextOf(runHook('file-watcher.js', writePayload(dir, write(path.join(vault, 'foundations', area, `${area}.md`), text))));
+  const ctx = run('DB', at('old-one', '2026-01-10') + at('undated') + at('new-one', today));
   assert.match(ctx, /`new-one` has no \*\*Title/);
-  assert.doesNotMatch(ctx, /`old-one` has no \*\*Title/);
+  assert.doesNotMatch(ctx, /`(old-one|undated)` has no \*\*Title/);
+  // with an index, a new block is new whatever its date; the same ids in a renamed folder are not
+  assert.match(run('CLOUD', at('late-one', '2026-01-10')), /`late-one` has no \*\*Title/);
+  fs.renameSync(path.join(vault, 'foundations', 'CLOUD'), path.join(vault, 'foundations', 'HOSTING'));
+  assert.doesNotMatch(run('HOSTING', at('late-one', '2026-01-10')), /WORDS CHECK/);
 });
 
 test('the topics of a stage in progress without a sentence are told, those of the others never (3.11.0)', () => {

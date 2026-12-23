@@ -137,11 +137,12 @@ export async function DecisionList($: any, ctx: ViewCtx, stage: StageModel, grou
       {Heading(ctx, tr(ctx.lang, 'decisionsWhere'), tr(ctx.lang, 'decFiles', { n: files.length }))}
       {files.map((f, i) => FileEntry($, ctx, stage, f, i + 1))}
       {ctx.surface !== 'terminal' && <Box height={0.1} width="100%" backgroundColor={C.line} />}
-      {Heading(ctx, tr(ctx.lang, 'decisions'), important > 0 ? tr(ctx.lang, 'decCount', { n: all.length, k: important }) : String(all.length))}
+      {Heading(ctx, tr(ctx.lang, 'decisions'), important > 0 ? tr(ctx.lang, important === 1 ? 'decCountOne' : 'decCount', { n: all.length, k: important }) : String(all.length))}
       {files.flatMap((f, i) => f.items.map(d => {
         // keyed by the decision, not its place: a new decision above does not open another one; a
-        // bullet has no id, and a file may repeat a short title («Dettagli»): its topic too
-        const key = `${stage.id}:${f.path}:${d.id ?? `${d.topic ?? ''}:${d.text}`}`
+        // bullet has no id, and a file may repeat a short title («Dettagli»): its topic too; one
+        // changed twice in this stage is listed twice, each with what it was before
+        const key = `${stage.id}:${f.path}:${d.id ?? `${d.topic ?? ''}:${d.text}`}${d.from ? `:${d.before ?? ''}` : ''}`
         return Item($, ctx, d, f, i + 1, key, opened.includes(key))
       }))}
     </Box>

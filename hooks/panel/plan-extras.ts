@@ -132,8 +132,8 @@ export function decisionsFromBlocks(text: string, stageId: string, names: Map<st
   return [...text.matchAll(/^###\s+([^]*?)(?=^###\s|(?![^]))/gm)].flatMap(found => {
     const block = found[1]!
     const title = block.split(/\r?\n/)[0] ?? ''
-    // the value goes on in the indented lines under it; an empty one never takes the next bullet
-    const field = (keys: string) => new RegExp(`^\\s*-\\s+\\*\\*(?:${keys}):\\*\\*[ \\t]*(\\S.*(?:\\r?\\n[ \\t]{2,}(?![-*]\\s)\\S.*)*)`, 'im').exec(block)?.[1]?.replace(/\s*\n\s*/g, ' ').trim()
+    // the value is on the line, in the indented lines under it, or both; an empty one never takes the next bullet
+    const field = (keys: string) => new RegExp(`^\\s*-\\s+\\*\\*(?:${keys}):\\*\\*[ \\t]*(?:\\r?\\n[ \\t]{2,}(?![-*]\\s))?(\\S.*(?:\\r?\\n[ \\t]{2,}(?![-*]\\s)\\S.*)*)`, 'im').exec(block)?.[1]?.replace(/\s*\n\s*/g, ' ').trim()
     const born = (field('Stage|Tappa') ?? '').replace(/`/g, '').split(/\s/)[0] ?? ''
     const changes = changesOf(field('Changed|Cambiat[ao]'))
     const here = changes.filter(c => c.stage === stageId && born !== stageId)
@@ -155,7 +155,10 @@ export function decisionsFromBlocks(text: string, stageId: string, names: Map<st
 }
 
 /** The name for people a file gives itself: `title:` in its frontmatter, or its `# ` title. */
-const fileName = (text: string) => /^title:[ \t]*["']?(.+?)["']?\s*$/m.exec(/^---\r?\n([^]*?)\r?\n---/.exec(text)?.[1] ?? '')?.[1] ?? /^#[ \t]+(.+?)\s*$/m.exec(text)?.[1]
+const fileName = (text: string) => {
+  const [head = '', yaml = ''] = /^---\r?\n([^]*?)\r?\n---/.exec(text) ?? []
+  return /^title:[ \t]*["']?([^"'\s].*?)["']?\s*$/m.exec(yaml)?.[1] ?? /^#[ \t]+(.+?)\s*$/m.exec(text.slice(head.length))?.[1]
+}
 
 /** The stage's decisions by topic, from the files of blueprint/ (`path` inside it), in their order. */
 export function decisionsByStage(stage: { id: string; name: string }, names: Map<string, string>, files: { path: string; text: string }[]): DecisionGroup[] {
