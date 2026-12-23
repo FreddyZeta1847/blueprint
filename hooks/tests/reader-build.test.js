@@ -326,7 +326,7 @@ test('a page of the reader that came with the project is written again', () => {
 });
 
 test('a blueprint/reader of the project\'s own is never written over (review round 1)', () => {
-  for (const files of [{ 'reader/index.html': '<h1>mine</h1>' }, { 'reader/.gitignore': 'notes' }, { 'reader/stamp.svg': '<svg id="mine"/>' }, { 'reader/notes.txt': 'mine' }]) {
+  for (const files of [{ 'reader/index.html': '<h1>mine</h1>' }, { 'reader/.gitignore': 'notes' }, { 'reader/stamp.svg': '<svg id="mine"/>' }, { 'reader/go.html': '<h1>mine</h1>' }, { 'reader/notes.txt': 'mine' }]) {
     const dir = project({ 'context.md': '# C', ...files });
     assert.throws(() => buildPage(dir), /not the reader's/);
     for (const [name, text] of Object.entries(files)) assert.equal(read(path.join(dir, 'blueprint', name)), text, name);

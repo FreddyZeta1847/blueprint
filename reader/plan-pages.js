@@ -1,7 +1,7 @@
 /*
  * The data of the two pages the reader makes by itself.
  * - stagesOf(plan, loops, pages): the stages of plan.json, each with one segment per phase of its
- *   loop (the rules of the panel's hooks/panel/plan-data.ts), its topics, deadline and plain plan,
+ *   loop but the context one, Claude's own (the rules of the panel's hooks/panel/plan-data.ts), its topics, deadline and plain plan,
  *   and (3.8.0) its decisions by topic: those born in it, with where they changed later, and those
  *   of earlier stages changed in it. The panel finds the same ones (decisions-by-stage.fixture.mjs).
  * - hardOf(pages): the hard-to-change decisions — the one-way blocks of blueprint/decisions/, and the
@@ -21,11 +21,14 @@ const list = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'objec
 
 // ---------------------------------------------------------------- the stages
 
-/** The phase a stage has reached: its own, or that of the topic being discussed. */
+const CONTEXT = 'clarify';
+const shownLoop = (loop) => ({ ...loop, phases: loop.phases.filter((p) => p.id !== CONTEXT) });
+
+/** The phase a stage has reached: its own, or that of the topic being discussed; from the context one, the first shown. */
 function phaseOf(stage, loop) {
-  if (!loop || loop.cycle !== 'per_step') return str(stage.phase);
-  const lead = list(stage.topics).find((t) => !t.done && t.phase);
-  return lead ? str(lead.phase) : '';
+  const lead = loop && loop.cycle === 'per_step' ? list(stage.topics).find((t) => !t.done && t.phase) : stage;
+  const phase = lead ? str(lead.phase) : '';
+  return phase === CONTEXT && loop && loop.phases.length ? loop.phases[0].id : phase;
 }
 
 function segmentsOf(stage, loop) {
@@ -45,12 +48,12 @@ function stagesOf(plan, loops, pages) {
   const names = new Map(list(plan && plan.stages).map((s) => [str(s.id), str(s.name) || str(s.id)]));
   return list(plan && plan.stages).map((stage) => {
     const type = str(stage.type);
-    const loop = loops && loops.types && Object.hasOwn(loops.types, type) ? loops.types[type] : null;
+    const loop = loops && loops.types && Object.hasOwn(loops.types, type) ? shownLoop(loops.types[type]) : null;
     const file = `plans/${str(stage.id)}.md`;
     return {
       name: str(stage.name) || str(stage.id), type, status: str(stage.status) || 'todo',
       segments: segmentsOf(stage, loop), phases: loop ? loop.phases.map((p) => p.id) : [], phase: stage.status === 'in_progress' ? phaseOf(stage, loop) : '',
-      topics: list(stage.topics).map((t) => ({ name: str(t.name), done: t.done === true, postponed: str(t.postponed) })),
+      topics: list(stage.topics).map((t) => ({ name: str(t.title) || str(t.name), done: t.done === true, postponed: str(t.postponed) })),
       deadline: str(stage.deadline), plan: paths.has(file) ? file : '',
       decisions: decisionsOf(stage, names, pages),
     };
@@ -97,7 +100,7 @@ function blocksOfStage(page, stage, names, add) {
   for (const b of blocksOf(page.text)) {
     const born = b.stage.replace(/`/g, '').trim();
     const changes = changesOf(b.changed);
-    const base = { line: b.line, title: plain(b.question), choice: plain(b.choice), hard: isOneWay(b.reversibility) };
+    const base = { line: b.line, ...wordsOf(b), hard: isOneWay(b.reversibility) };
     const topic = plain(b.topic) || fallback;
     if (born === stage.id) {
       add(topic, page.path, { ...base, ...(changes.length ? some({ before: changes[0].before, changedIn: nameOf(changes[changes.length - 1].stage) }) : {}) });
@@ -130,8 +133,9 @@ const dateIn = (s, re) => (re.exec(s) || ['', ''])[1];
 const KEYS = new Map([
   ['choice', 'choice'], ['scelta', 'choice'], ['decided by', 'by'], ['deciso da', 'by'],
   ['reversibility', 'reversibility'], ['reversibilità', 'reversibility'], ['reversibilita', 'reversibility'],
+  ['title', 'short'], ['titolo', 'short'], ['in short', 'brief'], ['in breve', 'brief'],
   ['stage', 'stage'], ['tappa', 'stage'], ['topic', 'topic'], ['argomento', 'topic'], ['changed', 'changed'], ['cambiata', 'changed'], ['cambiato', 'changed'],
-  ...['rejected', 'alternative scartate', 'why', 'perché', 'perche', 'perchè', 'depends on', 'dipende da', 'used by', 'usata da', 'usato da', 'facts', 'fatti'].map((k) => [k, k]),
+  ...['more', 'in più', 'important', 'importante', 'rejected', 'alternative scartate', 'why', 'perché', 'perche', 'perchè', 'depends on', 'dipende da', 'used by', 'usata da', 'usato da', 'facts', 'fatti'].map((k) => [k, k]),
 ]);
 const TITLE = /^\S+\s+(?:—|–|--?)\s+(\S[^]*)$/;
 const LONGEST = 2000;
@@ -175,12 +179,15 @@ function blocksOf(text) {
   }
   const valueOf = ({ fields }, key) => (fields[key] ? [...fields[key].words, ...fields[key].points].join(' ').trim().slice(0, LONGEST) : '');
   const read = (b, ...keys) => Object.fromEntries(keys.map((k) => [k, valueOf(b, k)]));
-  return blocks.map((b) => ({ ...b, ...read(b, 'choice', 'by', 'reversibility', 'stage', 'topic', 'changed') })).filter((b) => b.choice);
+  return blocks.map((b) => ({ ...b, ...read(b, 'choice', 'by', 'reversibility', 'stage', 'topic', 'changed', 'short', 'brief') })).filter((b) => b.choice);
 }
+
+/** A block's title and sentence; its question and choice when it was written without them. */
+const wordsOf = (b) => ({ title: plain(b.short || b.question), choice: plain((b.short && b.brief) || b.choice), ...(b.short ? { titled: true } : {}) });
 
 function fromBlocks(page) {
   return blocksOf(page.text).filter((b) => isOneWay(b.reversibility)).map((b) => (
-    { path: page.path, line: b.line, title: plain(b.question), choice: plain(b.choice), date: dateIn(b.by, /(\d{4}-\d{2}-\d{2})/) }));
+    { path: page.path, line: b.line, ...wordsOf(b), date: dateIn(b.by, /(\d{4}-\d{2}-\d{2})/) }));
 }
 
 const isHardBullet = (line) => /^\s*[-*]\s+\*\*/.test(line) && HARD.test(line) && !NOT_HARD.test(line);

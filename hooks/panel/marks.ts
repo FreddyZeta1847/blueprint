@@ -10,10 +10,6 @@ export const C = {
   accent: '#6AA5FA', accentSoft: '#22324A', amber: '#E5AC52', amberSoft: '#3D2F18', hole: '#1B1B1A',
   /** the line of a child session's steps (the mother's is `muted`): never a state colour */
   teal: '#4FB8A8', tealSoft: '#1D3532',
-  /** a decision hard to change: always with the padlock, never a state */
-  violet: '#B39DFA', violetSoft: '#2A2540',
-  /** who decided: the user, and Claude */
-  you: '#9FE0CF', youSoft: '#243832', clay: '#D9896A', claySoft: '#3A2A23',
   /** a failed test or a high-severity problem: always next to words, never colour alone */
   coral: '#EE8A6E',
   /** tests all passed: always next to the fraction in words, so never colour alone */
@@ -142,12 +138,6 @@ export function topicRailSvg(states: PhaseState[]): string {
   const line = `<line x1="7" y1="7" x2="${7 + (states.length - 1) * step}" y2="7" stroke="${C.line}" stroke-width="1"/>`
   return doc(Math.max(states.length, 1) * step, 14, line + states.map(dot).join(''))
 }
-
-/** A one-way decision: a padlock in neutral ink (a shape, not a state colour). */
-export const lockSvg = (color: string = C.muted) => doc(12, 13, `<rect x="1.5" y="5.5" width="9" height="7" rx="1.5" fill="${color}"/><path d="M3.8 5.5 V4 a2.2 2.2 0 0 1 4.4 0 V5.5" fill="none" stroke="${color}" stroke-width="1.5"/>`)
-
-/** A two-way decision: two opposite arrows. */
-export const swapSvg = () => doc(12, 12, `<path d="M2 4 H9 M7 2 L9.5 4 L7 6 M10 8.5 H3 M5 6.5 L2.5 8.5 L5 10.5" fill="none" stroke="${C.muted}" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>`)
 
 /**
  * One bead per Task of a letter (work tree): filled grey when done, a ring in the state's colour

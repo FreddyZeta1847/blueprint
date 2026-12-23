@@ -3,14 +3,15 @@
  * blueprint/context.md and the plugin's data/loops.json, and turns them into a PlanModel.
  * Bars: one segment per loop phase, for every stage type (a discussion shows the phases of the topic being discussed); a running
  * phase becomes "stopped" when it needs the user (user: true) or a child of the stage is
- * blocked. An unreadable plan gives null; the caller keeps its last good model.
+ * blocked. The context phase (`clarify`) is Claude's own: the panel never shows it, and a stage or topic
+ * still in it counts as being in the phase after. An unreadable plan gives null; the caller keeps its last good model.
  */
 import { SAFE_ID } from './repo'
 import type { PhaseState, PlanModel, SessionsSummary, StageModel } from './types'
 
 type LoopPhase = { id: string; optional?: boolean; user?: boolean }
 export type Loops ={ types: Record<string, { cycle: string; phases: LoopPhase[] }> }
-type RawTopic = { name: string; done?: boolean; phase?: string }
+type RawTopic = { name: string; title?: string; text?: string; done?: boolean; phase?: string }
 type RawStage = {
   id: string; name: string; type: string; status: string; phase?: string
   deadline?: string; independent_parts?: string[]; topics?: RawTopic[]; skipped?: { id: string }[]
@@ -20,10 +21,20 @@ async function readJson($: any, path: string): Promise<any | null> {
   try { return JSON.parse(await $.fs.read(path)) } catch { return null }
 }
 
-/** The plugin's stage loops (data/loops.json), or null when they cannot be read. */
+const CONTEXT = 'clarify'
+
+/** The plugin's stage loops (data/loops.json) without the context phase, or null when they cannot be read. */
 export async function readLoops($: any): Promise<Loops | null> {
-  const loops = await readJson($, `${$.plugin.root}/data/loops.json`)
-  return loops?.types ? loops : null
+  const loops: Loops | null = await readJson($, `${$.plugin.root}/data/loops.json`)
+  if (!loops?.types) return null
+  const types = Object.entries(loops.types).map(([type, loop]) => [type, { ...loop, phases: loop.phases.filter(p => p.id !== CONTEXT) }])
+  return { ...loops, types: Object.fromEntries(types) }
+}
+
+/** The stage as the panel shows it: from the context phase, itself or its topics, on to the first one shown. */
+function pastContext(stage: RawStage, first: string | undefined): RawStage {
+  const shown = (phase: string | undefined) => (phase === CONTEXT ? first : phase)
+  return { ...stage, phase: shown(stage.phase), topics: (stage.topics ?? []).map(t => ({ ...t, phase: shown(t.phase) })) }
 }
 
 /** The skeleton: the plain plan has its letters (`### `) and nothing under them yet, no Task and no checkbox. */
@@ -70,8 +81,9 @@ function perStep(stage: RawStage, phases: LoopPhase[]) {
   return { rail }
 }
 
-function toStage(stage: RawStage, loops: Loops, isCurrent: boolean, sessions?: SessionsSummary, planWaits = false): StageModel {
-  const loop = loops.types[stage.type] ?? { cycle: 'per_stage', phases: [] }
+function toStage(raw: RawStage, loops: Loops, isCurrent: boolean, sessions?: SessionsSummary, planWaits = false): StageModel {
+  const loop = loops.types[raw.type] ?? { cycle: 'per_stage', phases: [] }
+  const stage = pastContext(raw, loop.phases[0]?.id)
   const blocked = isCurrent && (sessions?.blocked.length ?? 0) > 0
   const { rail } = loop.cycle === 'per_step' ? perStep(stage, loop.phases) : perStage(stage, loop.phases, blocked, planWaits)
   const segments = rail.map(r => r.state) // the closed bar and the open rail say the same thing: the phases
@@ -84,7 +96,7 @@ function toStage(stage: RawStage, loops: Loops, isCurrent: boolean, sessions?: S
     waitingOn: isCurrent ? (sessions?.blocked ?? []).map(b => b.worktree) : [],
     deadline: stage.deadline, independentParts: stage.independent_parts ?? [],
     topics: (stage.topics ?? []).map((t, i) => ({
-      name: t.name, done: !!t.done, phase: t.phase,
+      name: t.title || t.name, done: !!t.done, phase: t.phase, ...(t.text ? { text: t.text } : {}),
       current: stage.status === 'in_progress' && !t.done && (loop.cycle === 'per_step' ? !!t.phase : i === firstOpen),
     })),
   }
@@ -92,8 +104,8 @@ function toStage(stage: RawStage, loops: Loops, isCurrent: boolean, sessions?: S
 
 export async function readPlan($: any, main: string, sessions?: SessionsSummary): Promise<PlanModel | null> {
   const raw = await readJson($, `${main}/blueprint/plan.json`)
-  const loops: Loops | null = await readJson($, `${$.plugin.root}/data/loops.json`)
-  if (!raw || !Array.isArray(raw.stages) || !loops?.types) return null
+  const loops = await readLoops($)
+  if (!raw || !Array.isArray(raw.stages) || !loops) return null
   const stages = raw.stages as RawStage[]
   let current = stages.findIndex(s => s.status === 'in_progress')
   if (current < 0) current = stages.findIndex(s => s.status === 'todo')

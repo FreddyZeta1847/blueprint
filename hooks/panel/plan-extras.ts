@@ -4,6 +4,8 @@
  *   bullets under `## <stage name>`, its `###` subsections included) and from the decisions
  *   folder blueprint/decisions/**.md (the question of each `### id — question` block whose
  *   `- **Stage:** <id>` is the stage).
+ *   A decision's words for people — title, sentence, two or three sentences more, «importante» — are
+ *   the block's `Title`, `In short`, `More`, `Important`; each comes with its line in the file.
  *   3.8.0: by topic (decisionsByStage), with where a decision changed later («cambiata in «…»», the
  *   blocks' `Changed`) and, in the stage of the change, where it was born («dalla tappa «…»»). The
  *   reader's page finds the same ones (hooks/tests/decisions-by-stage.fixture.mjs).
@@ -19,16 +21,18 @@ export type Note = { stage: string; text: string; read: boolean }
  * says them — who decided, why, what was rejected, the topic it belongs to and its date.
  */
 export type Decision = {
-  text: string; oneWay: boolean; by?: 'user' | 'claude'
+  text: string; oneWay: boolean; line: number; by?: 'user' | 'claude'
+  /** The block has its own title: `text` is that title and `choice` its sentence. */
+  isTitled?: boolean; more?: string; important?: boolean
   why?: string; rejected?: string; topic?: string; date?: string
-  /** A block's choice, under its question (a bullet is its own title). */
+  /** A block's choice, whose `text` is the question (a bullet is its own title). */
   choice?: string
   /** The choice before the change, the stage name it changed in, the stage name it was born in. */
   before?: string; changedIn?: string; from?: string
 }
 
-/** The decisions of one topic of a stage, in one file (its path inside blueprint/). */
-export type DecisionGroup = { topic: string; path: string; items: Decision[] }
+/** The decisions of one topic of a stage, in one file (its path inside blueprint/; `name`: the file's `title:`). */
+export type DecisionGroup = { topic: string; path: string; name?: string; items: Decision[] }
 
 // the marks of the single file, as the reader reads them (reader/plan-pages.js)
 const CHANGED_IN = /(?:cambiat[ao]|changed) in «([^»]+)»/i
@@ -97,13 +101,13 @@ export function decisionsFromFile(text: string, name: string): Decision[] {
   const out: Decision[] = []
   let inside = false
   let topic: string | undefined
-  for (const line of text.split(/\r?\n/)) {
+  for (const [i, line] of text.split(/\r?\n/).entries()) {
     const h2 = /^##\s+(.+?)\s*$/.exec(line)
     if (h2) { inside = h2[1] === name; topic = undefined; continue }
     const h3 = inside ? /^###\s+(.+?)\s*$/.exec(line) : null
     if (h3) { topic = h3[1]; continue }
     const bold = inside ? /^\s*[-*]\s+\*\*(.+?)\*\*/.exec(line) : null
-    if (bold?.[1]) out.push({ text: bold[1], oneWay: hardToChange(line), ...bulletParts(line), ...some({ topic, changedIn: CHANGED_IN.exec(line)?.[1], from: FROM.exec(line)?.[1] }) })
+    if (bold?.[1]) out.push({ text: bold[1], line: i + 1, oneWay: hardToChange(line), ...bulletParts(line), ...some({ topic, changedIn: CHANGED_IN.exec(line)?.[1], from: FROM.exec(line)?.[1] }) })
   }
   return out
 }
@@ -124,7 +128,8 @@ function changesOf(value: string | undefined): { stage: string; before: string }
 export function decisionsFromBlocks(text: string, stageId: string, names: Map<string, string> = new Map(), path = ''): Decision[] {
   const fileTitle = /^#\s+(.+?)\s*$/m.exec(text)?.[1] ?? path.split('/').pop()?.replace(/\.md$/i, '') ?? ''
   const nameOf = (id: string) => names.get(id) ?? id
-  return text.split(/^###\s+/m).slice(1).flatMap(block => {
+  return [...text.matchAll(/^###\s+([^]*?)(?=^###\s|(?![^]))/gm)].flatMap(found => {
+    const block = found[1]!
     const title = block.split(/\r?\n/)[0] ?? ''
     const field = (keys: string) => new RegExp(`^\\s*-\\s+\\*\\*(?:${keys}):\\*\\*\\s*(.+?)\\s*$`, 'im').exec(block)?.[1]
     const born = (field('Stage|Tappa') ?? '').replace(/`/g, '').split(/\s/)[0] ?? ''
@@ -134,15 +139,20 @@ export function decisionsFromBlocks(text: string, stageId: string, names: Map<st
     const oneWay = /^\s*-\s+\*\*(?:Reversibility|Reversibilità):\*\*\s*`?\**one-way/im.test(block)
     const decided = field('Decided by|Deciso da')
     const by = who(/^\w+/.exec(decided ?? '')?.[0])
+    const short = field('Title|Titolo')
     const base: Decision = {
-      text: title.split(/\s+[—–-]\s+/).slice(1).join(' — ').trim() || title.trim(), oneWay, ...(by ? { by } : {}),
-      ...some({ choice: field('Choice|Scelta'), why: field('Why|Perché'), rejected: field('Rejected|Alternative scartate|Scartat[aeio]'), date: /\d{4}-\d{2}-\d{2}/.exec(decided ?? '')?.[0] }),
+      text: short ?? (title.split(/\s+[—–-]\s+/).slice(1).join(' — ').trim() || title.trim()), line: text.slice(0, found.index).split('\n').length, oneWay, ...(by ? { by } : {}),
+      ...(short ? { isTitled: true } : {}), ...(/^(yes|s[iì])(?!\p{L})/iu.test(field('Important|Importante') ?? '') ? { important: true } : {}),
+      ...some({ choice: (short && field('In short|In breve')) || field('Choice|Scelta'), more: field('More|In più'), why: field('Why|Perché'), rejected: field('Rejected|Alternative scartate|Scartat[aeio]'), date: /\d{4}-\d{2}-\d{2}/.exec(decided ?? '')?.[0] }),
       ...some({ topic: field('Topic|Argomento') ?? fileTitle }),
     }
     if (born === stageId) return [{ ...base, ...(changes.length ? some({ before: changes[0]!.before, changedIn: nameOf(changes[changes.length - 1]!.stage) }) : {}) }]
     return here.map(c => ({ ...base, ...some({ before: c.before, from: nameOf(born) }) }))
   })
 }
+
+/** The name for people a file gives itself: `title:` in its frontmatter. */
+const fileName = (text: string) => /^title:\s*["']?(.+?)["']?\s*$/m.exec(/^---\r?\n([^]*?)\r?\n---/.exec(text)?.[1] ?? '')?.[1]
 
 /** The stage's decisions by topic, from the files of blueprint/ (`path` inside it), in their order. */
 export function decisionsByStage(stage: { id: string; name: string }, names: Map<string, string>, files: { path: string; text: string }[]): DecisionGroup[] {
@@ -151,7 +161,7 @@ export function decisionsByStage(stage: { id: string; name: string }, names: Map
     const list = path === 'decisions.md' ? decisionsFromFile(text, stage.name) : path.startsWith('decisions/') ? decisionsFromBlocks(text, stage.id, names, path) : []
     for (const d of list) {
       const key = `${d.topic ?? ''}\u0000${path}`
-      if (!groups.has(key)) groups.set(key, { topic: d.topic ?? '', path, items: [] })
+      if (!groups.has(key)) groups.set(key, { topic: d.topic ?? '', path, ...some({ name: fileName(text) }), items: [] })
       groups.get(key)!.items.push(d)
     }
   }
@@ -172,10 +182,10 @@ async function markdownFiles($: any, dir: string, depth = 0): Promise<string[]> 
 }
 
 /**
- * The stage's decisions, the files that hold them (absolute paths), and where the project keeps
+ * The stage's decisions, and where the project keeps
  * decisions at all (relative: the decisions folder, the single file, or the context card).
  */
-export async function stageDecisions($: any, main: string, stage: StageModel): Promise<{ groups: DecisionGroup[]; list: Decision[]; files: string[]; home: string }> {
+export async function stageDecisions($: any, main: string, stage: StageModel): Promise<{ groups: DecisionGroup[]; home: string }> {
   const root = `${main}/blueprint`
   const single: string | null = await $.fs.read(`${root}/decisions.md`).catch(() => null)
   const folder = await markdownFiles($, `${root}/decisions`)
@@ -185,9 +195,8 @@ export async function stageDecisions($: any, main: string, stage: StageModel): P
   try { plan = JSON.parse(await $.fs.read(`${root}/plan.json`)) } catch { /* no names: the ids are shown */ }
   const names = new Map<string, string>((Array.isArray(plan?.stages) ? plan.stages : []).filter((s: any) => s && typeof s.id === 'string').map((s: any) => [s.id, typeof s.name === 'string' && s.name ? s.name : s.id]))
   const groups = decisionsByStage(stage, names, texts)
-  const files = [...new Set(groups.map(g => `${root}/${g.path}`))]
   const home = folder.length > 0 ? 'blueprint/decisions/' : single !== null ? 'blueprint/decisions.md' : 'blueprint/context.md'
-  return { groups, list: groups.flatMap(g => g.items), files, home }
+  return { groups, home }
 }
 
 const notesPath = (main: string) => `${main}/blueprint/notes.json`

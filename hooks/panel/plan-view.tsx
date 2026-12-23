@@ -18,7 +18,7 @@ import { TestResults } from './test-view'
 import { ReviewResults } from './review-view'
 import { WorkTree, asTodo, sessionsOf } from './tree-view'
 import { NowCard } from './now-view'
-import { DecisionCards } from './decisions-view'
+import { DecisionList } from './decisions-view'
 
 /**
  * The steps of the stage's plain plan (blueprint/plans/<id>.md): one column per session, one under
@@ -109,20 +109,11 @@ async function Checks($: any, ctx: ViewCtx, stage: StageModel, key: 'test' | 'do
   )
 }
 
-/**
- * The topics. In a discussion each topic is marked against the phase looked at: past it ✓, in it ●,
- * not there yet ○ (a done topic has passed every phase).
- */
-function Topics(ctx: ViewCtx, stage: StageModel, at: number) {
+/** The topics, each a title and its sentence; in a discussion also its own small rail. */
+function Topics(ctx: ViewCtx, stage: StageModel) {
   if (stage.topics.length === 0)
     return Section(ctx, tr(ctx.lang, 'topics'), [tr(ctx.lang, 'noTopics')])
-  if (stage.type !== 'discussion') return Section(ctx, tr(ctx.lang, 'topics'), stage.topics.map(topicLine))
-  const mark = (t: StageModel['topics'][number]): PhaseState => {
-    if (t.done || stage.status === 'done') return 'done'
-    const reached = stage.phases.findIndex(p => p.id === t.phase)
-    return reached > at ? 'done' : reached === at ? 'running' : 'todo'
-  }
-  // each topic also gets its own small rail: where it is among the discussion's phases
+  // where the topic is among the discussion's phases
   const rail = (t: StageModel['topics'][number]): PhaseState[] => {
     if (t.done || stage.status === 'done') return stage.phases.map(() => 'done')
     const reached = stage.phases.findIndex(p => p.id === t.phase)
@@ -130,12 +121,15 @@ function Topics(ctx: ViewCtx, stage: StageModel, at: number) {
   }
   const { Box, Text, Svg } = ctx.el
   return (
-    <Box flexDirection="column">
+    <Box flexDirection="column" gap={1}>
       <Text bold color={C.ink}>{tr(ctx.lang, 'topics')}</Text>
       {stage.topics.map((t, i) => (
         <Box flexDirection="row" gap={1}>
-          <Box flexGrow={1} flexShrink={1}><Text wrap="wrap">{`${GLYPH[mark(t)]} ${t.name}`}</Text></Box>
-          {hasSvg(ctx)
+          <Box flexDirection="column" flexGrow={1} flexShrink={1}>
+            <Text wrap="wrap" bold color={C.ink}>{t.name}</Text>
+            {t.text && <Text dimColor wrap="wrap">{t.text}</Text>}
+          </Box>
+          {stage.type !== 'discussion' ? null : hasSvg(ctx)
             ? Keyed(ctx, `topic:${stage.id}:${i}`, <Svg {...sized(topicRailSvg(rail(t)))} alt={rail(t).map(s => GLYPH[s]).join('')} />)
             : <Text dimColor>{rail(t).map(s => GLYPH[s]).join('')}</Text>}
         </Box>
@@ -148,21 +142,22 @@ function Topics(ctx: ViewCtx, stage: StageModel, at: number) {
 const WAITS = new Set(['do', 'check', 'report', 'prepare', 'rehearse', 'deliver', 'feedback', 'integrate'])
 
 /** What the phase looked at shows under the rail (decisions «Piano spiegato per passi»). */
-async function PhaseContent($: any, ctx: ViewCtx, stage: StageModel, at: number) {
+async function PhaseContent($: any, ctx: ViewCtx, stage: StageModel, at: number, isChosen: boolean) {
   const id = stage.phases[at]?.id
-  if (!id) return Topics(ctx, stage, at) // a type with no known loop
+  if (!id) return Topics(ctx, stage) // a type with no known loop
   if (stage.type === 'discussion') {
-    return [Topics(ctx, stage, at), id === 'decision' || id === 'recap' ? await Decisions($, ctx, stage) : null]
+    return [Topics(ctx, stage), id === 'decision' || id === 'recap' ? await Decisions($, ctx, stage) : null]
   }
   // 3.8.0: a stage that is no discussion shows the decisions it changed, under any phase
-  return [await OwnPhase($, ctx, stage, at, id), await Decisions($, ctx, stage)]
+  // a stage that is not running opens on what it is about, whatever its phase
+  const own = stage.status !== 'in_progress' && !isChosen ? Topics(ctx, stage) : await OwnPhase($, ctx, stage, id)
+  return [own, await Decisions($, ctx, stage)]
 }
 
-async function OwnPhase($: any, ctx: ViewCtx, stage: StageModel, at: number, id: string) {
-  if (id === 'clarify') return Topics(ctx, stage, at)
-  // the phases of a delivery and a quick task: the topics with their marks, and what the phase waits for
-  if (WAITS.has(id)) return [Topics(ctx, stage, at), <ctx.el.Text dimColor wrap="wrap">{tr(ctx.lang, `waits_${id}`)}</ctx.el.Text>]
-  if (id === 'plan') return await Steps($, ctx, stage, true)
+async function OwnPhase($: any, ctx: ViewCtx, stage: StageModel, id: string) {
+  // the phases of a delivery and a quick task: the topics, and what the running phase waits for
+  if (WAITS.has(id)) return [Topics(ctx, stage), stage.status === 'done' ? null : <ctx.el.Text dimColor wrap="wrap">{tr(ctx.lang, `waits_${id}`)}</ctx.el.Text>]
+  if (id === 'plan') return [stage.topics.length > 0 ? Topics(ctx, stage) : null, await Steps($, ctx, stage, true)]
   if (id === 'build') return await Steps($, ctx, stage, false)
   if (id === 'test') return await TestResults($, ctx, stage)
   if (id === 'review') return await ReviewResults($, ctx, stage)
@@ -177,12 +172,6 @@ const expanded = atom({ plugin: 'blueprint', key: 'expanded' } as const, [CURREN
 export function cut(text: string, max: number): string {
   const room = Math.max(max, 4)
   return text.length <= room ? text : `${text.slice(0, room - 1).trimEnd()}…`
-}
-
-function glyphOf(stage: StageModel): string {
-  if (stage.status === 'done') return GLYPH.done
-  if (stage.status === 'in_progress') return stage.yourTurn ? GLYPH.stopped : GLYPH.running
-  return GLYPH.todo
 }
 
 /** The running or stopped phase, labelled «costruzione» or «costruzione · ferma». */
@@ -257,7 +246,7 @@ function caption(ctx: ViewCtx, stage: StageModel): string {
   const topic = stage.topics.find(t => t.current) ?? stage.topics.find(t => !t.done)
   if (stage.type === 'discussion' && stage.status === 'in_progress' && topic) {
     // a discussion's bar has one segment per topic: say which topic, and its phase
-    const phase = tr(ctx.lang, `ph_${topic.phase ?? 'clarify'}`)
+    const phase = tr(ctx.lang, `ph_${topic.phase ?? stage.phases[0]?.id ?? ''}`)
     return `${type} · ${tr(ctx.lang, 'topicOf', { n: stage.topics.indexOf(topic) + 1, m: stage.topics.length, phase })}`
   }
   if (stage.status === 'in_progress' && live >= 0) {
@@ -283,16 +272,16 @@ function Bar(ctx: ViewCtx, stage: StageModel) {
   )
 }
 
-/** The stage's name as a button (a press opens or closes it); a finished stage's name is dimmed. */
+/** The stage's number and name, pressed to open or close it; a finished stage's is dimmed. Its bar says the state. */
 function Row($: any, ctx: ViewCtx, plan: PlanModel, stage: StageModel, index: number, open: boolean) {
-  const { Box, Button } = ctx.el
+  const { Box, Button, Text } = ctx.el
   const pills = Pills(ctx, stage)
   const room = ctx.columns - 8 - (open ? 0 : pillColumns(pillList(ctx, stage))) // 4 for the frame and its padding
-  const label = cut(`${glyphOf(stage)} ${index + 1}. ${stage.name}`, room)
+  const label = cut(`${index + 1}. ${stage.name}`, room)
   const press = () => void update($, expanded, list => toggle(list, stage.id, plan))
   return (
     <Box flexDirection="row" justifyContent="space-between" gap={1}>
-      <Button key={`stage:${stage.id}`} dimColor={stage.status === 'done' && !open} onPress={press}>{label}</Button>
+      <Button key={`stage:${stage.id}`} plain onPress={press}><Text bold color={stage.status === 'done' && !open ? C.muted : C.ink}>{label}</Text></Button>
       {!open && pills}
     </Box>
   )
@@ -309,11 +298,6 @@ function Section(ctx: ViewCtx, title: string, lines: string[]) {
   )
 }
 
-function topicLine(t: StageModel['topics'][number]): string {
-  const state: PhaseState = t.done ? 'done' : t.current ? 'running' : 'todo'
-  return `${GLYPH[state]} ${t.name}`
-}
-
 /**
  * Which phase the user looks at, per stage: only the panel's view, never the plan. `live` is the
  * stage's running phase when the choice was made: once the stage moves on, the choice lapses.
@@ -324,15 +308,15 @@ const lens = atom({ plugin: 'blueprint', key: 'phaseLens' } as const, {} as Lens
 const liveIndex = (stage: StageModel) => stage.phases.findIndex(p => p.state === 'running' || p.state === 'stopped')
 
 /**
- * The phase looked at: the user's choice while it holds, else the running one. A stage not running
- * opens on its context phase (its topics), a finished discussion on its last (topics and decision files).
+ * The phase looked at: the user's choice while it holds, else the running one; a finished stage opens
+ * on the last phase it did, a stage to do on its first.
  */
 function lookedAt(stage: StageModel, chosen: Lens): { at: number; isChosen: boolean } {
   const live = liveIndex(stage)
   const pick = chosen[stage.id]
   if (pick && pick.live === live) return { at: Math.min(Math.max(pick.at, 0), stage.phases.length - 1), isChosen: true }
-  const lastOfDiscussion = stage.status === 'done' && stage.type === 'discussion'
-  return { at: live >= 0 ? live : lastOfDiscussion ? stage.phases.length - 1 : 0, isChosen: false }
+  const last = stage.phases.map(p => p.state).lastIndexOf('done')
+  return { at: Math.max(live >= 0 ? live : last, 0), isChosen: false }
 }
 
 /**
@@ -362,41 +346,19 @@ function Phases($: any, ctx: ViewCtx, stage: StageModel, phase: ReturnType<typeo
         <Button key={`phase-next:${stage.id}`} plain dimColor={at === stage.phases.length - 1} onPress={move(1)}>▶</Button>
       </Box>
       {EXPLAINS.has(seen.id) && <Text dimColor wrap="wrap">{sentence(tr(ctx.lang, `phd_${seen.id}`))}</Text>}
-      {phase?.stopped && <Text color={C.amber} wrap="wrap">{waitLine(ctx, stage)}</Text>}
+      {stage.waitingOn.length > 0 && <Text color={C.amber} wrap="wrap">{`${GLYPH.stopped} ${tr(ctx.lang, 'waitChild', { who: stage.waitingOn.join(', ') })}`}</Text>}
     </Box>
   )
 }
 
 /**
- * The stage's decisions by topic (decisions-view.tsx), then the files that hold them, one button per
- * file (its path relative to the project; a press copies the full path). A discussion with none yet
- * says where they will go; any other stage shows only the decisions it changed, when there are some.
+ * The stage's decisions (decisions-view.tsx). A discussion with none yet says where they will go;
+ * any other stage shows only the ones it took or changed.
  */
 async function Decisions($: any, ctx: ViewCtx, stage: StageModel) {
-  const { Box, Text, Button } = ctx.el
-  const { groups, list, files, home } = await stageDecisions($, ctx.main, stage)
-  if (stage.type !== 'discussion' && list.length === 0) return null
-  const relative = (path: string) => path.startsWith(`${ctx.main}/`) ? path.slice(ctx.main.length + 1) : path
-  const copy = (path: string) => async () => {
-    await $.ui.copy({ text: path })
-    await $.ui.toast(tr(ctx.lang, 'decisionsFileCopied', { path }))
-  }
-  return (
-    <Box flexDirection="column" gap={1}>
-      {list.length > 0 && (
-        <Box flexDirection="column" gap={1}>
-          <Text bold color={C.ink}>{tr(ctx.lang, 'decisionsList', { n: list.length, k: list.filter(d => d.oneWay).length })}</Text>
-          {await DecisionCards($, ctx, stage, groups)}
-        </Box>
-      )}
-      <Box flexDirection="column">
-      <Text bold color={C.ink}>{tr(ctx.lang, 'decisionsWhere')}</Text>
-      {files.length > 0
-        ? files.map((path, i) => <Button key={`decfile:${stage.id}:${i}`} plain dimColor onPress={copy(path)}>{`⧉ ${relative(path)}`}</Button>)
-        : <Text dimColor wrap="wrap">{tr(ctx.lang, 'decisionsNone', { path: home })}</Text>}
-      </Box>
-    </Box>
-  )
+  const { groups, home } = await stageDecisions($, ctx.main, stage)
+  if (groups.length > 0) return await DecisionList($, ctx, stage, groups)
+  return stage.type === 'discussion' ? Section(ctx, tr(ctx.lang, 'decisions'), [tr(ctx.lang, 'decisionsNone', { path: home })]) : null
 }
 
 /** The note being edited, `<stage id>:<index in notes.json>`, or none: only one field at a time. */
@@ -448,7 +410,7 @@ async function OpenStage($: any, ctx: ViewCtx, stage: StageModel, notes: Note[])
       {Pills(ctx, stage)}
       <Text dimColor wrap="wrap">{tr(ctx.lang, `type_${stage.type}`)}</Text>
       {Phases($, ctx, stage, phase, at, isChosen)}
-      {await PhaseContent($, ctx, stage, at)}
+      {await PhaseContent($, ctx, stage, at, isChosen)}
       <Box flexDirection="column">
         <Text bold color={C.ink}>{tr(ctx.lang, 'notes')}</Text>
         {await NoteLines($, ctx, stage, notes)}
@@ -456,13 +418,6 @@ async function OpenStage($: any, ctx: ViewCtx, stage: StageModel, notes: Note[])
       </Box>
     </Box>
   )
-}
-
-/** Why the stage is stopped: the children that wait for the user, or a phase that needs the user. */
-function waitLine(ctx: ViewCtx, stage: StageModel): string {
-  if (stage.waitingOn.length > 0) return `${GLYPH.stopped} ${tr(ctx.lang, 'waitChild', { who: stage.waitingOn.join(', ') })}`
-  const at = stage.phases.find(p => p.state === 'stopped')
-  return `${GLYPH.stopped} ${tr(ctx.lang, 'waitPhase', { phase: tr(ctx.lang, `ph_${at?.id ?? ''}`) })}`
 }
 
 export async function renderPlanView($: any, ctx: ViewCtx, plan: PlanModel | null) {

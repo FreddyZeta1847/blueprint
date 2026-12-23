@@ -88,12 +88,12 @@ test('readPlan builds segments and the current stage', async () => {
   const plan = await readPlan(fake({ 'blueprint/plan.json': JSON.stringify(PLAN), 'blueprint/context.md': CARD, 'data/loops.json': LOOPS }), MAIN)
   expect(plan?.project).toBe('sito-parrucchiere')
   expect(plan?.currentIndex).toBe(2)
-  expect(plan?.stages[2]!.segments).toEqual(['done', 'done', 'running', 'todo', 'todo', 'todo', 'todo'])
+  expect(plan?.stages[2]!.segments).toEqual(['done', 'running', 'todo', 'todo', 'todo', 'todo'])
   expect(plan?.stages[2]!.yourTurn).toBe(false)
   expect(plan?.stages[2]!.topics.map(t => t.current)).toEqual([false, true])
-  // a discussion's bar is its four phases too, whatever the number of topics
-  expect(plan?.stages[1]!.segments).toEqual(['done', 'done', 'done', 'done'])
-  expect(plan?.stages[3]!.segments).toEqual(['todo', 'todo', 'todo', 'todo'])
+  // a discussion's bar is its phases too, whatever the number of topics
+  expect(plan?.stages[1]!.segments).toEqual(['done', 'done', 'done'])
+  expect(plan?.stages[3]!.segments).toEqual(['todo', 'todo', 'todo'])
   expect(plan?.stages[0]!.segments.every(s => s === 'done')).toBe(true)
   expect(plan?.stages[4]!.deadline).toBe('2026-11-20')
 })
@@ -101,15 +101,30 @@ test('readPlan builds segments and the current stage', async () => {
 test('a blocked child stops the running phase and makes it your turn', async () => {
   const plan = await readPlan(fake({ 'blueprint/plan.json': JSON.stringify(PLAN), 'data/loops.json': LOOPS }), MAIN,
     { kids: 2, blocked: [{ worktree: 'frontend', reason: 'permission' }] })
-  expect(plan?.stages[2]!.segments[2]).toBe('stopped')
+  expect(plan?.stages[2]!.segments[1]).toBe('stopped')
   expect(plan?.stages[2]!.yourTurn).toBe(true)
 })
 
 test('a phase that needs the user is stopped: your turn', async () => {
   const atCheck = { ...PLAN, stages: PLAN.stages.map(s => (s.id === 'fb' ? { ...s, phase: 'integrate' } : s)) }
   const plan = await readPlan(fake({ 'blueprint/plan.json': JSON.stringify(atCheck), 'data/loops.json': LOOPS }), MAIN)
-  expect(plan?.stages[2]!.segments[6]).toBe('stopped')
+  expect(plan?.stages[2]!.segments[5]).toBe('stopped')
   expect(plan?.stages[2]!.yourTurn).toBe(true)
+})
+
+test('the context phase is never shown: a stage or a topic still in it is in the first phase after', async () => {
+  const at = async (stage: object) => (await readPlan(fake({ 'blueprint/plan.json': JSON.stringify({ ...PLAN, stages: [stage] }), 'data/loops.json': LOOPS }), MAIN))!.stages[0]!
+  const build = await at({ id: 'fb', name: 'x', type: 'implementation', status: 'in_progress', phase: 'clarify' })
+  expect(build.phases.map(p => p.id)).not.toContain('clarify')
+  expect([build.segments[0], build.yourTurn]).toEqual(['running', false])
+  const talk = await at({ id: 'd', name: 'x', type: 'discussion', status: 'in_progress', topics: [{ name: 'Uno', done: false, phase: 'clarify' }] })
+  expect([talk.segments[0], talk.topics[0]!.phase]).toEqual(['running', 'proposal'])
+})
+
+test('a topic says its own title and sentence; with neither, its name', async () => {
+  const topics = [{ name: 'Prenotare e disdire', title: 'Prenotare', text: 'Si prenota dal telefono.', done: false }, { name: 'Orari', done: false }]
+  const plan = await readPlan(fake({ 'blueprint/plan.json': JSON.stringify({ ...PLAN, stages: [{ ...PLAN.stages[2], topics }] }), 'data/loops.json': LOOPS }), MAIN)
+  expect(plan?.stages[0]!.topics.map(t => [t.name, t.text])).toEqual([['Prenotare', 'Si prenota dal telefono.'], ['Orari', undefined]])
 })
 
 test('an unreadable plan gives null, not a throw', async () => {
@@ -142,13 +157,13 @@ test('of two parallel stages the children belong to the one being worked on (iss
 test('the simulated first use is Claude\'s: it runs, it does not wait for the user (3.6.0)', async () => {
   const atFirstUse = { ...PLAN, stages: PLAN.stages.map(s => (s.id === 'fb' ? { ...s, phase: 'first_use' } : s)) }
   const plan = await readPlan(fake({ 'blueprint/plan.json': JSON.stringify(atFirstUse), 'data/loops.json': LOOPS }), MAIN)
-  expect(plan?.stages[2]!.segments[5]).toBe('running')
+  expect(plan?.stages[2]!.segments[4]).toBe('running')
   expect(plan?.stages[2]!.yourTurn).toBe(false)
 })
 
 test('a stage done at first use before 3.6.0 does not show the user\'s check as done (review round 2)', async () => {
   const old = { ...PLAN, stages: PLAN.stages.map(s => (s.id === 'fb' ? { ...s, status: 'done', phase: 'first_use' } : s)) }
   const plan = await readPlan(fake({ 'blueprint/plan.json': JSON.stringify(old), 'data/loops.json': LOOPS }), MAIN)
-  expect(plan?.stages[2]!.segments[5]).toBe('done')
-  expect(plan?.stages[2]!.segments[6]).toBe('skipped')
+  expect(plan?.stages[2]!.segments[4]).toBe('done')
+  expect(plan?.stages[2]!.segments[5]).toBe('skipped')
 })

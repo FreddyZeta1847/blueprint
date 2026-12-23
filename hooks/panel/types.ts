@@ -7,8 +7,8 @@ export type Lang = 'it' | 'en'
 
 export type PhaseState = 'done' | 'running' | 'stopped' | 'todo' | 'skipped'
 
-/** `phase`: the phase a discussion topic has reached, when it has started. */
-export type TopicModel = { name: string; done: boolean; current: boolean; phase?: string }
+/** `name`: the topic's title for people; `text`: its sentence, when the plan has one; `phase`: the phase a discussion topic has reached, when it has started. */
+export type TopicModel = { name: string; text?: string; done: boolean; current: boolean; phase?: string }
 
 export type StageModel = {
   id: string

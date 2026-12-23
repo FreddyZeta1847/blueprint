@@ -40,22 +40,24 @@ test('a decision knows its line, so a click opens the file there', async () => {
 // ---------------------------------------------------------------- the stages
 
 test('a stage done, running, to do, postponed', () => {
-  assert.deepEqual(one({ type: 'quick_task', status: 'done', phase: 'report' }).segments, ['done', 'done', 'done', 'done']);
+  assert.deepEqual(one({ type: 'quick_task', status: 'done', phase: 'report' }).segments, ['done', 'done', 'done']);
   const running = one({ type: 'implementation', status: 'in_progress', phase: 'build' });
-  assert.deepEqual(running.segments, ['done', 'done', 'now', 'todo', 'todo', 'todo', 'todo']);
+  assert.deepEqual(running.segments, ['done', 'now', 'todo', 'todo', 'todo', 'todo']);
   assert.equal(running.phase, 'build');
-  assert.deepEqual(one({ type: 'quick_task', status: 'todo' }).segments, ['todo', 'todo', 'todo', 'todo']);
+  const inContext = one({ type: 'implementation', status: 'in_progress', phase: 'clarify' }); // Claude's own phase, never shown
+  assert.deepEqual([inContext.phase, inContext.segments[0]], ['plan', 'now']);
+  assert.deepEqual(one({ type: 'quick_task', status: 'todo' }).segments, ['todo', 'todo', 'todo']);
   assert.equal(one({ type: 'quick_task', status: 'postponed' }).status, 'postponed');
 });
 
 test('a skipped phase, and the phases after the one a done stage closed at', () => {
-  assert.deepEqual(one({ type: 'delivery', status: 'done', phase: 'feedback', skipped: [{ id: 'rehearse', reason: 'x' }] }).segments, ['done', 'done', 'skipped', 'done', 'done']);
+  assert.deepEqual(one({ type: 'delivery', status: 'done', phase: 'feedback', skipped: [{ id: 'rehearse', reason: 'x' }] }).segments, ['done', 'skipped', 'done', 'done']);
   assert.deepEqual(one({ type: 'implementation', status: 'done', phase: 'first_use' }).segments.at(-1), 'skipped');
 });
 
 test('a discussion shows the phases of the topic being discussed', () => {
   const s = one({ type: 'discussion', status: 'in_progress', topics: [{ name: 'A', done: true, phase: 'recap' }, { name: 'B', done: false, phase: 'proposal' }, { name: 'C', done: false, postponed: 'dopo' }] });
-  assert.deepEqual(s.segments, ['done', 'now', 'todo', 'todo', 'todo']);
+  assert.deepEqual(s.segments, ['now', 'todo', 'todo', 'todo']);
   assert.equal(s.phase, 'proposal');
   assert.deepEqual(s.topics, [{ name: 'A', done: true, postponed: '' }, { name: 'B', done: false, postponed: '' }, { name: 'C', done: false, postponed: 'dopo' }]);
 });
@@ -130,8 +132,8 @@ test('in the single file a «Reversibility: one-way» row gives its decision, un
 
 test('a discussion never has skipped phases, as in the panel; a skipped phase before the running one does', () => {
   const d = one({ type: 'discussion', status: 'done', skipped: [{ id: 'recap', reason: 'x' }], topics: [{ name: 'A', done: true, phase: 'decision' }] });
-  assert.deepEqual(d.segments, ['done', 'done', 'done', 'done', 'done']);
-  assert.deepEqual(one({ type: 'delivery', status: 'in_progress', phase: 'deliver', skipped: [{ id: 'rehearse', reason: 'x' }] }).segments, ['done', 'done', 'skipped', 'now', 'todo']);
+  assert.deepEqual(d.segments, ['done', 'done', 'done', 'done']);
+  assert.deepEqual(one({ type: 'delivery', status: 'in_progress', phase: 'deliver', skipped: [{ id: 'rehearse', reason: 'x' }] }).segments, ['done', 'skipped', 'now', 'todo']);
 });
 
 test('types and names that are objects, or keys every object has, never throw', () => {
@@ -193,7 +195,7 @@ test('a decision in either language, with its value on more lines', () => {
 
 test('a closed discussion with a topic still open is done in every phase', () => {
   const s = one({ type: 'discussion', status: 'done', topics: [{ name: 'A', done: false, phase: 'proposal', postponed: 'dopo' }] });
-  assert.deepEqual(s.segments, ['done', 'done', 'done', 'done', 'done']);
+  assert.deepEqual(s.segments, ['done', 'done', 'done', 'done']);
 });
 
 test('the words of the phases and types are the panel\'s', () => {

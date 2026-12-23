@@ -1,6 +1,6 @@
 /*
  * Tests of the phases (letter D of stage «Il pannello come cruscotto»): no phase of a delivery or a
- * quick task is empty any more — each shows the topics with ✓ ● ○ and what it waits for; the
+ * quick task is empty any more — each shows the topics and what it waits for; the
  * discussion's phases read «scelta» and «rilettura».
  * Run: claude plugin test .   (from the repository root)
  */
@@ -20,7 +20,7 @@ test('a delivery: every phase shows its topics and what it waits for', async ($,
   await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
   const ui = await $.ui.mount(PANE('terminal'))
   const has = async (re: RegExp) => (await ui.find({ text: re })) !== undefined
-  expect([await has(/^✓ Scaletta$/), await has(/^○ Pagina per Marta$/), await has(/^Claude prepara i pezzi da mostrare\.$/)]).toEqual([true, true, true])
+  expect([await has(/^Scaletta$/), await has(/^Pagina per Marta$/), await has(/^Claude prepara i pezzi da mostrare\.$/)]).toEqual([true, true, true])
   for (const [line] of [[/^Una prova completa insieme a te/], [/^La mostri tu/], [/^Claude raccoglie i pareri/]] as RegExp[][]) {
     await ui.press({ key: 'phase-next:fb' })
     expect(await has(line!)).toBe(true)

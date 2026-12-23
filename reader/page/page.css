@@ -80,6 +80,7 @@ th{font-weight:600;background:var(--code)}
 .dl a{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;padding:.25rem .5rem .25rem .9rem}
 .doc .dl a{text-decoration:none}.dl a:hover{background:var(--hover)}
 .dl .q{color:var(--soft);flex:0 0 10rem}.dl .a{font-family:var(--read);flex:1 1 14rem}
+.dl .say{color:var(--soft);flex:1 1 100%}
 .dl .oneway{margin:0}
 .dl .was,.dl .from{font-size:.85rem;font-weight:600;padding:0 .45rem;white-space:nowrap}
 .dl .was{background:#fff1d1;color:#7a4a00}.dl .from{background:var(--code);color:var(--link)}

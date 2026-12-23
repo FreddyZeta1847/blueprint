@@ -35,14 +35,14 @@ test('shortDate: ISO day → «20 nov» / «20 Nov»; other text as it is', asyn
 
 test('decisions.md: bold bullets of the stage section and its subsections only', async () => {
   const text = '## A\n- **uno** — x; one-way\n### Sub\n- **due** — facile da cambiare\n- **quattro** — difficile da cambiare\n## B\n- **tre**\n'
-  expect(decisionsFromFile(text, 'A')).toEqual([{ text: 'uno', oneWay: true, why: 'x' }, { text: 'due', oneWay: false, topic: 'Sub' }, { text: 'quattro', oneWay: true, topic: 'Sub' }])
-  expect(decisionsFromFile(text, 'B')).toEqual([{ text: 'tre', oneWay: false }])
+  expect(decisionsFromFile(text, 'A')).toEqual([{ text: 'uno', line: 2, oneWay: true, why: 'x' }, { text: 'due', line: 4, oneWay: false, topic: 'Sub' }, { text: 'quattro', line: 5, oneWay: true, topic: 'Sub' }])
+  expect(decisionsFromFile(text, 'B')).toEqual([{ text: 'tre', line: 7, oneWay: false }])
   expect(decisionsFromFile(text, 'C')).toEqual([])
 })
 
 test('decision blocks: the question of blocks whose Stage is the stage id', async () => {
   const text = '# Area\n### db — Quale database?\n- **Reversibility:** one-way\n- **Stage:** fb\n### x — Altro?\n- **Stage:** db\n'
-  expect(decisionsFromBlocks(text, 'fb')).toEqual([{ text: 'Quale database?', oneWay: true, topic: 'Area' }]) // the file's title is the topic (3.8.0)
+  expect(decisionsFromBlocks(text, 'fb')).toEqual([{ text: 'Quale database?', line: 2, oneWay: true, topic: 'Area' }]) // the file's title is the topic (3.8.0)
   expect(decisionsFromBlocks(text, 'zz')).toEqual([])
 })
 

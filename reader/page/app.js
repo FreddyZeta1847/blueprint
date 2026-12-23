@@ -2,7 +2,7 @@
  * The reader in the browser: draws the list of files, the sheet being read, the index of the page,
  * «Cited by», the search and the two generated pages, from the JSON in #data (reader/build.js).
  *
- * The address is `#<encoded path>`, so back, forward and bookmarks work. Every two seconds, while
+ * The address is `#<encoded path>`, or `#<encoded path>&l=<line>` from outside, so back, forward and bookmarks work. Every two seconds, while
  * the page is visible, it measures the image stamp.svg next to it and reloads when the page was made
  * again, keeping the place and the search; a stamp already tried never reloads twice.
  */
@@ -51,9 +51,11 @@
   /** 3.8.0, mockup A: topic → choices; a choice changed later shows the old one struck, «changed in». */
   function decisionsHtml(groups) {
     const item = (d, path) => {
+      const was = d.before ? ` · ${esc(w('decBefore', { c: d.before }))}` : '';
       const now = d.choice ? `${d.before && d.changedIn ? `<del>${esc(d.before)}</del> ` : ''}${esc(d.choice)}` : d.changedIn ? `<del>${esc(d.title)}</del>` : esc(d.title);
-      const marks = [d.hard ? `<span class="oneway">${ICON.lock}${esc(w('hard'))}</span>` : '', d.changedIn ? `<span class="was">${esc(w('decChangedIn', { s: d.changedIn }))}</span>` : '',
-        d.from ? `<span class="from">${esc(w('decFrom', { s: d.from }))}${d.before ? ` · ${esc(w('decBefore', { c: d.before }))}` : ''}</span>` : ''].join('');
+      const marks = [d.hard ? `<span class="oneway">${ICON.lock}${esc(w('hard'))}</span>` : '', d.changedIn ? `<span class="was">${esc(w('decChangedIn', { s: d.changedIn }))}${d.titled ? was : ''}</span>` : '',
+        d.from ? `<span class="from">${esc(w('decFrom', { s: d.from }))}${was}</span>` : ''].join('');
+      if (d.titled) return `<li><a ${openAttr(path, d.line)}><span class="a">${esc(d.title)}</span>${marks}<span class="say">${esc(d.choice)}</span></a></li>`; // its own title and sentence
       return `<li><a ${openAttr(path, d.line)}>${d.choice ? `<span class="q">${esc(d.title)}</span>` : ''}<span class="a">${now}</span>${marks}</a></li>`;
     };
     const group = (g) => `<div class="dt">${ICON.file}<span>${esc(g.topic || w('decGeneral'))}</span><em>${esc((byPath(g.path) || {}).label || g.path)}</em></div><ul class="dl">${g.items.map((d) => item(d, g.path)).join('')}</ul>`;
@@ -166,16 +168,17 @@
     pending = to;
     location.hash = encodeURIComponent(path);
   }
-  function pathInAddress() {
-    try { return decodeURIComponent(location.hash.slice(1)); } catch { return ''; }
+  function placeInAddress() {
+    const [path, line] = location.hash.slice(1).split('&l=');
+    try { return { path: decodeURIComponent(path), line }; } catch { return { path: '' }; }
   }
   const places = new Map(); // where each page was left
   function follow() {
-    const wanted = pathInAddress();
+    const { path: wanted, line } = placeInAddress();
     if (current !== null) places.set(current, slot('scroll').scrollTop);
     const f = wanted ? byPath(wanted) || missing() : home();
     draw(f);
-    const to = pending;
+    const to = pending || (line && { line });
     pending = null;
     slot('scroll').scrollTop = to ? 0 : places.get(f.path) || 0;
     if (to) goTo(to);

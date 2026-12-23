@@ -9,6 +9,8 @@
  *   changed. The page is written before the stamp, each through a temporary file: an open page
  *   never reloads a half-written one. The files' dates are in the page but not in its version: the
  *   same text saved again does not reload it.
+ * - writeJump(projectDir, at) → go.html, a page that only goes to a place of index.html: Windows drops
+ *   what follows the «#» of a file it is asked to open.
  * - The texts travel as JSON with «<» escaped: they can never close their script or become code;
  *   and the only script the page may run is its own, named by its hash.
  * Used by reader/cli.js (the command and the panel's button); run by itself, as the hook does
@@ -20,7 +22,7 @@ const crypto = require('crypto');
 const { readPlan } = require('../hooks/lib/common');
 const { loadLoops } = require('../hooks/lib/plan');
 const { collect, langOf, str } = require('./project');
-const { foreign, saveMade, saveAsked, sourceMark, pageDir, isLinked, oddPlace, dropLinks, dropOldPage, writeWhole } = require('./state');
+const { MARK, foreign, saveMade, saveAsked, sourceMark, pageDir, isLinked, oddPlace, dropLinks, dropOldPage, writeWhole } = require('./state');
 const { stagesOf, hardOf } = require('./plan-pages');
 const { backlinks } = require('./page/search');
 const { esc } = require('./page/inline');
@@ -101,6 +103,15 @@ function buildPage(projectDir, { lang = langOf(projectDir), asked = true } = {})
   return { file, changed, pages: data.pages.length };
 }
 
-module.exports = { buildPage, fontCss };
+/** `at`: `<path in blueprint/>`, or `<path>:<line>`. */
+function writeJump(projectDir, at) {
+  const [, page, line] = /^([^]*?)(?::(\d+))?$/.exec(at);
+  const target = `index.html#${encodeURIComponent(page)}${line ? `&l=${line}` : ''}`;
+  const file = path.join(pageDir(projectDir), 'go.html');
+  writeWhole(file, `<!doctype html>\n${MARK} -->\n<meta charset="utf-8">\n<meta http-equiv="refresh" content="0;url=${esc(target)}">\n<a href="${esc(target)}">Blueprint</a>\n`);
+  return file;
+}
+
+module.exports = { buildPage, writeJump, fontCss };
 
 if (require.main === module) buildPage(process.argv[2], { asked: false });
