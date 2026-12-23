@@ -107,7 +107,7 @@ function wideRail(loops, [id, title, sub], y, i) {
 const legend = (x, y) => `<circle cx="${x}" cy="${y - 8}" r="10" fill="${C.you}"/>${text(x + 20, y - 1, 'waits for you', { size: 20, fill: C.you })}`;
 
 const INSIDE = {
-  plans: ['Two plans', ['plain: A, B…', 'technical: A1, A2…'], 'you confirm the first'],
+  plans: ['Two plans', ['plain: A, B…', 'technical: A1, A2…'], 'you confirm A, B…'],
   merge: ['Main session', ['checks each part', 'and merges it']],
   then: [['Test', ['every group,', 'on the merged work']], ['Review', ['fixes at once,', '3 rounds at most']], ['First use', ['Claude uses it', 'like a person']], ['Check & publish', ['you try it'], 'you say «publish»']],
 };
