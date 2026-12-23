@@ -14,7 +14,7 @@
 import { atom, read, update } from 'claude-code'
 import type { StageModel, ViewCtx } from './types'
 import type { Decision, DecisionGroup } from './plan-extras'
-import { C, lockSvg, swapSvg } from './marks'
+import { C, lockSvg, swapSvg, sized } from './marks'
 import { shortDate, tr } from './text'
 import { twoLines } from './tree-view'
 
@@ -66,7 +66,7 @@ function Card($: any, ctx: ViewCtx, d: Decision, key: string, open: boolean) {
   return (
     <Box flexDirection="column" paddingX={1} {...(open ? { borderStyle: 'round', borderColor: d.oneWay ? C.violet : C.muted } : {})} {...(open && d.oneWay ? { backgroundColor: C.violetSoft } : {})}>
       <Box flexDirection="row" gap={1} alignItems="center">
-        {svg ? <Box key={`decmark:${key}`}><Svg source={d.oneWay ? lockSvg(C.violet) : swapSvg()} alt={kind} /></Box> : <Text dimColor>{`[${kind}]`}</Text>}
+        {svg ? <Box key={`decmark:${key}`}><Svg {...sized(d.oneWay ? lockSvg(C.violet) : swapSvg())} alt={kind} /></Box> : <Text dimColor>{`[${kind}]`}</Text>}
         {Words(ctx, d)}
         {Who(ctx, d)}
         <Button key={`decopen:${key}`} plain dimColor onPress={flip}>{open ? '▾' : '▸'}</Button>

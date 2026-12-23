@@ -6,7 +6,7 @@
  * from checks.ts (the newest result per group). The terminal gets the fractions as text.
  */
 import type { StageModel, ViewCtx } from './types'
-import { C, fractionSvg } from './marks'
+import { C, fractionSvg, sized } from './marks'
 import { tr } from './text'
 import { readSteps } from './plan-steps'
 import { groupKey, readChecks, type GroupResult } from './checks'
@@ -23,7 +23,7 @@ function failedLine(ctx: ViewCtx, group: string, r: GroupResult): string {
 function Bar(ctx: ViewCtx, key: string, svg: string, alt: string) {
   const { Box, Svg } = ctx.el
   if (ctx.surface === 'terminal' || !Svg) return null
-  return <Box key={key} flexShrink={0}><Svg source={svg} alt={alt} /></Box>
+  return <Box key={key} flexShrink={0}><Svg {...sized(svg)} alt={alt} /></Box>
 }
 
 export async function TestResults($: any, ctx: ViewCtx, stage: StageModel) {

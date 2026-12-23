@@ -10,7 +10,7 @@
  */
 import { atom, read, update } from 'claude-code'
 import type { PhaseState, PlanModel, StageModel, ViewCtx } from './types'
-import { C, GLYPH, barSvg, barText, pillSvg, railSvg, stepLineSvg, stepMarkSvg, topicRailSvg } from './marks'
+import { C, GLYPH, barSvg, barText, pillSvg, railSvg, stepLineSvg, stepMarkSvg, topicRailSvg, sized } from './marks'
 import { shortDate, tr } from './text'
 import { addNote, changeNote, readNotes, stageDecisions, type Note } from './plan-extras'
 import { readSteps, type StepSection } from './plan-steps'
@@ -136,7 +136,7 @@ function Topics(ctx: ViewCtx, stage: StageModel, at: number) {
         <Box flexDirection="row" gap={1}>
           <Box flexGrow={1} flexShrink={1}><Text wrap="wrap">{`${GLYPH[mark(t)]} ${t.name}`}</Text></Box>
           {hasSvg(ctx)
-            ? Keyed(ctx, `topic:${stage.id}:${i}`, <Svg source={topicRailSvg(rail(t))} alt={rail(t).map(s => GLYPH[s]).join('')} />)
+            ? Keyed(ctx, `topic:${stage.id}:${i}`, <Svg {...sized(topicRailSvg(rail(t)))} alt={rail(t).map(s => GLYPH[s]).join('')} />)
             : <Text dimColor>{rail(t).map(s => GLYPH[s]).join('')}</Text>}
         </Box>
       ))}
@@ -240,7 +240,7 @@ function Pills(ctx: ViewCtx, stage: StageModel) {
   return (
     <Box flexDirection="row" gap={1}>
       {pills.map(p => Keyed(ctx, p.key, vector
-        ? <Svg source={pillSvg(p.label, p.tone)} alt={p.label} />
+        ? <Svg {...sized(pillSvg(p.label, p.tone))} alt={p.label} />
         : <Text color={color[p.tone]}>{`[${p.label}]`}</Text>))}
     </Box>
   )
@@ -276,7 +276,7 @@ function Bar(ctx: ViewCtx, stage: StageModel) {
   return (
     <Box flexDirection="row" gap={1} alignItems="center">
       {Keyed(ctx, `bar:${stage.id}`, hasSvg(ctx)
-        ? <Svg source={barSvg(stage.segments, 96, done)} alt={alt} />
+        ? <Svg {...sized(barSvg(stage.segments, 96, done))} alt={alt} />
         : <Text dimColor>{alt}</Text>)}
       <Text dimColor wrap="truncate">{caption(ctx, stage)}</Text>
     </Box>
@@ -354,7 +354,7 @@ function Phases($: any, ctx: ViewCtx, stage: StageModel, phase: ReturnType<typeo
   return (
     <Box flexDirection="column">
       {hasSvg(ctx)
-        ? Keyed(ctx, `rail:${stage.id}`, <Svg source={railSvg(stage.phases, 300, isChosen ? at : undefined)} alt={label} />)
+        ? Keyed(ctx, `rail:${stage.id}`, <Svg {...sized(railSvg(stage.phases, 300, isChosen ? at : undefined))} alt={label} />)
         : Section(ctx, tr(ctx.lang, 'phases'), stage.phases.map(p => `${GLYPH[p.state]} ${tr(ctx.lang, `ph_${p.id}`)}`))}
       <Box flexDirection="row" gap={2}>
         <Button key={`phase-prev:${stage.id}`} plain dimColor={at === 0} onPress={move(-1)}>◀</Button>

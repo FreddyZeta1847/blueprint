@@ -19,7 +19,7 @@ test('two calls overlap: when the short one ends first, the long one is still sh
   t = 3000; endShort(); await short
   expect(activity()).toMatchObject({ tool: 'Bash', since: 1000 }) // still working
   t = 4000; endLong(); await long
-  expect(activity()).toEqual({ tool: null, since: null, idleSince: 4000 })
+  expect(activity()).toEqual({ tool: null, since: null, idleSince: 4000, last: 'Read' })
   await track($, { tool: 'Read', agentId: 'sub-1' }, async () => undefined) // a subagent's call
   expect(activity().idleSince).toBe(4000)
 })

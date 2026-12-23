@@ -25,6 +25,14 @@ export const GLYPH: Record<PhaseState, string> = { done: '✓', running: '●', 
 
 const doc = (w: number, h: number, body: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`
+/**
+ * An Svg's source with its own size said to the surface. The desktop draws it as an image: without a
+ * size it is 0 px high until it loads, the pane gets shorter for a moment and the view is pushed up.
+ */
+export function sized(source: string): { source: string; width: number; height: number } {
+  const [, w, h] = /width="([\d.]+)" height="([\d.]+)"/.exec(source) ?? []
+  return { source, width: Number(w), height: Number(h) }
+}
 export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 /** The mark's shapes centred on (cx, cy): ring+tick, filled ring, amber "!", hollow ring. */

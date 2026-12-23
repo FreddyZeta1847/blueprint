@@ -46,6 +46,7 @@
 │   │   │   ├── sessions.accept.test.tsx
 │   │   │   ├── sessions.test.tsx
 │   │   │   ├── shared.test.ts
+│   │   │   ├── steady.test.tsx
 │   │   │   ├── test-output.test.ts
 │   │   │   ├── test-view.test.tsx
 │   │   │   └── tree-view.test.tsx

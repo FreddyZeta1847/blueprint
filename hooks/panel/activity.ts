@@ -1,22 +1,24 @@
 /*
  * What the main session is doing (letter A of stage «Il pannello come cruscotto»): the tool it is
  * using and since when, or since when it has been still. A tool.call hook keeps it in module
- * memory, so the «Adesso» card, the work tree and the Sessioni view can say «Bash da 2 min».
+ * memory, so the «Adesso» card and the Sessioni view can say «Bash da 2 min». `last` is the latest tool
+ * started, kept between one call and the next.
  * Calls made by a subagent (they carry an agentId) are not the session's own. Calls may overlap:
  * every call running is kept, the latest one started is the one shown, and the session is still
  * only when none is left.
  * Children write their own status files (status-writer.ts); this is only for the session the
  * panel runs in. A reload starts it over: until the next tool call, nothing is known.
  */
-export type Activity = { tool: string | null; since: number | null; idleSince: number | null }
+export type Activity = { tool: string | null; since: number | null; idleSince: number | null; last: string | null }
 
 const running = new Map<number, { tool: string | null; since: number | null }>()
 let tokens = 0
 let idleSince: number | null = null
+let last: string | null = null
 
 export function activity(): Activity {
   const latest = [...running.values()].pop()
-  return latest ? { tool: latest.tool, since: latest.since, idleSince: null } : { tool: null, since: null, idleSince }
+  return latest ? { tool: latest.tool, since: latest.since, idleSince: null, last } : { tool: null, since: null, idleSince, last }
 }
 
 const clock = async ($: any): Promise<number | null> => { try { return await $.clock.now() } catch { return null } }
@@ -25,7 +27,9 @@ const clock = async ($: any): Promise<number | null> => { try { return await $.c
 export async function track($: any, e: any, next: any): Promise<any> {
   if (e?.agentId) return next(e) // a subagent's call is not what the session itself is doing
   const token = ++tokens
-  running.set(token, { tool: typeof e?.tool === 'string' ? e.tool : null, since: await clock($) })
+  const tool = typeof e?.tool === 'string' ? e.tool : null
+  running.set(token, { tool, since: await clock($) })
+  last = tool ?? last
   try {
     return await next(e)
   } finally {
