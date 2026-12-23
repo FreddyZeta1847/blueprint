@@ -175,6 +175,19 @@ test('Claude has just asked the user something: no reminder, and it is not used 
   assert.match(said('Done.'), /record it in blueprint\/plan\.json.*recorded decisions/s);
 });
 
+test('a stage just opened and nothing asked: Claude is sent on, once (3.10.0, first use)', () => {
+  const { dir } = makeProject({ vault: null, git: true });
+  const said = (text) => blocked(runHook('step-close.js', { ...stop(dir), last_assistant_message: text }));
+  writePlan(dir, 'in_progress', 'clarify');
+  assert.equal(said('Which data format do you want?'), null, 'it waits for an answer');
+  const reason = said('Stage 2 is open. Now I prepare the plan.');          // no file has changed
+  assert.match(reason, /opened stage «[^»]+» and stopped/);
+  assert.match(reason, /unless the user said to stop/);
+  assert.equal(said('Now I prepare the plan.'), null, 'once per stage');
+  writePlan(dir, 'todo', 'clarify');
+  assert.equal(said('Done.'), null, 'not opened');
+});
+
 test('two stages running: a new phase of the second one is reminded too (3.10.0, review round 1)', () => {
   const { dir } = makeProject({ vault: null, git: true });
   const at = (phase) => write(path.join(dir, 'blueprint', 'plan.json'), JSON.stringify({ version: 3, project: 'P', stages: [

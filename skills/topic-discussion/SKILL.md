@@ -221,7 +221,8 @@ a turn may go unread.
   the file too, not in the recap. The easy-to-change details go together in one line. **"Details I settled"** lists every two-way
   decision Claude took without the user, inside a user-owned area too: a notice, not a discussion.
 - Plain words, the same ones the user used; no field names.
-- **It was the last topic** → close the stage and open the next one (`blueprint:create-plan` §7).
+- **It was the last topic** → close the stage, open the next one (`blueprint:create-plan` §7) and work on it **before
+  you write**: the recap opens the message that ends with that stage's first question or result.
 - **The user says it is not what we agreed**, now or some topics later → that topic goes back to
   `convergence`, not done: talk it through again, rewrite the block, recap again. The other topics
   stay where they are. Was the stage already closed? In the same write put the stage back `in_progress` (the hook

@@ -16,7 +16,9 @@
  * Before both: a draft context card (no `Confirmed:` line) → remind once per version of the card
  * that get-context is not finished (lib/card.js) — but not when Claude's last message already ends
  * with a question to the user (it is waiting; the reminder would only cause a duplicate message).
- * Nothing changed → no reminder. What was said is remembered by hash (vault:
+ * Then: a stage still at `clarify` with no question asked → Claude announced it and stopped: send it on,
+ * once per stage, even with no file changed (3.10.0).
+ * Nothing changed → no other reminder, and none after a question to the user. What was said is remembered by hash (vault:
  * _index/step-close.json; no vault: blueprint-step-close.json inside the git dir), so the same
  * reminder never blocks twice. `stop_hook_active` always exits.
  *
@@ -177,6 +179,21 @@ function draftCardReminder(projectDir, vaultRoot, input = {}) {
   return true;
 }
 
+/**
+ * A stage is still at `clarify` and Claude ends its turn without a question: it announced the stage and
+ * did not start it. Send it on, once per stage. Returns true when it spoke.
+ */
+function openedNotStarted(projectDir, vaultRoot, stages) {
+  const stage = stages.find((s) => s.phase === 'clarify');
+  if (!stage || alreadyAsked(stateFileFor(projectDir, vaultRoot), `opened:${stage.id}`)) return false;
+  const reason =
+    `[Blueprint] Before you finish: you opened stage «${stage.name || stage.id}» and stopped. Go on now, unless the user said to stop or you are waiting for them: ` +
+    'if the context is enough, move to its next phase and work until the first thing that needs the user. ' +
+    'Open your final message with what you had just told them (a recap, a result), in short. This reminder appears only once per stage.';
+  process.stdout.write(JSON.stringify({ decision: 'block', reason }));
+  return true;
+}
+
 function main() {
   const input = readStdinJson();
   if (!input || input.stop_hook_active) return;
@@ -186,6 +203,7 @@ function main() {
   const stages = activeStages(readPlan(projectDir));
   if (!vaultRoot && !stages.length) return;
   if (endsWithQuestion(lastAssistantText(input))) return; // waiting for the user: nothing is remembered, it can come later
+  if (openedNotStarted(projectDir, vaultRoot, stages)) return;
 
   const changed = changedFiles(projectDir);
   if (!changed || !changed.files.length) return;
