@@ -95,6 +95,23 @@ const OLD = [
   ['docs', 'format below)'],
   ['docs', 'Format below'],
   ['createPlan', '(implementation) Then work by sub-tasks'],
+  // before 3.10.0 every recap waited for a yes before the next topic
+  ['discussion', 'All right? Then «Hosting»'],
+  ['discussion', "Never tick a topic before the user's yes"],
+  ['discussion', 'the user confirmed the recap'],
+  ['discussion', 'confirmed by the user before the next topic'],
+  ['using', 'for the user to confirm: every decision in one line'],
+  ['readme', 'recap (you)'],
+  // before 3.10.0 every stage waited for an OK to open
+  ['createPlan', 'Then "Shall I start?"'],
+  ['createPlan', 'Shall I start?'],
+  ['createPlan', "Don't start a stage without the opening and the user's OK"],
+  ['createPlan', "The user's yes opens that stage"],
+  ['using', 'no stage starts before its opening is confirmed'],
+  ['using', 'and wait for the OK'],
+  ['panel', 'Apre una tappa solo dopo il tuo OK'],
+  ['panel', 'It opens a stage only after your OK'],
+  ['readme', 'report (you)'],
   // before 3.7.1 the page was in the person's folder
   ['docs', 'kept in `~/.claude/blueprint/reader/`'],
   ['readme', 'The page is in `~/.claude/blueprint/reader/`'],
@@ -167,7 +184,7 @@ test('the opening of a stage is short and never explains the machinery (3.6.1)',
 
 test('answers are short: one rule for all of Blueprint, one recap per topic (3.6.2)', () => {
   assert.ok(TEXTS.using.includes('8. **Answer short.**'), 'using-blueprint: hard rule 8');
-  assert.ok(TEXTS.using.includes('There is no second summary before it.'), 'using-blueprint: one recap per topic');
+  assert.ok(TEXTS.using.includes('no second summary before it'), 'using-blueprint: one recap per topic');
   assert.ok(TEXTS.discussion.includes('### 4. Agreement — no separate summary'), 'topic-discussion: no summary before writing');
   assert.ok(TEXTS.discussion.includes('Length: about 10 lines.'), 'topic-discussion: a shorter proposal');
 });
@@ -177,6 +194,26 @@ test('the recap names only the closest rejected option; doubts and risks stay in
   assert.ok(TEXTS.discussion.includes('Doubts, accepted risks and notes stay in the file too'), 'topic-discussion: doubts stay in the file');
   const recap = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'loops.json'), 'utf8')).types.discussion.phases.find((p) => p.id === 'recap');
   assert.ok(recap.produces.includes('the closest rejected option'), 'loops.json: the recap phase says the same');
+});
+
+test('a discussion goes on from topic to topic: only the choice waits (3.10.0)', () => {
+  const phase = (id) => LOOPS.discussion.phases.find((p) => p.id === id);
+  assert.equal(phase('convergence').user, true);
+  assert.equal(phase('recap').user, undefined);
+  assert.ok(phase('recap').produces.includes('the next topic starts in the same turn'), 'loops.json');
+  assert.ok(TEXTS.discussion.includes('start the next topic in the same turn'), 'topic-discussion');
+  assert.ok(TEXTS.discussion.includes('Every one-way decision needs an explicit answer from the user.'), 'topic-discussion: the hard choices still wait');
+  assert.ok(TEXTS.createPlan.includes('A discussion topic takes two writes'), 'create-plan: fewer writes');
+  assert.ok(TEXTS.using.includes('It does not wait for a yes'), 'using-blueprint');
+});
+
+test('a stage opens by itself and stops at the first real question; a delivery closes when the user moves on (3.10.0)', () => {
+  const phase = (type, id) => LOOPS[type].phases.find((p) => p.id === id);
+  assert.equal(phase('quick_task', 'report').user, undefined);
+  assert.equal(phase('delivery', 'deliver').user, true);
+  assert.ok(phase('delivery', 'feedback').produces.includes('moves on'), 'loops.json: a delivery with no comments');
+  for (const words of ['**A stage opens by itself.**', '«that\'s enough for today»', '**a delivery closes when the user moves on.**', 'still needs their explicit choice']) assert.ok(TEXTS.createPlan.includes(words), words);
+  assert.ok(TEXTS.using.includes('A stage opens by itself'), 'using-blueprint');
 });
 
 test('the reader is explained: its folder, its command and how it is installed and removed (3.7.0)', () => {

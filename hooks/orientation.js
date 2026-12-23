@@ -42,7 +42,7 @@ const { deliver, ROOM } = require('./lib/phase-rules');
 
 const BUDGET = 1500;
 const LOAD_SKILL = 'Load `blueprint:using-blueprint` before any Blueprint step.';
-const NOT_OPENED = 'Not opened yet: before starting, tell the user its name and topics (if any), ask only what you need from them (missing context, a real choice), and wait for the OK. Never list its phases or explain how you will work.';
+const NOT_OPENED = 'Not opened yet: when the user goes on with the plan, say its name and topics (if any) and start; wait only if you need something from them (missing context, a real choice). Never list its phases or explain how you will work.';
 
 // ---------------------------------------------------------------- the plan
 

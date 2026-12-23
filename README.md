@@ -51,10 +51,10 @@ Blueprint offers to read the existing code first (Discovery), then asks only wha
 1. **Context.** Claude works out what the plan needs from the repo and the chat, asks only what is missing, and writes the card `blueprint/context.md` for you to confirm. A tiny request gets no card and no plan: one line and it is done.
 2. **Plan.** Claude proposes stages with one-line topics; after your OK it writes `blueprint/plan.json`. The plan changes only as **before → after**, with your OK.
 3. **Stages.** Each stage runs the fixed loop of its type; a phase marked (you) waits for you:
-   - **Discussion**, for each topic: context check, proposal, choice (you), decision, recap (you).
+   - **Discussion**, for each topic: context check, proposal, choice (you), decision, recap.
    - **Implementation**: context check, plan (you), build, test, review, first use, check and publish (you).
    - **Delivery**: context check, prepare, rehearse (you, optional), deliver (you), feedback.
-   - **Quick task**: context check, do, check, report (you).
+   - **Quick task**: context check, do, check, report.
 4. **Hooks.** Plain Node scripts check the plan, the decisions and every phase change. No model is involved, so they cost no tokens.
 
 ### Inside an implementation

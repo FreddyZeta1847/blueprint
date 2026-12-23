@@ -67,7 +67,9 @@ test('a todo current stage gets the "not opened yet" line; per_step shows topics
   assert.match(ctx, /stage 2\/2 «Admin design» \(discussion\) · topics 0\/1 · deadline 2999-12-31/);
   assert.doesNotMatch(ctx, /overdue/);
   assert.doesNotMatch(ctx.split('\n')[0], /phase/);
-  assert.match(ctx, /Not opened yet: before starting, tell the user its name and topics \(if any\), ask only what you need from them \(missing context, a real choice\), and wait for the OK\. Never list its phases or explain how you will work\./);
+  // a stage opens by itself, but only when the user goes on with the plan (3.10.0)
+  assert.match(ctx, /Not opened yet: when the user goes on with the plan, say its name and topics \(if any\) and start; wait only if you need something from them \(missing context, a real choice\)\. Never list its phases or explain how you will work\./);
+  assert.doesNotMatch(ctx, /wait for the OK/);
 });
 
 test('a per_stage stage without topics shows its phase and no topic counter', () => {

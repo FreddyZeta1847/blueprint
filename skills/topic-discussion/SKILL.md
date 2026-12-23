@@ -1,6 +1,6 @@
 ---
 name: topic-discussion
-description: "Blueprint's discussion engine, for each topic of a discussion stage: specialists, one divergent proposal with a recommendation, the user's choice, the decision written, then read back with the user."
+description: "Blueprint's discussion engine, for each topic of a discussion stage: specialists, one divergent proposal with a recommendation, the user's choice, the decision written and read back, then the next topic."
 ---
 
 # Topic-Discussion
@@ -9,8 +9,8 @@ description: "Blueprint's discussion engine, for each topic of a discussion stag
 Header comment: the only "how" Blueprint keeps. It runs the phases of a discussion stage's topics
 (data/loops.json, type `discussion`: clarify → proposal → convergence → decision → recap): the
 context check, specialists, one divergent proposal, the user's choice, the decision written to the
-decisions folder (or the context card when there is none), then the recap of what was written,
-confirmed by the user before the next topic. The block format and the save sequence are defined in
+decisions folder (or the context card when there is none), then the recap of what was written and,
+in the same turn, the next topic. The block format and the save sequence are defined in
 blueprint:docs-management; the one-way/two-way test and the hard rules in blueprint:using-blueprint.
 -->
 
@@ -45,12 +45,13 @@ the area, below).
 ## The phases and the plan
 
 The loop of a discussion stage is in `data/loops.json`: `clarify` (the context check) →
-`proposal` (divergent) → `convergence` (the user) → `decision` → `recap` (the user). Each topic
-of the stage moves through them, and you record every move in `blueprint/plan.json` as described
-in `blueprint:create-plan` §7: one phase at a time, none skipped. If the user says the proposal
+`proposal` (divergent) → `convergence` (the user) → `decision` → `recap`. Only `convergence` waits
+for the user. Each topic moves through all of them, and `blueprint/plan.json` is written **twice per
+topic** (`blueprint:create-plan` §7): at `convergence` when the proposal is shown, and at `recap`,
+done, when the decision is written. If the user says the proposal
 misread the context (yours or a specialist's), the topic goes back from `proposal` to `clarify`;
 if the recap shows a decision the user does not recognise, it goes back to `convergence`.
-A topic is done when its decision is written and reviewed with the user (§7), or postponed with a
+A topic is done when its decision is written and read back (§7), or postponed with a
 reason told to the user. Topics finished at `decision` before Blueprint 3.1.0 stay as they are.
 
 ## Entry
@@ -193,34 +194,37 @@ In short, each decision is one block:
    - **a check found something** (a clash with another area, the same answer to two questions, a
      dangling link, a `Used by` name that doesn't exist): explain it in plain words with the
      options and let the user decide before changing anything.
-5. **Record the topic in `blueprint/plan.json`:** its phase at `decision` (not done yet).
+5. **Record the topic in `blueprint/plan.json`:** `recap` and `done: true`, and in the same write the
+   next topic at `proposal`.
 6. **Only then speak:** go straight to the recap (§7), with nothing before it (a hook finding of
    step 4 is raised first).
 
-### 7. Recap (recap phase): show back what was written, then the next topic
+### 7. Recap (recap phase): show back what was written, and go on
 
-Move the topic to `recap` in `plan.json`, then show the user, **read from the files you just
-wrote** (not from memory of the chat), for each decision of the topic:
+Show the user, **read from the files you just wrote** (not from memory of the chat), each decision of
+the topic, and start the next topic in the same turn: no «is this right?», no yes to wait for.
 
 > **DB — written:**
 > - Which engine: PostgreSQL, managed by the provider, because orders and users are relational.
 >   Rejected MongoDB (the data is relational). **Hard to change later.**
 > - Details I settled: daily backups kept 7 days; table names in snake_case.
 >
-> All right? Then «Hosting».
+> **Hosting.** Three ways to do it: …
+
+The recap opens the message that ends with the next topic's proposal: what you write halfway through
+a turn may go unread.
 
 - Every decision of the topic in one line: question, choice, why, and **only the closest rejected
   option** with its why (the others stay in the file). Doubts, accepted risks and notes stay in
   the file too, not in the recap. The easy-to-change details go together in one line. **"Details I settled"** lists every two-way
   decision Claude took without the user, inside a user-owned area too: a notice, not a discussion.
 - Plain words, the same ones the user used; no field names.
-- **Yes** → tick the topic `done: true` (phase `recap`) and open the next topic at `clarify`.
-  When it was the last topic, close the stage (`blueprint:create-plan` §7).
-- **Not what we agreed** → back to `convergence`: talk it through again, rewrite the block, recap
-  again. A wrong word in the file (a typo, a missing rejected option) is fixed in place and
+- **It was the last topic** → close the stage and open the next one (`blueprint:create-plan` §7).
+- **The user says it is not what we agreed**, now or some topics later → that topic goes back to
+  `convergence`, not done: talk it through again, rewrite the block, recap again. The other topics
+  stay where they are. A wrong word in the file (a typo, a missing rejected option) is fixed in place and
   recapped again, without going back.
-- Never tick a topic before the user's yes on its recap; never skip the recap: it checks what was
-  **written**.
+- Never skip the recap: it is how the user sees what was **written**.
 
 ## Additions and revisions (a locked area needs to change)
 
@@ -244,8 +248,8 @@ locked:
 - the context check was answered, the specialists produced alternatives and one divergent
   proposal reached the user;
 - the user agreed (or, in a Claude-owned area, only the two-way decisions locked without them);
-- the blocks are written, the hooks' messages are handled, the user confirmed the recap of what was
-  written, and the topic is recorded done in `plan.json`;
+- the blocks are written, the hooks' messages are handled, the recap of what was written was shown,
+  and the topic is recorded done in `plan.json`;
 - every one-way decision lists the alternatives it beat (`Rejected`).
 
 ## What NOT to do
@@ -262,7 +266,8 @@ locked:
 - Don't slip a decision into the files or the recap that wasn't raised before
 - Don't send a summary before writing, nor a line before the recap (except a hook finding, §6
   step 4): the recap is the one check
-- Don't start building after a lock — building is another stage, opened with the user
+- Don't ask for a yes on the recap, nor whether to go on to the next topic
+- Don't start building after a lock — building is another stage
 
 ## Live logging
 

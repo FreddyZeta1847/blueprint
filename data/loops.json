@@ -10,9 +10,9 @@
         { "id": "proposal", "produces": "a divergent proposal: many possible options first, then Claude's recommendation and why it wins", "back_to": "clarify" },
         { "id": "convergence", "user": true, "produces": "a choice; the user makes the hard-to-change ones" },
         { "id": "decision", "produces": "the decision written down (blueprint/decisions/ or the context card)" },
-        { "id": "recap", "user": true, "produces": "the written decision shown back to the user before the next topic: the question, the choice, the closest rejected option with why; the user confirms it or sends it back", "back_to": "convergence" }
+        { "id": "recap", "produces": "the written decision shown back to the user: the question, the choice, the closest rejected option with why. It waits for no yes: the next topic starts in the same turn, and a decision the user does not recognise goes back to the choice", "back_to": "convergence" }
       ],
-      "done_when": "every topic has a written decision reviewed with the user, or is postponed with a reason"
+      "done_when": "every topic has a written decision shown back to the user, or is postponed with a reason"
     },
     "implementation": {
       "purpose": "Build and verify one or more parts.",
@@ -36,7 +36,7 @@
         { "id": "prepare", "produces": "the thing to show, consistent with the written decisions" },
         { "id": "rehearse", "optional": true, "when": "it is shown live to someone other than the user (a demo, a presentation); when only the user sees it (a mockup for them), it is not skipped: it is done as soon as the thing is ready, with nothing to ask", "user": true, "produces": "a full run-through done; a plan B if needed (for something only the user sees: the thing ready)" },
         { "id": "deliver", "user": true, "produces": "shown to the user, or handed to whom it is for" },
-        { "id": "feedback", "produces": "the feedback recorded as notes or as proposed plan changes" }
+        { "id": "feedback", "produces": "the feedback recorded as notes or as proposed plan changes; «no comments» when the user moves on without any" }
       ],
       "done_when": "delivered and feedback recorded"
     },
@@ -47,7 +47,7 @@
         { "id": "clarify", "produces": "the context check: Claude asks itself whether it has enough context to do the job on its own (how the user wants it, parameters someone gave, limits); if not, a short (not hurried) discussion with the user fills the gap" },
         { "id": "do", "produces": "the job done" },
         { "id": "check", "produces": "the result verified" },
-        { "id": "report", "user": true, "produces": "the result in a few lines; if something changes, a proposed plan change" }
+        { "id": "report", "produces": "the result in a few lines, which closes the stage; if something changes, a proposed plan change, which waits for the user" }
       ],
       "done_when": "result reported"
     }
