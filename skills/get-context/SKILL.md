@@ -16,7 +16,7 @@ blueprint:create-plan.
 
 Blueprint plans only after it knows the context: what the goal is, who approves, how much a
 mistake costs, which parts the work has. This skill finds that out, draws the conclusions and,
-for new work, writes them on one card and gets the user's yes. First read
+for new work, writes them on one card for the user's yes. First read
 `blueprint:using-blueprint` (hard rules, plain language).
 
 **Not for corrections.** A problem with a stage that is not published yet («this didn't work», a
@@ -170,13 +170,19 @@ Pace: <plain words>
 - Project name: the repo folder, or the manifest's `name`.
 - **No `Confirmed:` line yet.**
 
-Then show the card in plain words (a short list, one line per answer, not the raw file) and ask: *"Is this right? Once
-you confirm, I propose the plan."*
-- **Yes** → add the line `Confirmed: <YYYY-MM-DD>` right under the title, then go to
-  `blueprint:create-plan`.
-- **Corrections** → fix the card, show what changed, ask again.
+Then show the card in plain words (a short list, one line per answer, not the raw file).
+- **Small or medium work**: the plan comes in the same message, right under the card
+  (`blueprint:create-plan`, `planning.md`), and **one yes confirms both**: *"On your yes I start with
+  stage 1. Is this right?"* Write nothing of the plan before that yes.
+- **A project**: only the card, because a wrong card makes the whole plan wrong: *"Once you confirm, I
+  propose the plan. Is this right?"*
 
-**No plan before the confirmation.** Not a draft, not "a first idea of the stages".
+The answer:
+- **Yes** → add the line `Confirmed: <YYYY-MM-DD>` right under the title, then go on with
+  `blueprint:create-plan`: write the plan and open the first stage, or propose the project's plan.
+- **Corrections** → fix the card (and the plan shown with it), show what changed, ask again.
+
+**With an open point there is no plan.** Not a draft, not "a first idea of the stages".
 
 ## 6. When the card changes later
 
@@ -189,7 +195,7 @@ answer (and the conclusions, if they move), show the change, get a new yes (upda
 
 - Don't turn the list into a questionnaire: derive first, ask only what is missing
 - Don't write any file for a tiny request
-- Don't plan, or sketch stages, before the card is confirmed
+- Don't plan, or sketch stages, while a point is open, nor before a project's card is confirmed
 - Don't ask the pace — derive it
 - Don't ask more than two questions in one message
 - Don't add the `Confirmed:` line before the user's yes

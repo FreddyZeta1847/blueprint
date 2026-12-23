@@ -3,21 +3,25 @@
  *
  * When Claude is about to finish its turn, this hook looks at the source files the session
  * changed (`git status`; blueprint/, the legacy vault, docs, Markdown, lock files and tool folders
- * are ignored) and may block the stop ONCE per set of changes with up to two reminders:
+ * are ignored) and may block the stop with up to two reminders, each ONCE per stage and phase
+ * (3.10.0; with no stage running, the second one once per set of changed files):
  *   1. plan (v3): blueprint/plan.json has an `in_progress` stage → "if a phase of stage «X» is
  *      finished, record it in blueprint/plan.json (the plan-guard checks the order); tick the
  *      topics that are done";
- *   2. vault: the changes touch parts of the project with recorded decisions → ask the user
- *      "did this work change a written decision?" and record the correction if yes.
+ *   2. vault: the changes touch parts of the project with recorded decisions → Claude checks by
+ *      itself whether one changed, and asks the user only when one really did.
  *      With ownership maps (modules.json in foundations/ / sections/ folders) only files owned
  *      by a part with at least one decision count; without any map, any changed source file
  *      counts as long as the vault holds at least one decision.
  * Before both: a draft context card (no `Confirmed:` line) → remind once per version of the card
  * that get-context is not finished (lib/card.js) — but not when Claude's last message already ends
  * with a question to the user (it is waiting; the reminder would only cause a duplicate message).
- * Nothing changed → no reminder. Each asked-about set is remembered by hash (vault:
+ * Then: a stage still at `clarify`, or the next one left unopened by the turn that closed the one before,
+ * with no question asked → Claude announced it and stopped: send it on,
+ * once per stage, even with no file changed (3.10.0).
+ * Nothing changed → no other reminder, and none after a question to the user. What was said is remembered by hash (vault:
  * _index/step-close.json; no vault: blueprint-step-close.json inside the git dir), so the same
- * set never blocks twice. `stop_hook_active` always exits.
+ * reminder never blocks twice. `stop_hook_active` always exits.
  *
  * Output: {"decision":"block","reason":"[Blueprint] ..."} on stdout, or nothing. Never breaks a
  * session: any error → exit 0, no output.
@@ -87,9 +91,9 @@ function filesWithDecisions(vaultRoot, files) {
   });
 }
 
-function activeStage(plan) {
-  if (!plan || plan.unreadable) return null;
-  return plan.stages.find((s) => s && typeof s === 'object' && s.status === 'in_progress') || null;
+function activeStages(plan) {
+  if (!plan || plan.unreadable) return [];
+  return plan.stages.filter((s) => s && typeof s === 'object' && s.status === 'in_progress');
 }
 
 function alreadyAsked(stateFile, hash) {
@@ -100,8 +104,13 @@ function alreadyAsked(stateFile, hash) {
   return false;
 }
 
-function planReason(stage) {
-  return `If a phase of stage «${stage.name || stage.id}» is finished, record it in blueprint/plan.json (the plan-guard checks the order); tick the topics that are done.`;
+function planReason(stages) {
+  return `If a phase of stage ${stages.map((s) => `«${s.name || s.id}»`).join(', ')} is finished, record it in blueprint/plan.json (the plan-guard checks the order); tick the topics that are done.`;
+}
+
+/** Where the running stages are: id and phase (a discussion has no phase of its own: once is enough). */
+function placeOf(stages) {
+  return stages.map((s) => `${s.id}:${s.phase || ''}`).join('|');
 }
 
 function vaultReason(files) {
@@ -109,9 +118,10 @@ function vaultReason(files) {
   const more = files.length > MAX_LISTED ? ` and ${files.length - MAX_LISTED} more` : '';
   return (
     `This session changed files covered by recorded decisions (${listed}${more}). ` +
-    'Ask the user, in plain words: "Did this work change something we decided — a shared choice, a contract or the architecture?" ' +
-    'If yes, write the correction in the decisions folder (foundations/, contracts/ or sections/) before ending; only the user can make a one-way correction. ' +
-    'If no, say so briefly and end your turn.'
+    'Check it yourself, without asking the user: did the work change something that was decided — a shared choice, a contract or the architecture? ' +
+    'Nothing changed: end your turn without mentioning it. ' +
+    'A two-way decision of yours changed: write the correction in the decisions folder (foundations/, contracts/ or sections/) and say so in one line. ' +
+    'A one-way decision, or one the user took, changed: tell the user what and why, and ask the user before writing it.'
   );
 }
 
@@ -170,27 +180,65 @@ function draftCardReminder(projectDir, vaultRoot, input = {}) {
   return true;
 }
 
+/** True when Claude wrote blueprint/plan.json after the user's last message (skill texts and tool results are not one). */
+function planWrittenThisTurn(input) {
+  try {
+    for (const line of fs.readFileSync(input.transcript_path, 'utf8').trimEnd().split('\n').reverse()) {
+      let entry;
+      try { entry = JSON.parse(line); } catch { continue; }
+      const content = entry && entry.message && entry.message.content;
+      const blocks = Array.isArray(content) ? content.filter(Boolean) : [];
+      if (entry.type === 'user' && !entry.isMeta && !blocks.some((b) => b.type === 'tool_result')) return false;
+      if (blocks.some((b) => b.type === 'tool_use' && /blueprint[\\/]plan\.json$/.test((b.input && b.input.file_path) || ''))) return true;
+    }
+  } catch { /* unreadable transcript: not known */ }
+  return false;
+}
+
+/**
+ * Claude ends its turn without a question on a stage it only announced: still at `clarify`, or, with the
+ * stage before closed in this turn, not even opened. Send it on, once per stage. Returns true when it spoke.
+ */
+function openedNotStarted(projectDir, vaultRoot, plan, input) {
+  const running = activeStages(plan);
+  const opened = running.find((s) => s.phase === 'clarify');
+  const next = !running.length && plan && !plan.unreadable && plan.stages.find((s) => s && s.status === 'todo');
+  const stage = opened || (next && planWrittenThisTurn(input) ? next : null);
+  if (!stage || alreadyAsked(stateFileFor(projectDir, vaultRoot), `opened:${stage.id}`)) return false;
+  const name = `stage «${stage.name || stage.id}»`;
+  const reason =
+    `[Blueprint] Before you finish: ${opened ? `you opened ${name} and stopped` : `${name} comes next and you did not open it`}. Go on now, unless the user said to stop or you are waiting for them: ` +
+    'if the context is enough, move to its next phase and work until the first thing that needs the user. ' +
+    'Open your final message with what you had just told them (a recap, a result), in short. This reminder appears only once per stage.';
+  process.stdout.write(JSON.stringify({ decision: 'block', reason }));
+  return true;
+}
+
 function main() {
   const input = readStdinJson();
   if (!input || input.stop_hook_active) return;
   const projectDir = projectDirOf(input);
   const vaultRoot = findVaultRoot(projectDir);
   if (draftCardReminder(projectDir, vaultRoot, input)) return;
-  const stage = activeStage(readPlan(projectDir));
-  if (!vaultRoot && !stage) return;
+  const plan = readPlan(projectDir);
+  const stages = activeStages(plan);
+  if (!vaultRoot && !plan) return;
+  if (endsWithQuestion(lastAssistantText(input))) return; // waiting for the user: nothing is remembered, it can come later
+  if (openedNotStarted(projectDir, vaultRoot, plan, input)) return;
 
   const changed = changedFiles(projectDir);
   if (!changed || !changed.files.length) return;
   const covered = vaultRoot ? filesWithDecisions(vaultRoot, changed.files) : [];
-  if (!stage && !covered.length) return;
+  if (!stages.length && !covered.length) return;
 
-  const key = [stage ? `plan:${stage.id}\n${changed.files.join('\n')}` : '', covered.length ? `vault:\n${covered.join('\n')}` : ''].join('\n');
-  const hash = crypto.createHash('sha1').update(key).digest('hex');
   const stateFile = vaultRoot ? path.join(vaultRoot, '_index', 'step-close.json') : path.join(changed.gitDir, 'blueprint-step-close.json');
-  if (alreadyAsked(stateFile, hash)) return;
-
-  const parts = [stage ? planReason(stage) : null, covered.length ? vaultReason(covered) : null].filter(Boolean);
-  const reason = `[Blueprint] Before you finish: ${parts.join(' ')} This reminder appears only once for this set of changes.`;
+  const isNew = (key) => !alreadyAsked(stateFile, crypto.createHash('sha1').update(key).digest('hex'));
+  const parts = [
+    stages.length && isNew(`plan:${placeOf(stages)}`) ? planReason(stages) : null,
+    covered.length && isNew(`vault:${stages.length ? placeOf(stages) : covered.join('\n')}`) ? vaultReason(covered) : null,
+  ].filter(Boolean);
+  if (!parts.length) return;
+  const reason = `[Blueprint] Before you finish: ${parts.join(' ')} This reminder appears only once ${stages.length ? 'per phase' : 'for this set of changes'}.`;
   process.stdout.write(JSON.stringify({ decision: 'block', reason }));
 }
 

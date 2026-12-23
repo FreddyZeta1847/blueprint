@@ -70,8 +70,8 @@ function wideStart() {
     line('M960 246V463M183 462H961'), ...ways.map(([x, s]) => arrow(`M${x} 462V506`) + text(x + 14, 450, s, { size: 22, cls: 'b' })),
     ghost(64, 516, 240, 100, 'One line', 'and do it: no files'),
     sheet(344, 516, 240, 100, 'Re-plan', 'before → after', 'you confirm'),
-    sheet(624, 516, 256, 100, 'Context card', 'what the plan rests on', 'you confirm'), arrow('M880 566H906'),
-    sheet(916, 516, 220, 100, 'create-plan', 'the stages', 'you confirm'),
+    sheet(624, 516, 256, 100, 'Context card', 'what the plan rests on'), arrow('M880 566H906'),
+    sheet(916, 516, 220, 100, 'create-plan', 'the stages', 'you confirm both'),
   ];
 }
 
@@ -82,7 +82,7 @@ function wideCircuit() {
   return [
     line(d, 5), arrow(`M1026 632V700H972V${y - 18}`), arrow(`M464 632V700H932V${y - 18}`),
     text(600, y + 84, 'The loop of the stages', { size: 32, at: 'middle', cls: 't' }), text(600, y + 116, 'until the plan is done', { at: 'middle', fill: C.soft }),
-    station(x1, y, 'Open a stage', 44, { you: true, at: 'end', sub: 'you say OK' }), station(x1, low, 'Which type?', 44), station(600, low, 'Run the loop of its type', 44),
+    station(x1, y, 'Open a stage', 44, { at: 'end', sub: 'by itself' }), station(x1, low, 'Which type?', 44), station(600, low, 'Run the loop of its type', 44),
     station(x0, low, 'Close it', 44, { sub: 'the result is written' }), station(x0 + 60, y, 'Next stage', 44, { at: 'start', dx: -14 }),
     dashed(`M${x0 - r} ${y + r}H92V${y + 42}`), text(92, y + 28, 'done', { size: 23, at: 'middle', cls: 'b' }), text(92, y + 2, 'the last one:', { size: 20, at: 'middle', fill: C.soft }),
     dashed(`M400 ${y}V640`), text(386, 742, 'something changes', { size: 20, at: 'end', fill: C.soft }),
@@ -107,7 +107,7 @@ function wideRail(loops, [id, title, sub], y, i) {
 const legend = (x, y) => `<circle cx="${x}" cy="${y - 8}" r="10" fill="${C.you}"/>${text(x + 20, y - 1, 'waits for you', { size: 20, fill: C.you })}`;
 
 const INSIDE = {
-  plans: ['Two plans', ['plain: A, B…', 'technical: A1, A2…'], 'you confirm'],
+  plans: ['Two plans', ['plain: A, B…', 'technical: A1, A2…'], 'you confirm A, B…'],
   merge: ['Main session', ['checks each part', 'and merges it']],
   then: [['Test', ['every group,', 'on the merged work']], ['Review', ['fixes at once,', '3 rounds at most']], ['First use', ['Claude uses it', 'like a person']], ['Check & publish', ['you try it'], 'you say «publish»']],
 };
@@ -119,7 +119,7 @@ function wideInside(y) {
   const way = (s) => `M284 ${top + 96}H330V${s}H392`;
   const on = (s) => `M692 ${s}H738V${top + 96}H790`;
   return [
-    text(64, y, 'Inside an implementation', { size: 32, cls: 't' }), text(64, y + 34, 'after your OK on the plans it goes on by itself, up to your check', { fill: C.soft }),
+    text(64, y, 'Inside an implementation', { size: 32, cls: 't' }), text(64, y + 34, 'after your OK on the plain plan it goes on by itself, up to your check', { fill: C.soft }),
     sheet(64, top + 36, 220, 120, ...INSIDE.plans), arrow(way(top + 42)), arrow(way(top + 150)),
     sheet(402, top, 290, 84, 'Session · part A', 'its own folder and branch'), sheet(402, top + 108, 290, 84, 'Session · part B', 'ticks, tests, report'),
     text(547, top + 220, 'one part only: one session', { size: 19, at: 'middle', fill: C.soft }),
@@ -146,8 +146,8 @@ function phoneStart() {
     diamond(240, 432, 92, 50, 'Size?'), line('M148 432H44V875'), ...ways.map(([y, s]) => arrow(`M44 ${y}H88`) + text(98, y - 54, s, { size: 22, cls: 'b' })),
     ghost(98, 542, 358, 76, 'One line', 'and do it: no files'),
     sheet(98, 682, 358, 84, 'Re-plan', 'before → after', 'you confirm'),
-    sheet(98, 832, 358, 84, 'Context card', 'what the plan rests on', 'you confirm'), arrow('M277 932V958'),
-    sheet(98, 968, 358, 84, 'create-plan', 'the stages', 'you confirm'),
+    sheet(98, 832, 358, 84, 'Context card', 'what the plan rests on'), arrow('M277 932V958'),
+    sheet(98, 968, 358, 84, 'create-plan', 'the stages', 'you confirm both'),
   ];
 }
 
@@ -156,7 +156,7 @@ function phoneCircuit() {
   const d = `M240 ${y}H${x1 - r}A${r} ${r} 0 0 1 ${x1} ${y + r}V${low - r}A${r} ${r} 0 0 1 ${x1 - r} ${low}H${x0 + r}A${r} ${r} 0 0 1 ${x0} ${low - r}V${y + r}A${r} ${r} 0 0 1 ${x0 + r} ${y}H240`;
   return [
     line(d, 5), arrow(`M277 1068V1120H228V${y - 18}`), arrow(`M456 724H468V1140H252V${y - 18}`), dashed(`M130 ${y}V1096`), text(68, 1082, 'something changes:', { size: 19, fill: C.soft }), text(142, 1112, 're-plan', { size: 19, fill: C.soft }),
-    station(240, y, 'Open a stage', 42, { you: true, sub: 'you say OK' }), station(x1, y + 130, 'Which type?', 8, { at: 'end', dx: -26 }), station(x0, y + 130, 'Next stage', 8, { at: 'start', dx: 26 }),
+    station(240, y, 'Open a stage', 42, { sub: 'by itself' }), station(x1, y + 130, 'Which type?', 8, { at: 'end', dx: -26 }), station(x0, y + 130, 'Next stage', 8, { at: 'start', dx: 26 }),
     text(240, y + 196, 'The loop of the stages', { size: 28, at: 'middle', cls: 't' }), text(240, y + 226, 'until the plan is done', { size: 19, at: 'middle', fill: C.soft }),
     station(300, low, 'Run the loop', -46, { sub: 'of its type' }), station(x0 + r, low, 'Close it', -46, { dx: 6, sub: 'and write it' }),
     dashed(`M${x0 + 20} ${low - 18}V${low + 56}`), text(x0 + 36, low + 54, 'the last one: done', { size: 20, fill: C.soft }), arrow(`M300 ${low + 18}V${low + 92}`), run(d, 12, 9),
@@ -183,7 +183,7 @@ function phoneInside(y) {
   const then = [INSIDE.merge, ...INSIDE.then].map(([t, subs, you], i) => down(top + (i ? 142 + i * 142 : 116), top + 172 + i * 142) + sheet(98, top + 182 + i * 142, 284, 100, t, subs, you));
   const low = top + 182 + 5 * 142 + 34;
   return [
-    text(24, y, 'Inside an implementation', { size: 28, cls: 't' }), text(24, y + 30, 'after your OK on the plans it goes on', { size: 19, fill: C.soft }), text(24, y + 54, 'by itself, up to your check', { size: 19, fill: C.soft }),
+    text(24, y, 'Inside an implementation', { size: 28, cls: 't' }), text(24, y + 30, 'after your OK on the plain plan it goes', { size: 19, fill: C.soft }), text(24, y + 54, 'on by itself, up to your check', { size: 19, fill: C.soft }),
     sheet(98, y + 68, 284, 108, ...INSIDE.plans), arrow(`M126 ${y + 176}V${top - 8}`), arrow(`M354 ${y + 176}V${top - 8}`),
     sheet(24, top, 208, 92, 'Session', ['part A, its own', 'folder and branch']), sheet(248, top, 208, 92, 'Session', ['part B: ticks,', 'tests, report']),
     line(`M126 ${top + 92}V${top + 116}H354V${top + 92}`), text(256, top + 148, 'one part: one session', { size: 18, fill: C.soft }),

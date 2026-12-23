@@ -9,7 +9,7 @@
  * Data and sending: reviews.ts.
  */
 import type { StageModel, ViewCtx } from './types'
-import { C, severitySvg, splitBarSvg } from './marks'
+import { C, severitySvg, splitBarSvg, sized } from './marks'
 import { tr } from './text'
 import { atom, read, update } from 'claude-code'
 import { allFindings, howMany, openOnes, readReviews, sendFixes, stuck, type Finding, type Reviews } from './reviews'
@@ -30,7 +30,7 @@ function FindingRow($: any, ctx: ViewCtx, stage: StageModel, f: Found, canFix: b
   return (
     <Box flexDirection="row" gap={1}>
       <Box width={6} flexShrink={0} flexDirection="column">
-        {ctx.surface !== 'terminal' && <Box key={`sev:${f.round}:${f.id}`}><Svg source={severitySvg(f.severity)} alt={word} /></Box>}
+        {ctx.surface !== 'terminal' && <Box key={`sev:${f.round}:${f.id}`}><Svg {...sized(severitySvg(f.severity))} alt={word} /></Box>}
         <Text color={f.severity === 'high' ? C.ink : C.muted}>{word}</Text>
       </Box>
       <Box flexGrow={1} flexShrink={1} flexDirection="column">
@@ -61,11 +61,11 @@ function Dashboard(ctx: ViewCtx, r: Reviews, all: Found[]) {
         <Text bold color={C.ink}>{title}</Text>
         <Text dimColor>{tr(ctx.lang, 'reviewSplit', { fixed, open: live })}</Text>
       </Box>
-      {svg && all.length > 0 && <Box key="review-split"><Svg source={splitBarSvg(fixed, live, all.length, 340)} alt={tr(ctx.lang, 'reviewSplit', { fixed, open: live })} /></Box>}
+      {svg && all.length > 0 && <Box key="review-split"><Svg {...sized(splitBarSvg(fixed, live, all.length, 340))} alt={tr(ctx.lang, 'reviewSplit', { fixed, open: live })} /></Box>}
       <Box flexDirection="row" gap={2} flexWrap="wrap">
         {LEVELS.map(level => (
           <Box flexDirection="row" gap={1} alignItems="center">
-            {svg && <Box key={`review-sev:${level}`}><Svg source={severitySvg(level)} alt={tr(ctx.lang, `sev_${level}`)} /></Box>}
+            {svg && <Box key={`review-sev:${level}`}><Svg {...sized(severitySvg(level))} alt={tr(ctx.lang, `sev_${level}`)} /></Box>}
             <Text dimColor>{`${tr(ctx.lang, `sev_${level}`)} ${all.filter(f => f.severity === level).length}`}</Text>
           </Box>
         ))}
@@ -77,7 +77,7 @@ function Dashboard(ctx: ViewCtx, r: Reviews, all: Found[]) {
         return (
           <Box flexDirection="row" gap={1} alignItems="center">
             <Box width={20} flexShrink={0}><Text wrap="truncate">{tool}</Text></Box>
-            {svg && <Box key={`review-tool:${tool}`} flexGrow={1}><Svg source={splitBarSvg(mine.length - now, now, most, 120)} alt={String(mine.length)} /></Box>}
+            {svg && <Box key={`review-tool:${tool}`} flexGrow={1}><Svg {...sized(splitBarSvg(mine.length - now, now, most, 120))} alt={String(mine.length)} /></Box>}
             <Text dimColor>{mine.length ? String(mine.length) : tr(ctx.lang, 'reviewNothing')}</Text>
           </Box>
         )

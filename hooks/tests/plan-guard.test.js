@@ -186,17 +186,17 @@ test('implementation: the first-use check is mandatory — review cannot jump to
   expectDecision(writePlan(f, planOf([impl({ status: 'in_progress', phase: 'build' })])), 'allow');
 });
 
-test('per_step: a topic done before the recap phase is denied; a new topic starts at clarify', () => {
+test('per_step: a topic done before the recap phase is denied; a new topic cannot start past the choice', () => {
   const sk = undefined;
   const p = setup(planOf([disc([{ name: 'Stack', done: false, phase: 'convergence' }], { skipped: sk })]));
   expectDecision(writePlan(p, planOf([disc([{ name: 'Stack', done: true, phase: 'convergence' }], { skipped: sk })])), 'deny', /topic "Stack".*done before the phase "recap"/);
-  // the decision is written, but the topic is done only after the user has reviewed it (recap)
+  // the decision is written, but the topic is done only once it is read back (recap)
   expectDecision(writePlan(p, planOf([disc([{ name: 'Stack', done: false, phase: 'decision' }], { skipped: sk })])), 'allow');
   const d = setup(planOf([disc([{ name: 'Stack', done: false, phase: 'decision' }], { skipped: sk })]));
   expectDecision(writePlan(d, planOf([disc([{ name: 'Stack', done: true, phase: 'decision' }], { skipped: sk })])), 'deny', /done before the phase "recap"/);
   expectDecision(writePlan(d, planOf([disc([{ name: 'Stack', done: true, phase: 'recap' }], { skipped: sk })])), 'allow');
-  // a new topic cannot start past the context check
-  expectDecision(writePlan(p, planOf([disc([{ name: 'Stack', done: false, phase: 'convergence' }, { name: 'Hosting', done: false, phase: 'proposal' }])])), 'deny', /mandatory phase "clarify"/);
+  // a new topic cannot start past the user's choice
+  expectDecision(writePlan(p, planOf([disc([{ name: 'Stack', done: false, phase: 'convergence' }, { name: 'Hosting', done: false, phase: 'decision' }])])), 'deny', /mandatory phase "convergence"/);
   expectDecision(writePlan(p, planOf([disc([{ name: 'Stack', done: false, phase: 'convergence' }, { name: 'Hosting', done: false, phase: 'clarify' }])])), 'allow');
   expectDecision(writePlan(p, planOf([disc([{ name: 'Stack', done: false }], { skipped: sk, phase: 'proposal' })])), 'deny', /put "phase" on each topic/);
 });
@@ -240,6 +240,29 @@ test('other files, Windows paths and bad input', () => {
     assert.equal(res.status, 0);
     assert.equal(res.stdout, '');
   }
+});
+
+test('discussion: one write may cross Claude\'s phases, never the user\'s choice (3.10.0)', () => {
+  const topic = (phase, done = false) => planOf([disc([{ name: 'Stack', done, ...(phase ? { phase } : {}) }])]);
+  expectDecision(writePlan(setup(topic()), topic('convergence')), 'allow');
+  expectDecision(writePlan(setup(topic('convergence')), topic('recap', true)), 'allow');
+  expectDecision(writePlan(setup(topic('proposal')), topic('decision')), 'deny', /mandatory phase "convergence"/);
+  expectDecision(writePlan(setup(topic('clarify')), topic('recap', true)), 'deny', /mandatory phase "convergence"/);
+  expectDecision(writePlan(setup(topic()), topic('recap', true)), 'deny', /mandatory phase "convergence"/);
+  // a stage built phase by phase still records each one
+  expectDecision(writePlan(setup(planOf([impl({ status: 'in_progress', phase: 'plan' })])), planOf([impl({ status: 'in_progress', phase: 'test' })])), 'deny', /mandatory phase "build"/);
+});
+
+test('a finished topic is taken up again when the user says its recap is wrong (3.10.0)', () => {
+  const p = setup(planOf([disc([{ name: 'Stack', done: true, phase: 'recap' }, { name: 'Hosting', done: false, phase: 'proposal' }])]));
+  expectDecision(writePlan(p, planOf([disc([{ name: 'Stack', done: false, phase: 'convergence' }, { name: 'Hosting', done: false, phase: 'proposal' }])])), 'allow');
+});
+
+test('the recap of a closed discussion is refused: the stage is taken up again, and the user is asked (3.10.0, review round 1)', () => {
+  const at = (status, done, phase) => planOf([disc([{ name: 'Stack', done, phase }], { status }), impl()]);
+  const p = setup(at('done', true, 'recap'));
+  expectDecision(writePlan(p, at('done', false, 'convergence')), 'deny');
+  expectDecision(writePlan(p, at('in_progress', false, 'convergence')), 'ask');
 });
 
 test('recap: a reviewed decision the user rejects goes back to convergence', () => {

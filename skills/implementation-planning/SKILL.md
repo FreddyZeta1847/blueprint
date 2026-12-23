@@ -24,12 +24,14 @@ the hooks read these names.
 1. **Read** the stage's topics in `plan.json`, the card, the decisions it relies on, the code it touches.
 2. **Find the files**, then group the work into letters (below).
 3. **Skeleton**: write the plain plan with its letters only (format: the plain-plan file named by
-   `blueprint:docs-management` §1). Show it to the user and wait for the OK.
+   `blueprint:docs-management` §1). Show it to the user, with how many sessions in parallel there will
+   be and what each builds, and wait for the OK: the one approval of the two plans.
 4. **Technical plan** on those letters (below), then its self-review.
 5. **Tasks and sub-tasks**: copy each Task into the plain plan (`#### A1. Title`, plain words) and
    split it into 2–4 sub-tasks (`- [ ] A1.1 Title`): results you can stop after and resume from.
-6. **Approval**: show both complete plans and wait for the OK. That OK starts the build, sessions in
-   parallel included: say in one line how many there will be and what each one builds.
+6. **Start the build in the same turn. No second OK**, unless the technical plan changes what the user
+   approved: a letter added, dropped or with another result, more sessions, a choice that is hard to
+   change, something to pay. Then say it as before → after and wait.
 
 ## Letters, and what can go in parallel
 
@@ -96,7 +98,7 @@ line each with the behaviour they would expect; each has its test in the Task th
 - A plan longer than the code it describes has written the code. A line that decides nothing ("handle
   errors", "add validation", "tests for the above") is a hole.
 
-## Self-review, before showing it
+## Self-review, before the build
 
 Read the stage and the decisions again and check your plan against them; fix what you find in place.
 1. Every topic and every decision has a Task that does it.

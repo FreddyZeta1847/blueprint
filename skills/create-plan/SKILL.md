@@ -1,6 +1,6 @@
 ---
 name: create-plan
-description: "Build, change and run Blueprint's plan: proposes the stages from the confirmed context card and writes blueprint/plan.json after the user's OK; re-planning (before → after); opening, phases and closing of a stage."
+description: "Build, change and run Blueprint's plan: proposes the stages from the context card and writes blueprint/plan.json after the user's OK; re-planning (before → after); opening, phases and closing of a stage."
 ---
 
 # Create Plan
@@ -53,39 +53,33 @@ If the answer is "no", the phase is a short — not hurried — discussion with 
 the gap (one or two questions per message, recommendation first). If it is "yes", the phase is
 done and you say nothing about it.
 
-**The opening message is short.** It says only:
-- the stage's name and its **topics** (if it has any), one line each;
-- what you **need from the user**: the questions of a context check that came out "no", and the
-  **real choices** — one session or several in parallel, a tool the user must turn on or pay for,
-  an optional phase you would skip that they might expect (a rehearsal before a live demo, say). The
-  rehearsal of something only the user sees is never skipped: it is done as soon as the thing is ready.
+**A stage opens by itself.** When the stage before closes, or the user goes on with the plan, open it
+and start in the same turn. Stop first only for what just the user can give:
+- the questions of a context check that came out "no";
+- the **real choices** — a tool to turn on or pay for, an access, several sessions in parallel (in an
+  implementation this comes with the skeleton), an optional phase you would skip that they might
+  expect (a rehearsal before a live demo, say). The rehearsal of something only the user sees is
+  never skipped: it is done as soon as the thing is ready.
 
-Then "Shall I start?" (after the answers, when you asked questions). **One OK per opening, never
-two:** usually the opening is already inside the closing message of the stage before (Closing,
-below), and the user's yes there opens this stage. If the user already said to open it ("yes, open
-it", "go"), don't ask "Shall I start?" again: start, or ask only the questions you really need — their
-answers are the go. It never explains how Blueprint works: no list of phases, no steps of a
+Ask them together, once; the answers are the go. Never ask whether to start. Never end a turn on «now I open…»: open it, and
+end on its question or its result. If the user says
+«that's enough for today», or writes about something else, stop: the stage waits until they come back
+to the plan.
+
+**The opening message is short.** The stage's name, its **topics** (if it has any) one line each, the
+questions if there are any. It never explains how Blueprint works: no list of phases, no steps of a
 discussion, no specialists, no "how I would do it" phase by phase, no "do I have enough context?
-yes". The user cares that the work is done well, not about the machinery.
+yes".
 
-> Stage 1 "Content and data model": we decide four things.
-> 1. What goes into the first version.
-> 2. Habits and tasks: what they are and how they meet.
-> 3. What stays out, and how it is added later.
-> 4. Which outside data is really needed.
->
-> Shall I start?
+> Stage 1 "Content and data model": we decide what goes into the first version · what habits and
+> tasks are and how they meet · what stays out for now. First, the first version: …
 
 > Stage 3 "Admin mockup". Two questions first: which style do you want, and what did the client
 > give you?
 
-> Stage 2 "Frontend demo": calendar and booking. They only share the API contract: two sessions
-> in parallel, or one? Shall I start?
-
 The "how" is yours to choose with whatever the user has (their own skills, plugins, agents,
-habits); you ask only its real choices, and the user can change any of it. Blueprint never
-prescribes it and never limits it: any plugin, skill or agent can serve any phase of any stage
-(see `blueprint:using-blueprint`, "The boundary"). After the yes, write in `plan.json`:
+habits); you ask only its real choices, and the user can change any of it. Any plugin, skill or
+agent can serve any phase of any stage (`blueprint:using-blueprint`, "The boundary"). As it opens, write in `plan.json`:
 - `status: "in_progress"`;
 - `phase: "clarify"` (the context check is the first phase recorded, even when it was silent),
   then forward one phase at a time — on the stage only for per-stage types, on each topic only for
@@ -98,7 +92,8 @@ prescribes it and never limits it: any plugin, skill or agent can serve any phas
 The phases run in order, with the tools at hand. A discussion stage runs its phases
 through `blueprint:topic-discussion`. Blueprint only records each move:
 - move the `phase` forward **one phase at a time**, as soon as the phase has produced what the loop
-  says it `produces`;
+  says it `produces`. A discussion topic takes two writes: at `convergence` when the user has to
+  choose, at `recap` (done) once the decision is written;
 - a phase marked `user: true` needs the user (a choice, a delivery, an outcome to see): stop there
   and ask;
 - **an implementation stage's phases** each have their rules in `phases/<phase>.md` (above);
@@ -106,7 +101,7 @@ through `blueprint:topic-discussion`. Blueprint only records each move:
 - an optional phase is skipped only with a reason in `skipped`;
 - a phase, once set, is never removed;
 - if the work shows that a written decision is wrong (an implementation hits a limit, a delivery's
-  feedback rejects it), stop and tell the user. The correction is written where the card's
+  feedback rejects it), stop and tell the user (a two-way one of yours: correct it and say so in one line). The correction is written where the card's
   `documentation` answer keeps decisions: the decision keeps the stage that first took it and records
   this stage as where it changed (`blueprint:docs-management` §1 and §6; a one-way correction is the
   user's to make); if it changes later stages, propose the re-planning
@@ -117,7 +112,13 @@ through `blueprint:topic-discussion`. Blueprint only records each move:
 - anything the user must judge by looking (a mockup, a page, a design) is shown as **real images**
   or a running page, never only described in words; the user's OK counts only on what they saw;
 - in a discussion stage, a topic that is postponed stays `done: false` and gets
-  `"postponed": "<reason>"`: tell the user why, and move it to a later stage when you re-plan.
+  `"postponed": "<reason>"`: tell the user why, and move it to a later stage when you re-plan;
+- **a delivery closes when the user moves on.** Once the thing is shown, wait at `deliver`: comments
+  are recorded and acted on; a «go on», or a new request (not a question or a small change), means there are none, so
+  record that and close. A design that later stages are built on still needs their explicit choice; of
+  something shown to other people, ask once what they said;
+- **a quick task closes with its report**: only something to judge by looking (a mockup) or a change to the plan waits
+  for a yes.
 
 ### Closing (Blueprint)
 
@@ -129,29 +130,20 @@ user in one line what the stage produced. An implementation stage closes only af
 status together; the next stage's opening may go in the same write): two separate edits leave the
 plan inconsistent in between. In a project under git where `main` takes only approved PRs, the
 closing travels in the stage's own PR (written once the user said «publish», before the merge) — for the **last** stage too, so no extra PR is needed for
-the plan alone. Then say whether the rest of the plan still holds (a
-result can change later stages → re-planning, §6) and, in the same message, give the **next
-stage's opening** (above: its name, topics, what you need from the user, its real choices) with
-one question at the end. The user's yes opens that stage; don't ask "open the next stage?" first and
-then the opening's own question after.
+the plan alone. Then say whether the rest of the plan still holds (a result can change later stages → re-planning,
+§6, which waits for a yes) and, in the same turn, open the next stage (above).
 
 > Stage 1 is done: the design direction is approved and written. The rest of the plan holds.
-> Next, stage 2 "Build the new site": the mockup becomes the real site, section by section. One
-> thing first: the card still says light and dark theme, the mockups are dark only — I set it to
-> dark only? Then I start with the plan.
+> Stage 2 "Build the new site": the mockup becomes the real site, section by section. One question
+> first: the card says light and dark theme, the mockups are dark only. Dark only?
 
 ## What NOT to do
 
-- Don't plan before the card is confirmed, and don't plan tiny work
+- Don't plan while the card has an open point, and don't plan tiny work
 - Don't write `plan.json` before the user's OK
 - Don't put files, tasks or tool names in topics, and never use a phase as a topic
 - Don't pad a plan with stages to reach a number, and don't squeeze a project into a few big stages
-- Don't say how a stage will be executed in the plan: `how` is set at the opening, with the user
-- Don't add stages for completeness
 - Don't change a done stage unless the user explicitly asks
 - Don't jump phases, and don't skip a mandatory one
 - Don't open a new stage, nor ask for a new plan, for a correction before the user said «publish»
-- Don't start a stage without the opening and the user's OK
-- Don't explain Blueprint's machinery at the opening (phases, discussion steps, specialists, the
-  "how" phase by phase, a context check that came out fine): name the stage and its topics, ask
-  what you need, and stop
+- Don't ask for an OK to open a stage that needs nothing from the user

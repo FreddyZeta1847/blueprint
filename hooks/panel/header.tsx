@@ -5,7 +5,7 @@
  * Surfaces without Svg (the terminal) get a text bar.
  */
 import type { PlanModel, ViewCtx } from './types'
-import { progressSvg } from './marks'
+import { progressSvg, sized } from './marks'
 import { tr } from './text'
 
 export function Header(ctx: ViewCtx, plan: PlanModel) {
@@ -23,7 +23,7 @@ export function Header(ctx: ViewCtx, plan: PlanModel) {
         <Text dimColor>{tr(ctx.lang, 'stageOf', { n: plan.currentIndex + 1, m: total })}</Text>
       </Box>
       {Svg
-        ? <Svg source={progressSvg(done, total, stopped)} alt={tr(ctx.lang, 'stageOf', { n: plan.currentIndex + 1, m: total })} />
+        ? <Svg {...sized(progressSvg(done, total, stopped))} alt={tr(ctx.lang, 'stageOf', { n: plan.currentIndex + 1, m: total })} />
         : <Text dimColor>{'■'.repeat(done) + (done < total ? (stopped ? '!' : '▶') : '') + '□'.repeat(Math.max(total - done - 1, 0))}</Text>}
     </Box>
   )

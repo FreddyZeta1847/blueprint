@@ -15,8 +15,8 @@ import { activity } from './activity'
 import { duration } from './sessions-view'
 
 export type Signal = { key: string; shape: 'fail' | 'wait'; text: string; stageId: string; phase: string }
-export type NowLine = { who: string; role: 'mother' | 'child' | 'single'; what: string; tool?: string; since?: number }
-export type NowModel = { mode: 'working' | 'yourTurn' | 'idle'; stage?: StageModel; since?: number; lines: NowLine[]; wait?: string; signals: Signal[] }
+export type NowLine = { who: string; role: 'mother' | 'child' | 'single'; what: string }
+export type NowModel = { mode: 'working' | 'yourTurn' | 'idle'; stage?: StageModel; since?: number; tool?: { name: string; since?: number }; lines: NowLine[]; wait?: string; signals: Signal[] }
 
 /** A child waiting for this long is a problem worth a signal. */
 const STUCK_MS = 10 * 60_000
@@ -25,8 +25,6 @@ const phaseName = (lang: Lang, stage: StageModel) => tr(lang, `ph_${stage.phase 
 
 /** What each session works on: the step in progress of an implementation, else the phase and topic. */
 async function linesOf($: any, main: string, stage: StageModel, lang: Lang): Promise<NowLine[]> {
-  const me = activity()
-  const mine = { ...(me.tool ? { tool: me.tool } : {}), ...(me.since !== null && me.tool ? { since: me.since } : {}) }
   if (stage.type === 'implementation') {
     const sections = await readSteps($, main, stage)
     const out: NowLine[] = []
@@ -34,15 +32,15 @@ async function linesOf($: any, main: string, stage: StageModel, lang: Lang): Pro
       const live = s.steps.find(st => st.state === 'running' || st.state === 'stopped')
       const who = s.role === 'single' ? tr(lang, 'mainSession') : s.name
       if (!live || out.some(l => l.who === who)) continue // one line per session
-      out.push({ who, role: s.role, what: live.text, ...(s.role === 'child' ? {} : mine) })
+      out.push({ who, role: s.role, what: live.text })
     }
-    return out.length > 0 ? out : [{ who: tr(lang, 'mainSession'), role: 'single', what: phaseName(lang, stage), ...mine }]
+    return out.length > 0 ? out : [{ who: tr(lang, 'mainSession'), role: 'single', what: phaseName(lang, stage) }]
   }
   const topic = stage.topics.find(t => t.current) ?? stage.topics.find(t => !t.done)
   const what = stage.type === 'discussion' && topic
     ? tr(lang, 'nowTopic', { n: stage.topics.indexOf(topic) + 1, m: stage.topics.length, name: topic.name, phase: tr(lang, `ph_${topic.phase ?? stage.phase ?? ''}`) })
     : topic ? `${phaseName(lang, stage)} · ${topic.name}` : phaseName(lang, stage)
-  return [{ who: tr(lang, 'mainSession'), role: 'single', what, ...mine }]
+  return [{ who: tr(lang, 'mainSession'), role: 'single', what }]
 }
 
 /** What went wrong or waits: failed test groups, open review findings, a child stuck for long. */
@@ -73,6 +71,9 @@ export async function nowModel($: any, main: string, plan: PlanModel | null, lan
   if (!plan || !stage || stage.status !== 'in_progress') return { mode: 'idle', lines: [], signals: [] }
   const now: number = await $.clock.now()
   const me = activity()
+  // the tool in use or, between two calls, the last one used: a name that comes and goes would redraw the panel
+  const name = me.tool ?? me.last
+  const tool = name ? { tool: { name, ...(me.since !== null ? { since: me.since } : {}) } } : {}
   const lines = await linesOf($, main, stage, lang).catch(() => [])
   // a later stage in its test or review phase (the current one may wait at «integrate») signals too
   const tested = plan.stages.find(s => s !== stage && s.type === 'implementation' && s.status === 'in_progress' && (s.phase === 'test' || s.phase === 'review'))
@@ -85,7 +86,7 @@ export async function nowModel($: any, main: string, plan: PlanModel | null, lan
     const wait = stage.waitingOn.length > 0
       ? tr(lang, 'waitChild', { who: stage.waitingOn.join(', ') })
       : tr(lang, 'waitPhase', { phase: tr(lang, `ph_${at?.id ?? stage.phase ?? ''}`) })
-    return { mode: 'yourTurn', stage, ...(me.idleSince !== null ? { since: me.idleSince } : {}), lines, wait, signals }
+    return { mode: 'yourTurn', stage, ...(me.idleSince !== null ? { since: me.idleSince } : {}), ...tool, lines, wait, signals }
   }
-  return { mode: 'working', stage, ...(me.since !== null ? { since: me.since } : {}), lines, signals }
+  return { mode: 'working', stage, ...tool, lines, signals }
 }

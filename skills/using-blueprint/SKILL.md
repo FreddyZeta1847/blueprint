@@ -27,17 +27,17 @@ Blueprint gives the **pipeline**: **context → plan → stages**.
    - **fits the existing plan** → re-planning: new topics or a new stage, before → after;
    - a **correction** to a stage not published yet («this didn't work», a screenshot) is no new
      request: it is fixed inside that stage (`blueprint:create-plan` §7, Corrections);
-   - **new work** (small, medium or a project) → the context card `blueprint/context.md`, confirmed
-     by the user, then the plan.
+   - **new work** (small, medium or a project) → the context card `blueprint/context.md` and the
+     plan: one yes for both, or, for a project, the card's yes first.
 2. **Plan** (`blueprint:create-plan`). Stages, each of one type, with optional topics and
-   deadlines, saved in `blueprint/plan.json` after the user's OK. The plan can change (before →
+   deadlines, saved in `blueprint/plan.json` after the user's OK, which opens the first stage. The plan can change (before →
    after, the user confirms).
 3. **Stages.** Each stage runs through the fixed loop of its type (the plugin's
    `data/loops.json`): **discussion**, **implementation**, **delivery**, **quick task**. Every loop
    starts with the same mandatory **context check**: Claude must ask itself whether it has enough
-   context to carry out the stage on its own, and fills the gap with the user when it has not. At
-   the opening Claude names the stage and its topics and asks only what it needs from the user
-   (the missing context, a real choice); the user confirms.
+   context to carry out the stage on its own, and fills the gap with the user when it has not.
+   A stage opens by itself: Claude names it and its topics, and stops only for what it needs from the
+   user (the missing context, a real choice).
 
 The decisions taken in discussions (and the corrections an implementation forces on them) are
 written, from the first one, in the **decisions folder** `blueprint/decisions/`.
@@ -46,8 +46,8 @@ written, from the first one, in the **decisions folder** `blueprint/decisions/`.
 
 **How a stage is executed is not Blueprint's business**: implementing, checking, design, sessions,
 plugins, git. You choose how, with whatever the user has (their own skills, plugins, agents,
-habits), and at the opening you ask them only its real choices (one session or several in
-parallel, a tool to turn on or pay for). Blueprint never prescribes it.
+habits), and at the opening you ask them only its real choices (a tool to turn on or pay for,
+an access). Blueprint never prescribes it.
 
 **Blueprint never hides other plugins.** Blueprint decides only *which phase* the work is in.
 Inside any phase of any stage, every plugin, skill and agent the user has stays available, and
@@ -78,9 +78,10 @@ Exceptions, because the panel and the hooks rely on them:
    **Small things asked while a stage is open** are no request either: a question gets its answer;
    a change that is clear, low risk and touches no decision, no data and no contract is done at once
    («small change, on it»), tested and committed. Plan and phase stay as they are.
-3. **Nothing is planned before the context card is confirmed, and no stage starts before its
-   opening is confirmed.** The card is confirmed in `blueprint:get-context`; the opening is in
-   `blueprint:create-plan` §7.
+3. **No plan is written before the user's yes to it and to the context card**
+   (`blueprint:get-context` §5). After that the work goes on by itself and stops only for what just the
+   user can give: a choice that is hard to change, something to judge by looking, money, an access,
+   the OK on a build's skeleton, «publish», a change to what they approved.
 4. **Discussion never writes production code.** A discussion stage produces decisions only. If a
    decision needs something to look at (a mockup, a small demo), that is a delivery stage, or a
    quick task when it only has to find something out.
@@ -106,14 +107,15 @@ Exceptions, because the panel and the hooks rely on them:
 | **Start** | `/blueprint` (command) | Starting Blueprint in a repo. Explicit only. |
 | **Context** | `blueprint:get-context` | Every new request: derive the context, draw the conclusions (size, difficulty, pace), route. |
 | **Understand existing code** | `blueprint:discovery` | Code exists that Claude doesn't know. On request, or proposed by get-context. |
-| **Plan** | `blueprint:create-plan` | After the card is confirmed; re-planning; opening and closing a stage. |
+| **Plan** | `blueprint:create-plan` | With the card, or after its yes for a project; re-planning; opening and closing a stage. |
 | **Discuss & decide** | `blueprint:topic-discussion` | Every topic of a discussion stage. |
 | **Plan an implementation** | `blueprint:implementation-planning` | The `plan` phase of an implementation stage; its `parallel.md` when the build has independent parts. |
 | **Decisions format** | `blueprint:docs-management` | Before writing anything in `blueprint/decisions/`. |
 | **Semantic review** | `/deep-review` (command) | Opt-in, expensive check of the decisions' meaning. Explicit only. |
 
 The hooks talk to you in lines starting with `[Blueprint]`. Explain every finding to the user in
-one plain line and let them decide before anything changes. When a hook refuses a write, read its
+one plain line and let them decide before anything changes (a two-way decision of yours that the work
+changed: correct it and say so). When a hook refuses a write, read its
 reason and fix the cause; never work around it.
 
 ## Where to pick up
@@ -121,7 +123,7 @@ reason and fix the cause; never work around it.
 At the start of a session the orientation hook tells you the current stage and phase.
 - A discussion in progress (`blueprint/decisions/_current-task.md` not empty) → resume it.
 - The current stage is in progress → continue its phase.
-- The current stage is not opened yet → do its opening (its topics if any, and only what it needs from the user) and wait for the OK.
+- The current stage is not opened yet → when the user goes on with the plan, open it and start (`blueprint:create-plan` §7); wait only if you need something from them.
 - A draft context card (`blueprint/context.md` without `Confirmed:`) → resume `blueprint:get-context`
   from its open points.
 - A confirmed card and no plan → `blueprint:create-plan`.
@@ -167,10 +169,10 @@ Decisions are filed, from the first one, in three kinds of places
 
 ### 4. Plain summaries
 
-At the end of every topic, one short recap read from the files just written, for the user to
-confirm: every decision in one line, marking the ones that are **one-way** (hard to change later).
-Never a data-model or architecture dump; keep it at decision level. There is no second summary
-before it.
+At the end of every topic, one short recap read from the files just written: every decision in one
+line, marking the ones that are **one-way** (hard to change later). It does not wait for a yes: the
+next topic starts in the same turn, and the user says if something is wrong. Never a data-model or
+architecture dump; keep it at decision level. There is no second summary before it.
 
 ### 5. Ratification at contact
 

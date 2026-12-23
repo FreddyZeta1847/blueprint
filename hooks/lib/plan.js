@@ -16,7 +16,8 @@
  *      stage done before 3.6.0 keeps its skipped `integrate` while it stays done: BEFORE_360);
  *   3. a phase moves only to the next phase (optional ones in between must be in `skipped`) or
  *      back to the old phase's `back_to`; it is never cleared; in_progress per_stage stages
- *      have a phase. New stages/topics are checked as if they started before the first phase;
+ *      have a phase. In per_step types one write may cross the phases Claude does alone, never
+ *      one marked `user` (3.10.0). New stages/topics are checked as if they started before the first phase;
  *   4. done (stage, or a per_step topic) only at or after the last mandatory phase (a topic
  *      already done at the same phase in the plan on disk is left alone, so plans written
  *      before a loop grew a phase stay valid; an implementation stage done at `first_use` before 3.6.0 too); a done
@@ -177,6 +178,7 @@ function checkMove(who, oldPhase, newPhase, loop, skipped, deny) {
     return;
   }
   for (const phase of loop.phases.slice(from + 1, to)) {
+    if (loop.cycle === 'per_step' && !phase.user) continue;   // Claude's own phases of a topic: one write may cross them
     if (!phase.optional) {
       deny.push(`rule 3: ${who}: cannot reach "${newPhase}" ${from < 0 ? 'from the start' : `from "${oldPhase}"`}: the mandatory phase "${phase.id}" comes first. Record "${phase.id}" first.`);
       return;

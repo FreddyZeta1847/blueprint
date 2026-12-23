@@ -95,6 +95,33 @@ const OLD = [
   ['docs', 'format below)'],
   ['docs', 'Format below'],
   ['createPlan', '(implementation) Then work by sub-tasks'],
+  // before 3.10.0 every recap waited for a yes before the next topic
+  ['discussion', 'All right? Then «Hosting»'],
+  ['discussion', "Never tick a topic before the user's yes"],
+  ['discussion', 'the user confirmed the recap'],
+  ['discussion', 'confirmed by the user before the next topic'],
+  ['using', 'for the user to confirm: every decision in one line'],
+  ['readme', 'recap (you)'],
+  // before 3.10.0 every stage waited for an OK to open
+  ['createPlan', 'Then "Shall I start?"'],
+  ['createPlan', 'Shall I start?'],
+  ['createPlan', "Don't start a stage without the opening and the user's OK"],
+  ['createPlan', "The user's yes opens that stage"],
+  ['using', 'no stage starts before its opening is confirmed'],
+  ['using', 'and wait for the OK'],
+  ['panel', 'Apre una tappa solo dopo il tuo OK'],
+  ['panel', 'It opens a stage only after your OK'],
+  ['readme', 'report (you)'],
+  // before 3.10.0 the card, the plan, the first stage and both build plans each waited for a yes
+  ['createPlan', 'ask whether to open the first stage'],
+  ['createPlan', "The skeleton's OK alone never starts the build"],
+  ['createPlan', 'Approval of both plans'],
+  ['createPlan', "From the plan's OK to the user's check"],
+  ['planning', 'show both complete plans and wait for the OK'],
+  ['docs', 'Then both complete plans go to the user'],
+  ['getContext', 'No plan before the confirmation'],
+  ['readme', 'You approve both'],
+  ['readme', 'to the two plans, and at the end'],
   // before 3.7.1 the page was in the person's folder
   ['docs', 'kept in `~/.claude/blueprint/reader/`'],
   ['readme', 'The page is in `~/.claude/blueprint/reader/`'],
@@ -167,7 +194,7 @@ test('the opening of a stage is short and never explains the machinery (3.6.1)',
 
 test('answers are short: one rule for all of Blueprint, one recap per topic (3.6.2)', () => {
   assert.ok(TEXTS.using.includes('8. **Answer short.**'), 'using-blueprint: hard rule 8');
-  assert.ok(TEXTS.using.includes('There is no second summary before it.'), 'using-blueprint: one recap per topic');
+  assert.ok(TEXTS.using.includes('no second summary before it'), 'using-blueprint: one recap per topic');
   assert.ok(TEXTS.discussion.includes('### 4. Agreement — no separate summary'), 'topic-discussion: no summary before writing');
   assert.ok(TEXTS.discussion.includes('Length: about 10 lines.'), 'topic-discussion: a shorter proposal');
 });
@@ -177,6 +204,55 @@ test('the recap names only the closest rejected option; doubts and risks stay in
   assert.ok(TEXTS.discussion.includes('Doubts, accepted risks and notes stay in the file too'), 'topic-discussion: doubts stay in the file');
   const recap = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'loops.json'), 'utf8')).types.discussion.phases.find((p) => p.id === 'recap');
   assert.ok(recap.produces.includes('the closest rejected option'), 'loops.json: the recap phase says the same');
+});
+
+test('a discussion goes on from topic to topic: only the choice waits (3.10.0)', () => {
+  const phase = (id) => LOOPS.discussion.phases.find((p) => p.id === id);
+  assert.equal(phase('convergence').user, true);
+  assert.equal(phase('recap').user, undefined);
+  assert.ok(phase('recap').produces.includes('the next topic starts in the same turn'), 'loops.json');
+  assert.ok(TEXTS.discussion.includes('start the next topic in the same turn'), 'topic-discussion');
+  assert.ok(TEXTS.discussion.includes('Every one-way decision needs an explicit answer from the user.'), 'topic-discussion: the hard choices still wait');
+  assert.ok(TEXTS.createPlan.includes('A discussion topic takes two writes'), 'create-plan: fewer writes');
+  assert.ok(TEXTS.using.includes('It does not wait for a yes'), 'using-blueprint');
+});
+
+test('a stage opens by itself and stops at the first real question; a delivery closes when the user moves on (3.10.0)', () => {
+  const phase = (type, id) => LOOPS[type].phases.find((p) => p.id === id);
+  assert.equal(phase('quick_task', 'report').user, undefined);
+  assert.equal(phase('delivery', 'deliver').user, true);
+  assert.ok(phase('delivery', 'feedback').produces.includes('moves on'), 'loops.json: a delivery with no comments');
+  for (const words of ['**A stage opens by itself.**', '«that\'s enough for today»', '**a delivery closes when the user moves on.**', 'still needs their explicit choice']) assert.ok(TEXTS.createPlan.includes(words), words);
+  assert.ok(TEXTS.using.includes('A stage opens by itself'), 'using-blueprint');
+});
+
+test('one yes confirms the card and the plan and opens the first stage; a project shows its card first (3.10.0)', () => {
+  for (const words of ['one yes confirms both', '**A project**: only the card', 'Write nothing of the plan before that yes']) assert.ok(TEXTS.getContext.includes(words), `get-context: ${words}`);
+  assert.ok(TEXTS.createPlan.includes('The yes opens the first stage too'), 'create-plan');
+  assert.ok(TEXTS.using.includes('one yes for both'), 'using-blueprint');
+  assert.ok(TEXTS.readme.includes('one yes for both'), 'README');
+});
+
+test('the user approves the skeleton; the technical plan stops only when it changes what they approved (3.10.0)', () => {
+  const plan = LOOPS.implementation.phases.find((p) => p.id === 'plan');
+  assert.equal(plan.user, true);
+  for (const [name, text] of [['create-plan', TEXTS.createPlan], ['implementation-planning', TEXTS.planning], ['docs-management', TEXTS.docs], ['README', TEXTS.readme], ['loops.json', plan.produces]]) assert.ok(text.includes('changes what'), name);
+  assert.ok(TEXTS.planning.includes('No second OK'), 'implementation-planning: the build starts in the same turn');
+});
+
+test('what the user judges by looking always waits, and nothing stops halfway (3.10.0, review round 1)', () => {
+  const report = LOOPS.quick_task.phases.find((p) => p.id === 'report');
+  assert.ok(report.produces.includes('a mockup'), 'loops.json: a mockup made as a quick task');
+  assert.ok(TEXTS.createPlan.includes('something to judge by looking (a mockup)'), 'create-plan: a quick task');
+  assert.ok(read('skills/create-plan/phases/plan.md').includes('show real mockups with it'), 'plan.md');
+  assert.ok(read('skills/create-plan/phases/build.md').includes('something to judge by looking'), 'build.md');
+  assert.ok(TEXTS.createPlan.includes('Never end a turn on «now I open…»'), 'create-plan: announced is not opened');
+  assert.ok(TEXTS.createPlan.includes('a new request (not a question or a small change)'), 'create-plan: a delivery');
+  assert.ok(TEXTS.discussion.includes('recap to show: <topic>'), 'topic-discussion: a recap survives a closed session');
+  assert.ok(TEXTS.discussion.includes('put the stage back `in_progress`'), 'topic-discussion: the last recap refused');
+  for (const words of ['add it there?', 'a short confirmation (or']) assert.ok(!TEXTS.discussion.includes(words), words);
+  assert.ok(!TEXTS.using.includes('one session or several in parallel'), 'using-blueprint: parallel sessions come with the skeleton');
+  for (const words of ['una alla volta: un controllo', 'one at a time: a Blueprint']) assert.ok(!TEXTS.panel.includes(words), words);
 });
 
 test('the reader is explained: its folder, its command and how it is installed and removed (3.7.0)', () => {

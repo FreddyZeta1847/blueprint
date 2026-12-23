@@ -6,7 +6,7 @@
  * Sessions, letters and Tasks are open; a Task's sub-tasks open with its button («▸ 3» / «▾ 3»),
  * the Task in progress already open. Beside each letter one bead per Task (done, in progress, «!»
  * when it waits, to do), then its ▾ button, which shuts the letter if the user wants. Each
- * session's row says what it is doing («al lavoro · Bash da 2 min», «ferma da 14 min»). The state of the sub-task in progress climbs back up: its Task,
+ * session's row says what it is doing («al lavoro», «ferma da 14 min»). The state of the sub-task in progress climbs back up: its Task,
  * letter and session are blue while the session works, amber when it waits for the user. Which
  * Tasks were opened or shut by hand lives in the `taskOpen` $.state atom. The terminal gets the
  * same tree with text marks and no guides. Data: plan-steps.ts.
@@ -146,18 +146,18 @@ function LetterRows($: any, ctx: ViewCtx, stage: StageModel, session: string, g:
 }
 
 /**
- * What a session is doing, on its row: «al lavoro · Bash da 2 min» or «ferma da 14 min» — from
- * the main session's own activity, or from a child's status file. Nothing when it is not known.
+ * What a session is doing, on its row: «al lavoro» (a child, from its status file) or «ferma da 14
+ * min». Not the tool: it changes every few seconds, and with it the row's height; it is in the «Adesso»
+ * card and in the Sessioni view. Nothing when it is not known.
  */
 function doingText(ctx: ViewCtx, role: StepSection['role'], name: string, state: PhaseState, kids: SessionRow[], now: number): string {
   if (role === 'child') {
     const kid = kids.find(k => k.worktree === slug(name))
     if (!kid) return ''
     if (kid.state === 'blocked') return tr(ctx.lang, 'stoppedFor', { t: duration(now - kid.updatedAt) })
-    return kid.state === 'running' && kid.tool ? tr(ctx.lang, 'atWorkTool', { tool: kid.tool }) : ''
+    return kid.state === 'running' ? tr(ctx.lang, 'st_running') : ''
   }
   const me = activity()
-  if (me.tool && me.since !== null) return tr(ctx.lang, 'atWork', { tool: me.tool, t: duration(now - me.since) })
   if (state === 'stopped' && me.idleSince !== null) return tr(ctx.lang, 'stoppedFor', { t: duration(now - me.idleSince) })
   return ''
 }

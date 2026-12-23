@@ -42,6 +42,9 @@ let lang: Lang = 'en'
 let lastPlan: PlanModel | null = null
 let unreadable = false
 let summary: SessionsSummary = { kids: 0, blocked: [] }
+// What each surface shows now: its width, and the drawing as text (noted, below).
+type Drawn = { columns: number; text: string }
+const drawn = new Map<string, Drawn>()
 
 const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '')
 
@@ -85,7 +88,22 @@ async function refresh($: any, options: any): Promise<void> {
   await updateStatus($)
   await notifyIfYourTurn($, options)
   await tryAutoOpen($)
-  void update($, tick, n => (n + 1) % 1_000_000)
+  if (await drawingChanged($, options)) void update($, tick, n => (n + 1) % 1_000_000)
+}
+
+/**
+ * Whether the pane, drawn now, would differ from what is on screen. The desktop replaces the whole
+ * drawing at every redraw, even with an equal one: without this the panel flickers and loses its
+ * place every five seconds while the user reads it.
+ */
+async function drawingChanged($: any, options: any): Promise<boolean> {
+  let changed = drawn.size === 0 // just loaded: what is on screen, if anything, is from before
+  for (const [surface, d] of drawn) {
+    const notes: string[] = []
+    await drawPane($, surface, noted(notes), d.columns, options).catch(() => notes.push('failed'))
+    if (notes.join('\n') !== d.text) changed = true
+  }
+  return changed
 }
 
 // The window may not be attached yet when the session starts: the first open can fail with
@@ -128,6 +146,55 @@ function wantedView(args: string): PanelView | null {
   return null
 }
 
+/**
+ * The elements a drawing uses, each noting its own props and text (handlers left out, nested elements
+ * note themselves). Without `el` nothing is built: a Button built outside a drawing would leave its
+ * handler in memory at every refresh.
+ */
+function noted(notes: string[], el?: any): any {
+  const own = (key: string, value: any) => key === 'children' ? [value].flat(9).filter(c => typeof c !== 'object') : value
+  const tag = (name: string) => (props: any) => {
+    notes.push(`${name} ${JSON.stringify(props, own)}`)
+    return el ? el[name](props) : null
+  }
+  return Object.fromEntries(['Box', 'Text', 'Svg', 'Button', 'Input'].map(name => [name, tag(name)]))
+}
+
+/** The whole pane: header, tabs and the open view. */
+async function drawPane($: any, surface: string, el: any, columns: number, options: any): Promise<any> {
+  const { Box, Text, Button } = el
+  const current = await read($, view)
+  if (!main || !lastPlan) {
+    return (
+      <Box flexDirection="column" gap={1}>
+        <Text dimColor>{tr(lang, 'noPlan')}</Text>
+        {why ? <Text dimColor>{why}</Text> : null}
+      </Box>
+    )
+  }
+  const ctx: ViewCtx = {
+    el, lang, main, surface, columns,
+    options: { notifyWhenWaiting: options?.notifyWhenWaiting === true },
+  }
+  const choose = (v: PanelView) => () => void update($, view, () => v)
+  return (
+    <Box flexDirection="column" gap={1}>
+      {Header(ctx, lastPlan)}
+      {unreadable && <Text color={C.amber}>{tr(lang, 'planUnreadable')}</Text>}
+      {/* a navigation bar: one frame holds both tabs, the open one is the filled button, the other is dim text */}
+      <Box flexDirection="row" gap={1} borderStyle="round" borderColor={C.line} paddingX={1}>
+        <Button key="tab:piano" hotkey="p" variant={current === 'piano' ? 'primary' : 'secondary'} dimColor={current !== 'piano'} onPress={choose('piano')}>{tr(lang, 'piano')}</Button>
+        <Button key="tab:sessioni" hotkey="s" variant={current === 'sessioni' ? 'primary' : 'secondary'} dimColor={current !== 'sessioni'} onPress={choose('sessioni')}>{tr(lang, 'sessioni')}</Button>
+        <Button key="tab:legenda" hotkey="l" variant={current === 'legenda' ? 'primary' : 'secondary'} dimColor={current !== 'legenda'} onPress={choose('legenda')}>{tr(lang, 'legenda')}</Button>
+      </Box>
+      {ReaderButton($, ctx)}
+      {current === 'sessioni' ? await renderSessionsView($, ctx, lastPlan)
+        : current === 'legenda' ? await renderLegendView($, ctx)
+        : await renderPlanView($, ctx, lastPlan)}
+    </Box>
+  )
+}
+
 export const register: Register = (on, options) => {
   registerStatusWriter(on)
   registerTestRecorder(on)
@@ -157,39 +224,12 @@ export const register: Register = (on, options) => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const el: any = $.ui.resolve(e)
-    const { Box, Text, Button } = el
-    await read($, tick) // redraw on every refresh
-    const current = await read($, view)
-    if (!main || !lastPlan) {
-      return (
-        <Box flexDirection="column" gap={1}>
-          <Text dimColor>{tr(lang, 'noPlan')}</Text>
-          {why ? <Text dimColor>{why}</Text> : null}
-        </Box>
-      )
-    }
-    const ctx: ViewCtx = {
-      el, lang, main, surface: String(e.surface),
-      columns: Number((e as any).props?.bodyColumns ?? 48),
-      options: { notifyWhenWaiting: (options as any)?.notifyWhenWaiting === true },
-    }
-    const choose = (v: PanelView) => () => void update($, view, () => v)
-    return (
-      <Box flexDirection="column" gap={1}>
-        {Header(ctx, lastPlan)}
-        {unreadable && <Text color={C.amber}>{tr(lang, 'planUnreadable')}</Text>}
-        {/* a navigation bar: one frame holds both tabs, the open one is the filled button, the other is dim text */}
-        <Box flexDirection="row" gap={1} borderStyle="round" borderColor={C.line} paddingX={1}>
-          <Button key="tab:piano" hotkey="p" variant={current === 'piano' ? 'primary' : 'secondary'} dimColor={current !== 'piano'} onPress={choose('piano')}>{tr(lang, 'piano')}</Button>
-          <Button key="tab:sessioni" hotkey="s" variant={current === 'sessioni' ? 'primary' : 'secondary'} dimColor={current !== 'sessioni'} onPress={choose('sessioni')}>{tr(lang, 'sessioni')}</Button>
-          <Button key="tab:legenda" hotkey="l" variant={current === 'legenda' ? 'primary' : 'secondary'} dimColor={current !== 'legenda'} onPress={choose('legenda')}>{tr(lang, 'legenda')}</Button>
-        </Box>
-        {ReaderButton($, ctx)}
-        {current === 'sessioni' ? await renderSessionsView($, ctx, lastPlan)
-          : current === 'legenda' ? await renderLegendView($, ctx)
-          : await renderPlanView($, ctx, lastPlan)}
-      </Box>
-    )
+    await read($, tick) // redraw when a refresh found something new
+    const surface = String(e.surface)
+    const columns = Number((e as any).props?.bodyColumns ?? 48)
+    const notes: string[] = []
+    const tree = await drawPane($, surface, noted(notes, $.ui.resolve(e)), columns, options)
+    drawn.set(surface, { columns, text: notes.join('\n') })
+    return tree
   })
 }

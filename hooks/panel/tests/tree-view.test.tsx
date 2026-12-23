@@ -118,21 +118,21 @@ test('the plan phase keeps the whole plain words of a letter', async ($, on) => 
   await ui.unmount()
 })
 
-test('a child whose session has ended is not shown at work with its last tool (3.6.4)', async ($, on) => {
+test('a child whose session has ended is not shown at work (3.6.4)', async ($, on) => {
   const plan = '# Piano\n## Area admin\n### A. Corsi\n#### A1. Elenco\n- [ ] A1.1 Elenco\n## Area clienti\n### C. Calendario\n#### C1. Settimana\n- [ ] C1.1 Settimana\n'
   const world = sessionsWorld()
   const file = 'blueprint/sessions/area-clienti.json'
   const old = JSON.stringify({ ...JSON.parse(world.files![file]!), updatedAt: '2026-11-16T09:00:00Z' })
   const rows = async () => {
     const ui = await $.ui.mount(PANE('terminal'))
-    const seen = (await ui.find({ text: /Bash/ })) !== undefined
+    const seen = (await ui.find({ text: /^(al lavoro|working)$/ })) !== undefined
     await ui.unmount()
     return seen
   }
   const running = world.agents!.map(a => ({ ...a, state: 'running' }))
   const seen = engine(on, { ...world, agents: running, files: { ...world.files, 'blueprint/plans/fb.md': plan, [file]: old.replace('"since":"', '"since":"2026-11-16T09:59:00Z","was":"') } })
   await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
-  expect(await rows()).toBe(true) // at work: the tool shows
+  expect(await rows()).toBe(true) // at work: its row says so
   running.length = 0
   await seen.clock.advance(6_000)
   expect(await rows()).toBe(false)
