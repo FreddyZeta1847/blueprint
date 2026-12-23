@@ -188,6 +188,19 @@ test('a stage just opened and nothing asked: Claude is sent on, once (3.10.0, fi
   assert.equal(said('Done.'), null, 'not opened');
 });
 
+test('a stage closed in this turn and the next one only announced: Claude is sent on, once (3.10.0, first use)', () => {
+  const { dir } = makeProject({ vault: null, git: true });
+  const file = write(path.join(dir, 'blueprint', 'plan.json'), JSON.stringify({ version: 3, project: 'P', stages: [
+    { id: 'uno', name: 'Uno', type: 'quick_task', status: 'done', phase: 'report' }, { id: 'due', name: 'Due', type: 'quick_task', status: 'todo' }] }));
+  const user = (content, extra) => JSON.stringify({ type: 'user', message: { role: 'user', content }, ...extra });
+  const wrote = JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', name: 'Edit', input: { file_path: file } }] } });
+  const result = user([{ type: 'tool_result', content: 'ok' }]);
+  const ends = (...lines) => { write(path.join(dir, 't.jsonl'), lines.join('\n')); return blocked(runHook('step-close.js', { ...stop(dir), last_assistant_message: 'Next is Due.' })); };
+  assert.equal(ends(wrote, result, user('How are you?')), null, 'the plan was written in an earlier turn: the user talks of something else');
+  assert.match(ends(user('Option 1'), wrote, result, user([{ type: 'text', text: 'skill text' }], { isMeta: true })), /stage «Due» comes next/);
+  assert.equal(ends(user('Option 1'), wrote, result), null, 'once per stage');
+});
+
 test('two stages running: a new phase of the second one is reminded too (3.10.0, review round 1)', () => {
   const { dir } = makeProject({ vault: null, git: true });
   const at = (phase) => write(path.join(dir, 'blueprint', 'plan.json'), JSON.stringify({ version: 3, project: 'P', stages: [

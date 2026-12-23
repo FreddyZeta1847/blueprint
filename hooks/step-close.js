@@ -16,7 +16,8 @@
  * Before both: a draft context card (no `Confirmed:` line) → remind once per version of the card
  * that get-context is not finished (lib/card.js) — but not when Claude's last message already ends
  * with a question to the user (it is waiting; the reminder would only cause a duplicate message).
- * Then: a stage still at `clarify` with no question asked → Claude announced it and stopped: send it on,
+ * Then: a stage still at `clarify`, or the next one left unopened by the turn that closed the one before,
+ * with no question asked → Claude announced it and stopped: send it on,
  * once per stage, even with no file changed (3.10.0).
  * Nothing changed → no other reminder, and none after a question to the user. What was said is remembered by hash (vault:
  * _index/step-close.json; no vault: blueprint-step-close.json inside the git dir), so the same
@@ -179,15 +180,34 @@ function draftCardReminder(projectDir, vaultRoot, input = {}) {
   return true;
 }
 
+/** True when Claude wrote blueprint/plan.json after the user's last message (skill texts and tool results are not one). */
+function planWrittenThisTurn(input) {
+  try {
+    for (const line of fs.readFileSync(input.transcript_path, 'utf8').trimEnd().split('\n').reverse()) {
+      let entry;
+      try { entry = JSON.parse(line); } catch { continue; }
+      const content = entry && entry.message && entry.message.content;
+      const blocks = Array.isArray(content) ? content.filter(Boolean) : [];
+      if (entry.type === 'user' && !entry.isMeta && !blocks.some((b) => b.type === 'tool_result')) return false;
+      if (blocks.some((b) => b.type === 'tool_use' && /blueprint[\\/]plan\.json$/.test((b.input && b.input.file_path) || ''))) return true;
+    }
+  } catch { /* unreadable transcript: not known */ }
+  return false;
+}
+
 /**
- * A stage is still at `clarify` and Claude ends its turn without a question: it announced the stage and
- * did not start it. Send it on, once per stage. Returns true when it spoke.
+ * Claude ends its turn without a question on a stage it only announced: still at `clarify`, or, with the
+ * stage before closed in this turn, not even opened. Send it on, once per stage. Returns true when it spoke.
  */
-function openedNotStarted(projectDir, vaultRoot, stages) {
-  const stage = stages.find((s) => s.phase === 'clarify');
+function openedNotStarted(projectDir, vaultRoot, plan, input) {
+  const running = activeStages(plan);
+  const opened = running.find((s) => s.phase === 'clarify');
+  const next = !running.length && plan && !plan.unreadable && plan.stages.find((s) => s && s.status === 'todo');
+  const stage = opened || (next && planWrittenThisTurn(input) ? next : null);
   if (!stage || alreadyAsked(stateFileFor(projectDir, vaultRoot), `opened:${stage.id}`)) return false;
+  const name = `stage «${stage.name || stage.id}»`;
   const reason =
-    `[Blueprint] Before you finish: you opened stage «${stage.name || stage.id}» and stopped. Go on now, unless the user said to stop or you are waiting for them: ` +
+    `[Blueprint] Before you finish: ${opened ? `you opened ${name} and stopped` : `${name} comes next and you did not open it`}. Go on now, unless the user said to stop or you are waiting for them: ` +
     'if the context is enough, move to its next phase and work until the first thing that needs the user. ' +
     'Open your final message with what you had just told them (a recap, a result), in short. This reminder appears only once per stage.';
   process.stdout.write(JSON.stringify({ decision: 'block', reason }));
@@ -200,10 +220,11 @@ function main() {
   const projectDir = projectDirOf(input);
   const vaultRoot = findVaultRoot(projectDir);
   if (draftCardReminder(projectDir, vaultRoot, input)) return;
-  const stages = activeStages(readPlan(projectDir));
-  if (!vaultRoot && !stages.length) return;
+  const plan = readPlan(projectDir);
+  const stages = activeStages(plan);
+  if (!vaultRoot && !plan) return;
   if (endsWithQuestion(lastAssistantText(input))) return; // waiting for the user: nothing is remembered, it can come later
-  if (openedNotStarted(projectDir, vaultRoot, stages)) return;
+  if (openedNotStarted(projectDir, vaultRoot, plan, input)) return;
 
   const changed = changedFiles(projectDir);
   if (!changed || !changed.files.length) return;
