@@ -1,10 +1,11 @@
 /*
  * Integration tests for hooks/step-close.js (Stop, H11): the end-of-step question "did this work
- * change something we decided?". Asked once per set of changed source files, only when the changes
+ * change something we decided?", which Claude answers by itself (3.10.0). Only when the changes
  * touch parts with recorded decisions (via modules.json, or any decision when there is no map),
  * never when stop_hook_active is set, never for docs / Markdown / vault-only changes.
- * v3: with an in_progress stage in blueprint/plan.json, the same once-only block also reminds
- * Claude to record a finished phase — with or without a vault, never when nothing changed.
+ * v3: with an in_progress stage in blueprint/plan.json, the same block also reminds Claude to
+ * record a finished phase — with or without a vault, never when nothing changed. Each reminder comes
+ * once per stage and phase (3.10.0); with no stage running, once per set of changed files.
  *
  * Run: node --test hooks/tests/*.test.js
  */
@@ -98,9 +99,9 @@ test('outside a git repository, or with bad input, it stays silent', () => {
 
 // ---------------------------------------------------------------- v3: the plan reminder
 
-function writePlan(dir, status) {
+function writePlan(dir, status, phase = 'build') {
   write(path.join(dir, 'blueprint', 'plan.json'), JSON.stringify({ version: 3, project: 'P', stages: [
-    { id: 'demo-frontend', name: 'Demo frontend', type: 'implementation', status, phase: status === 'in_progress' ? 'build' : undefined },
+    { id: 'demo-frontend', name: 'Demo frontend', type: 'implementation', status, phase: status === 'in_progress' ? phase : undefined },
   ] }));
 }
 
@@ -129,7 +130,50 @@ test('a todo-only plan does not nag; with a vault both reminders share one block
   write(path.join(dir, 'src', 'b.js'), 'y');
   reason = blocked(runHook('step-close.js', stop(dir)));
   assert.match(reason, /record it in blueprint\/plan\.json/);
-  assert.match(reason, /change something we decided/);
+  assert.match(reason, /covered by recorded decisions/);
+});
+
+test('a stage is running: each reminder once per phase, not at every new file (3.10.0)', () => {
+  const { dir } = projectWithDecisions({ section: true });
+  const stopped = () => blocked(runHook('step-close.js', stop(dir)));
+  writePlan(dir, 'in_progress');
+  write(path.join(dir, 'src', 'a.js'), 'x');                          // owned by nobody: only the plan
+  const plan = stopped();
+  assert.match(plan, /record it in blueprint\/plan\.json/);
+  assert.doesNotMatch(plan, /recorded decisions/);
+  write(path.join(dir, 'src', 'b.js'), 'x');
+  assert.equal(stopped(), null, 'same phase, a new file');
+  write(path.join(dir, 'src', 'signup', 'form.js'), 'x');             // the first file covered by a decision
+  const vault = stopped();
+  assert.match(vault, /recorded decisions \(`src\/signup\/form\.js`\)/);
+  assert.doesNotMatch(vault, /record it in blueprint\/plan\.json/, 'the plan was already said in this phase');
+  write(path.join(dir, 'src', 'signup', 'mail.js'), 'x');
+  assert.equal(stopped(), null, 'same phase, another covered file');
+  writePlan(dir, 'in_progress', 'test');
+  assert.match(stopped(), /record it in blueprint\/plan\.json.*recorded decisions/s, 'a new phase: once more');
+  assert.equal(stopped(), null);
+});
+
+test('a discussion: once per phase of its topics (3.10.0)', () => {
+  const { dir } = makeProject({ vault: null, git: true });
+  const at = (...topics) => write(path.join(dir, 'blueprint', 'plan.json'), JSON.stringify({ version: 3, project: 'P', stages: [{ id: 'basi', name: 'Basi', type: 'discussion', status: 'in_progress', topics }] }));
+  at({ name: 'A', done: false, phase: 'convergence' }, { name: 'B', done: false });
+  write(path.join(dir, 'src', 'a.js'), 'x');
+  assert.ok(blocked(runHook('step-close.js', stop(dir))));
+  write(path.join(dir, 'src', 'b.js'), 'x');
+  assert.equal(blocked(runHook('step-close.js', stop(dir))), null);
+  at({ name: 'A', done: true, phase: 'recap' }, { name: 'B', done: false, phase: 'proposal' });
+  assert.ok(blocked(runHook('step-close.js', stop(dir))));
+});
+
+test('the reminder about decisions is Claude\'s to answer: the user is asked only when one really changes (3.10.0)', () => {
+  const { dir } = projectWithDecisions();
+  write(path.join(dir, 'src', 'app.js'), 'x');
+  const reason = blocked(runHook('step-close.js', stop(dir)));
+  assert.match(reason, /Check it yourself, without asking the user/);
+  assert.match(reason, /Nothing changed: end your turn without mentioning it/);
+  assert.match(reason, /ask the user before writing it/);
+  assert.doesNotMatch(reason, /Ask the user, in plain words/);
 });
 
 test('a draft context card: reminds once per version of the card that get-context is not finished', () => {

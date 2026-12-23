@@ -3,21 +3,22 @@
  *
  * When Claude is about to finish its turn, this hook looks at the source files the session
  * changed (`git status`; blueprint/, the legacy vault, docs, Markdown, lock files and tool folders
- * are ignored) and may block the stop ONCE per set of changes with up to two reminders:
+ * are ignored) and may block the stop with up to two reminders, each ONCE per stage and phase
+ * (3.10.0; with no stage running, the second one once per set of changed files):
  *   1. plan (v3): blueprint/plan.json has an `in_progress` stage → "if a phase of stage «X» is
  *      finished, record it in blueprint/plan.json (the plan-guard checks the order); tick the
  *      topics that are done";
- *   2. vault: the changes touch parts of the project with recorded decisions → ask the user
- *      "did this work change a written decision?" and record the correction if yes.
+ *   2. vault: the changes touch parts of the project with recorded decisions → Claude checks by
+ *      itself whether one changed, and asks the user only when one really did.
  *      With ownership maps (modules.json in foundations/ / sections/ folders) only files owned
  *      by a part with at least one decision count; without any map, any changed source file
  *      counts as long as the vault holds at least one decision.
  * Before both: a draft context card (no `Confirmed:` line) → remind once per version of the card
  * that get-context is not finished (lib/card.js) — but not when Claude's last message already ends
  * with a question to the user (it is waiting; the reminder would only cause a duplicate message).
- * Nothing changed → no reminder. Each asked-about set is remembered by hash (vault:
+ * Nothing changed → no reminder. What was said is remembered by hash (vault:
  * _index/step-close.json; no vault: blueprint-step-close.json inside the git dir), so the same
- * set never blocks twice. `stop_hook_active` always exits.
+ * reminder never blocks twice. `stop_hook_active` always exits.
  *
  * Output: {"decision":"block","reason":"[Blueprint] ..."} on stdout, or nothing. Never breaks a
  * session: any error → exit 0, no output.
@@ -104,14 +105,21 @@ function planReason(stage) {
   return `If a phase of stage «${stage.name || stage.id}» is finished, record it in blueprint/plan.json (the plan-guard checks the order); tick the topics that are done.`;
 }
 
+/** Where the stage is: its id and phase, or, in a discussion, the phases of its topics. */
+function placeOf(stage) {
+  const topics = Array.isArray(stage.topics) ? stage.topics.map((t) => (t && t.phase) || '') : [];
+  return [stage.id, stage.phase || topics.join(',')].join(':');
+}
+
 function vaultReason(files) {
   const listed = files.slice(0, MAX_LISTED).map((f) => `\`${f}\``).join(', ');
   const more = files.length > MAX_LISTED ? ` and ${files.length - MAX_LISTED} more` : '';
   return (
     `This session changed files covered by recorded decisions (${listed}${more}). ` +
-    'Ask the user, in plain words: "Did this work change something we decided — a shared choice, a contract or the architecture?" ' +
-    'If yes, write the correction in the decisions folder (foundations/, contracts/ or sections/) before ending; only the user can make a one-way correction. ' +
-    'If no, say so briefly and end your turn.'
+    'Check it yourself, without asking the user: did the work change something that was decided — a shared choice, a contract or the architecture? ' +
+    'Nothing changed: end your turn without mentioning it. ' +
+    'A two-way decision of yours changed: write the correction in the decisions folder (foundations/, contracts/ or sections/) and say so in one line. ' +
+    'A one-way decision, or one the user took, changed: tell the user what and why, and ask the user before writing it.'
   );
 }
 
@@ -184,13 +192,14 @@ function main() {
   const covered = vaultRoot ? filesWithDecisions(vaultRoot, changed.files) : [];
   if (!stage && !covered.length) return;
 
-  const key = [stage ? `plan:${stage.id}\n${changed.files.join('\n')}` : '', covered.length ? `vault:\n${covered.join('\n')}` : ''].join('\n');
-  const hash = crypto.createHash('sha1').update(key).digest('hex');
   const stateFile = vaultRoot ? path.join(vaultRoot, '_index', 'step-close.json') : path.join(changed.gitDir, 'blueprint-step-close.json');
-  if (alreadyAsked(stateFile, hash)) return;
-
-  const parts = [stage ? planReason(stage) : null, covered.length ? vaultReason(covered) : null].filter(Boolean);
-  const reason = `[Blueprint] Before you finish: ${parts.join(' ')} This reminder appears only once for this set of changes.`;
+  const isNew = (key) => !alreadyAsked(stateFile, crypto.createHash('sha1').update(key).digest('hex'));
+  const parts = [
+    stage && isNew(`plan:${placeOf(stage)}`) ? planReason(stage) : null,
+    covered.length && isNew(`vault:${stage ? placeOf(stage) : covered.join('\n')}`) ? vaultReason(covered) : null,
+  ].filter(Boolean);
+  if (!parts.length) return;
+  const reason = `[Blueprint] Before you finish: ${parts.join(' ')} This reminder appears only once ${stage ? 'per phase' : 'for this set of changes'}.`;
   process.stdout.write(JSON.stringify({ decision: 'block', reason }));
 }
 
