@@ -16,7 +16,7 @@ import { addNote, changeNote, readNotes, stageDecisions, type Note } from './pla
 import { readSteps, type StepSection } from './plan-steps'
 import { TestResults } from './test-view'
 import { ReviewResults } from './review-view'
-import { WorkTree, asTodo, sessionsOf } from './tree-view'
+import { WorkTree, asTodo, sessionsOf, lettersIn } from './tree-view'
 import { NowCard } from './now-view'
 import { DecisionList } from './decisions-view'
 
@@ -277,7 +277,7 @@ function Row($: any, ctx: ViewCtx, plan: PlanModel, stage: StageModel, index: nu
   const { Box, Button, Text } = ctx.el
   const pills = Pills(ctx, stage)
   const room = ctx.columns - 8 - (open ? 0 : pillColumns(pillList(ctx, stage))) // 4 for the frame and its padding
-  const label = cut(`${index + 1}. ${stage.name}`, room)
+  const label = cut(`${index + 1}. ${stage.name}`, lettersIn(ctx, room))
   const press = () => void update($, expanded, list => toggle(list, stage.id, plan))
   return (
     <Box flexDirection="row" justifyContent="space-between" gap={1}>

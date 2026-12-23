@@ -26,6 +26,11 @@ const taskOpen = atom({ plugin: 'blueprint', key: 'taskOpen' } as const, [] as s
 const onPath = (state: PhaseState) => state === 'running' || state === 'stopped'
 const inkOf = (state: PhaseState) => (state === 'todo' ? C.faint : onPath(state) ? C.ink : C.muted)
 
+/** How many letters fit in these columns: outside the terminal they are narrower than a column. */
+export function lettersIn(ctx: ViewCtx, columns: number): number {
+  return ctx.surface === 'terminal' ? columns : Math.floor(columns * 1.25)
+}
+
 /**
  * About two lines of plain words: cut at a word, ending with «…». The 14 columns are the deepest
  * indent (three levels and the mark); the wrap at words may still need a third line, rarely.

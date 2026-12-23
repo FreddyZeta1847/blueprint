@@ -15,12 +15,12 @@ import type { Decision, DecisionGroup } from './plan-extras'
 import { C } from './marks'
 import { shortDate, tr } from './text'
 import { openReader } from './reader-button'
-import { twoLines } from './tree-view'
+import { lettersIn, twoLines } from './tree-view'
 
 const decOpen = atom({ plugin: 'blueprint', key: 'decOpen' } as const, [] as string[], { shape: 'dec-open-2' })
 
-/** Columns beside a decision's title: the file's number and the arrow, and «importante». The app's letters are narrower than a column. */
-const BESIDE = 8, LABEL = 12, NARROW = 1.25
+/** Columns beside a decision's title: the file's number and the arrow, and «importante». */
+const BESIDE = 8, LABEL = 12
 
 /** A text's first sentence and what follows it. */
 function split(text: string): [string, string] {
@@ -43,7 +43,7 @@ function saidOf(d: Decision): Words {
 function lineOf(ctx: ViewCtx, d: Decision): Words {
   const said = saidOf(d)
   const free = ctx.columns - BESIDE - (d.important ? LABEL : 0)
-  const room = Math.max(Math.floor(ctx.surface === 'terminal' ? free : free * NARROW), 16)
+  const room = Math.max(lettersIn(ctx, free), 16)
   if (said.title.length <= room) return said
   return { ...said, title: `${said.title.slice(0, room - 1).trimEnd()}…`, more: [`${said.title}.`, said.more].filter(Boolean).join(' ') }
 }
