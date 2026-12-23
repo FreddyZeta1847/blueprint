@@ -84,6 +84,6 @@ Sette colonne, una per giorno, con i posti liberi di ogni corso.
   (`parallel.md` of `blueprint:implementation-planning`).
 - The file is written in the `plan` phase with `blueprint:implementation-planning`: the skeleton
   (letters with title, plain words, `Test` line and session) for the user's OK; then the technical
-  plan with the letters as its chapters; then the Tasks and sub-tasks. Then both complete plans go
-  to the user for the OK before the build. After that it changes only by ticks, by the new letter
+  plan with the letters as its chapters; then the Tasks and sub-tasks. The build then
+  starts with no second OK, unless the technical plan changes what the user approved. After that it changes only by ticks, by the new letter
   of a correction that is not small (no approval, `blueprint:create-plan` §7), or when the plan changes (say so to the user).

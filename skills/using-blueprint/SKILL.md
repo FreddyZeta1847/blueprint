@@ -27,10 +27,10 @@ Blueprint gives the **pipeline**: **context → plan → stages**.
    - **fits the existing plan** → re-planning: new topics or a new stage, before → after;
    - a **correction** to a stage not published yet («this didn't work», a screenshot) is no new
      request: it is fixed inside that stage (`blueprint:create-plan` §7, Corrections);
-   - **new work** (small, medium or a project) → the context card `blueprint/context.md`, confirmed
-     by the user, then the plan.
+   - **new work** (small, medium or a project) → the context card `blueprint/context.md` and the
+     plan: one yes for both, or, for a project, the card's yes first.
 2. **Plan** (`blueprint:create-plan`). Stages, each of one type, with optional topics and
-   deadlines, saved in `blueprint/plan.json` after the user's OK. The plan can change (before →
+   deadlines, saved in `blueprint/plan.json` after the user's OK, which opens the first stage. The plan can change (before →
    after, the user confirms).
 3. **Stages.** Each stage runs through the fixed loop of its type (the plugin's
    `data/loops.json`): **discussion**, **implementation**, **delivery**, **quick task**. Every loop
@@ -107,7 +107,7 @@ Exceptions, because the panel and the hooks rely on them:
 | **Start** | `/blueprint` (command) | Starting Blueprint in a repo. Explicit only. |
 | **Context** | `blueprint:get-context` | Every new request: derive the context, draw the conclusions (size, difficulty, pace), route. |
 | **Understand existing code** | `blueprint:discovery` | Code exists that Claude doesn't know. On request, or proposed by get-context. |
-| **Plan** | `blueprint:create-plan` | After the card is confirmed; re-planning; opening and closing a stage. |
+| **Plan** | `blueprint:create-plan` | With the card, or after its yes for a project; re-planning; opening and closing a stage. |
 | **Discuss & decide** | `blueprint:topic-discussion` | Every topic of a discussion stage. |
 | **Plan an implementation** | `blueprint:implementation-planning` | The `plan` phase of an implementation stage; its `parallel.md` when the build has independent parts. |
 | **Decisions format** | `blueprint:docs-management` | Before writing anything in `blueprint/decisions/`. |

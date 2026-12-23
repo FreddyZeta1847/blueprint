@@ -26,43 +26,23 @@ export async function readLoops($: any): Promise<Loops | null> {
   return loops?.types ? loops : null
 }
 
-/**
- * Whether the plain plan is written to the end: every letter (`### `) has its Tasks (`#### `), each
- * with sub-tasks — or, in the older format, its checkbox steps. A plan written letter by letter is
- * not complete after the first one.
- */
-export function plansComplete(text: string): boolean {
-  let letters = 0; let ok = true
-  let inLetter = false; let letterTasks = 0; let letterBoxes = 0
-  let inTask = false; let taskBoxes = 0
-  const closeTask = () => { if (inTask && taskBoxes === 0) ok = false; inTask = false; taskBoxes = 0 }
-  const closeLetter = () => {
-    closeTask()
-    if (inLetter && letterTasks === 0 && letterBoxes === 0) ok = false
-    inLetter = false; letterTasks = 0; letterBoxes = 0
-  }
-  for (const line of text.split(/\r?\n/)) {
-    if (/^### /.test(line)) { closeLetter(); inLetter = true; letters++ }
-    else if (/^#### /.test(line)) { closeTask(); inTask = true; letterTasks++ }
-    else if (/^## /.test(line)) closeLetter()
-    else if (/^[ \t]*- \[[ xX]\] /.test(line)) { taskBoxes++; letterBoxes++ }
-  }
-  closeLetter()
-  return ok && letters > 0
+/** The skeleton: the plain plan has its letters (`### `) and nothing under them yet, no Task and no checkbox. */
+export function isSkeleton(text: string): boolean {
+  return /^### /m.test(text) && !/^(?:#### |[ \t]*- \[[ xX]\] )/m.test(text)
 }
 
 /**
- * The plan phase waits for the user only once both plans are written: the plain plan is complete.
- * Before that Claude is still writing them, and a «tocca a te» (and its push) would come too early
- * and never again when the plans are ready.
+ * The plan phase waits for the user on the skeleton (3.10.0): before it Claude is writing the letters,
+ * after the OK the technical plan, and then the build starts by itself.
  */
-async function plansReady($: any, main: string, stage: RawStage): Promise<boolean> {
+async function skeletonWaits($: any, main: string, stage: RawStage): Promise<boolean> {
   if (stage.status !== 'in_progress' || stage.phase !== 'plan' || !SAFE_ID.test(stage.id)) return false
-  const text: string = await $.fs.read(`${main}/blueprint/plans/${stage.id}.md`).catch(() => '')
-  return plansComplete(text)
+  const read = (name: string): Promise<string> => $.fs.read(`${main}/blueprint/plans/${name}.md`).catch(() => '')
+  const [plain, technical] = await Promise.all([read(stage.id), read(`${stage.id}--technical`)])
+  return isSkeleton(plain) && !technical
 }
 
-function perStage(stage: RawStage, phases: LoopPhase[], stopRunning: boolean, planReady: boolean) {
+function perStage(stage: RawStage, phases: LoopPhase[], stopRunning: boolean, planWaits: boolean) {
   const skipped = new Set((stage.skipped ?? []).map(s => s.id))
   const at = phases.findIndex(p => p.id === stage.phase)
   const rail = phases.map((p, i): { id: string; state: PhaseState; user?: boolean } => {
@@ -71,7 +51,7 @@ function perStage(stage: RawStage, phases: LoopPhase[], stopRunning: boolean, pl
     if (stage.status === 'done') state = skipped.has(p.id) || (at >= 0 && i > at) ? 'skipped' : 'done'
     else if (stage.status === 'in_progress' && at >= 0) {
       if (i < at) state = skipped.has(p.id) ? 'skipped' : 'done'
-      else if (i === at) state = (p.user && (p.id !== 'plan' || planReady)) || stopRunning ? 'stopped' : 'running'
+      else if (i === at) state = (p.user && (p.id !== 'plan' || planWaits)) || stopRunning ? 'stopped' : 'running'
     }
     return { id: p.id, state, ...(p.user ? { user: true } : {}) }
   })
@@ -90,10 +70,10 @@ function perStep(stage: RawStage, phases: LoopPhase[]) {
   return { rail }
 }
 
-function toStage(stage: RawStage, loops: Loops, isCurrent: boolean, sessions?: SessionsSummary, planReady = false): StageModel {
+function toStage(stage: RawStage, loops: Loops, isCurrent: boolean, sessions?: SessionsSummary, planWaits = false): StageModel {
   const loop = loops.types[stage.type] ?? { cycle: 'per_stage', phases: [] }
   const blocked = isCurrent && (sessions?.blocked.length ?? 0) > 0
-  const { rail } = loop.cycle === 'per_step' ? perStep(stage, loop.phases) : perStage(stage, loop.phases, blocked, planReady)
+  const { rail } = loop.cycle === 'per_step' ? perStep(stage, loop.phases) : perStage(stage, loop.phases, blocked, planWaits)
   const segments = rail.map(r => r.state) // the closed bar and the open rail say the same thing: the phases
   const firstOpen = (stage.topics ?? []).findIndex(t => !t.done)
   return {
@@ -124,7 +104,7 @@ export async function readPlan($: any, main: string, sessions?: SessionsSummary)
   const worked = stages.findIndex(s => inParallel(s) && ['build', 'test', 'review'].includes(s.phase ?? ''))
   const found = worked >= 0 ? worked : stages.findIndex(inParallel)
   const parallel = found >= 0 ? found : current
-  const ready = await Promise.all(stages.map(s => plansReady($, main, s)))
+  const ready = await Promise.all(stages.map(s => skeletonWaits($, main, s)))
   return {
     project: String(raw.project ?? ''),
     stages: stages.map((s, i) => toStage(s, loops, i === parallel, sessions, ready[i])),

@@ -48,9 +48,9 @@ Blueprint offers to read the existing code first (Discovery), then asks only wha
   <img src="assets/how-it-works.svg" width="100%" alt="From a request to a plan (get-context, its size, the card, create-plan), then the loop of the stages: open a stage, run the loop of its type, close it, next stage, until the plan is done. Last, an implementation up close: two plans, one session per independent part, the main session that merges, then test, review, first use and your check. The steps are written below.">
 </picture>
 
-1. **Context.** Claude works out what the plan needs from the repo and the chat, asks only what is missing, and writes the card `blueprint/context.md` for you to confirm. A tiny request gets no card and no plan: one line and it is done.
-2. **Plan.** Claude proposes stages with one-line topics; after your OK it writes `blueprint/plan.json`. The plan changes only as **before → after**, with your OK.
-3. **Stages.** Each stage runs the fixed loop of its type; a phase marked (you) waits for you:
+1. **Context.** Claude works out what the plan needs from the repo and the chat, asks only what is missing, and writes the card `blueprint/context.md`. A tiny request gets no card and no plan: one line and it is done.
+2. **Plan.** Claude proposes stages with one-line topics. Card and plan arrive together: one yes for both, and the first stage starts (in a big project you confirm the card first). The plan, `blueprint/plan.json`, changes only as **before → after**, with your OK.
+3. **Stages.** Each stage opens by itself, stops only for a question only you can answer, and runs the fixed loop of its type; a phase marked (you) waits for you:
    - **Discussion**, for each topic: context check, proposal, choice (you), decision, recap.
    - **Implementation**: context check, plan (you), build, test, review, first use, check and publish (you).
    - **Delivery**: context check, prepare, rehearse (you, optional), deliver (you), feedback.
@@ -59,9 +59,9 @@ Blueprint offers to read the existing code first (Discovery), then asks only wha
 
 ### Inside an implementation
 
-You say yes twice: to the two plans, and at the end. Between the two, Claude goes on by itself.
+You say yes twice: to the plain plan, and at the end. Between the two, Claude goes on by itself.
 
-1. **Two plans, the same names.** The plain plan says in simple words what each part (A, B…) gives you; the technical plan says how each task (A1, A2…) is built. You approve both.
+1. **Two plans, the same names.** The plain plan says in simple words what each part (A, B…) gives you; the technical plan says how each task (A1, A2…) is built. You approve the parts of the first; Claude writes the rest and stops again only if the technical plan changes what you approved.
 2. **Build.** One sub-task, one tick, one commit. When the plan has two or more independent parts, each can get its own session in the background, with its own folder and branch; the panel shows them live. The main session checks each part, merges it and closes its session.
 3. **Test.** Every group of tests again, on the merged work.
 4. **Review.** Agents that did not write the code look for problems; Claude fixes them at once. Three rounds at most: a serious problem still open after the third is yours to decide.

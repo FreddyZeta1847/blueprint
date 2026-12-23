@@ -128,7 +128,7 @@ through Ratification at contact.
 - Don't run without the user's OK
 - Don't write `Decided by: user` for anything you found in the code. The user hasn't confirmed it
 - Don't answer the questions about intent (goal, risk, timing, who decides)
-- Don't write a plan: planning starts only after the card is confirmed
+- Don't write a plan: planning starts only when the card has no open point
 - Don't run semantic review; the deterministic checks fire on their own
 - Don't dispatch specialists here
 - Don't describe the user's branch work as inherited decisions

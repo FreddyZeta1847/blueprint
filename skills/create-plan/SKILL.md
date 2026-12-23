@@ -1,6 +1,6 @@
 ---
 name: create-plan
-description: "Build, change and run Blueprint's plan: proposes the stages from the confirmed context card and writes blueprint/plan.json after the user's OK; re-planning (before → after); opening, phases and closing of a stage."
+description: "Build, change and run Blueprint's plan: proposes the stages from the context card and writes blueprint/plan.json after the user's OK; re-planning (before → after); opening, phases and closing of a stage."
 ---
 
 # Create Plan
@@ -137,7 +137,7 @@ the plan alone. Then say whether the rest of the plan still holds (a result can 
 
 ## What NOT to do
 
-- Don't plan before the card is confirmed, and don't plan tiny work
+- Don't plan while the card has an open point, and don't plan tiny work
 - Don't write `plan.json` before the user's OK
 - Don't put files, tasks or tool names in topics, and never use a phase as a topic
 - Don't pad a plan with stages to reach a number, and don't squeeze a project into a few big stages

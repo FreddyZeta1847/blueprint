@@ -112,6 +112,16 @@ const OLD = [
   ['panel', 'Apre una tappa solo dopo il tuo OK'],
   ['panel', 'It opens a stage only after your OK'],
   ['readme', 'report (you)'],
+  // before 3.10.0 the card, the plan, the first stage and both build plans each waited for a yes
+  ['createPlan', 'ask whether to open the first stage'],
+  ['createPlan', "The skeleton's OK alone never starts the build"],
+  ['createPlan', 'Approval of both plans'],
+  ['createPlan', "From the plan's OK to the user's check"],
+  ['planning', 'show both complete plans and wait for the OK'],
+  ['docs', 'Then both complete plans go to the user'],
+  ['getContext', 'No plan before the confirmation'],
+  ['readme', 'You approve both'],
+  ['readme', 'to the two plans, and at the end'],
   // before 3.7.1 the page was in the person's folder
   ['docs', 'kept in `~/.claude/blueprint/reader/`'],
   ['readme', 'The page is in `~/.claude/blueprint/reader/`'],
@@ -214,6 +224,20 @@ test('a stage opens by itself and stops at the first real question; a delivery c
   assert.ok(phase('delivery', 'feedback').produces.includes('moves on'), 'loops.json: a delivery with no comments');
   for (const words of ['**A stage opens by itself.**', '«that\'s enough for today»', '**a delivery closes when the user moves on.**', 'still needs their explicit choice']) assert.ok(TEXTS.createPlan.includes(words), words);
   assert.ok(TEXTS.using.includes('A stage opens by itself'), 'using-blueprint');
+});
+
+test('one yes confirms the card and the plan and opens the first stage; a project shows its card first (3.10.0)', () => {
+  for (const words of ['one yes confirms both', '**A project**: only the card', 'Write nothing of the plan before that yes']) assert.ok(TEXTS.getContext.includes(words), `get-context: ${words}`);
+  assert.ok(TEXTS.createPlan.includes('The yes opens the first stage too'), 'create-plan');
+  assert.ok(TEXTS.using.includes('one yes for both'), 'using-blueprint');
+  assert.ok(TEXTS.readme.includes('one yes for both'), 'README');
+});
+
+test('the user approves the skeleton; the technical plan stops only when it changes what they approved (3.10.0)', () => {
+  const plan = LOOPS.implementation.phases.find((p) => p.id === 'plan');
+  assert.equal(plan.user, true);
+  for (const [name, text] of [['create-plan', TEXTS.createPlan], ['implementation-planning', TEXTS.planning], ['docs-management', TEXTS.docs], ['README', TEXTS.readme], ['loops.json', plan.produces]]) assert.ok(text.includes('changes what'), name);
+  assert.ok(TEXTS.planning.includes('No second OK'), 'implementation-planning: the build starts in the same turn');
 });
 
 test('the reader is explained: its folder, its command and how it is installed and removed (3.7.0)', () => {

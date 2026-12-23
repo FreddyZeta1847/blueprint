@@ -5,8 +5,9 @@ is in SKILL.md. -->
 
 ## 1. Before planning
 
-- **The card must be confirmed.** `blueprint/context.md` has a `Confirmed:` line. If not, go back to
-  `blueprint:get-context`. No exceptions.
+- **The card comes first.** `blueprint/context.md` has no open point; for a project it also has its
+  `Confirmed:` line. If not, go back to `blueprint:get-context`. No exceptions. For small or medium
+  new work the card is shown in the same message, above the plan, with one question for both.
 - **Tiny work gets no plan.** If you got here with a tiny request, stop: one line saying you do it
   directly, then do it.
 - Read:
@@ -106,7 +107,7 @@ Show the plan in chat in plain words, one block per stage. Example:
 >
 > Anything to change?
 
-- Only the blocks: no introduction, no recap of the card. Say in one line why a stage sits where
+- Only the blocks: no introduction, no recap of a card already confirmed. Say in one line why a stage sits where
   it is only when it is not obvious.
 - Real alternatives (for example "demo first or backend first?") → a multiple-choice question,
   recommendation first.
@@ -161,7 +162,7 @@ Show the plan in chat in plain words, one block per stage. Example:
   names in the user's language; topic names are unique inside a stage (they identify the topic).
 - `type`: a key of `loops.json`. `status`: `todo` · `in_progress` · `done` · `postponed`.
 - `deadline` optional (`YYYY-MM-DD`). `independent_parts` only where practice 1 applies.
-- A new stage has no `phase`, no `how`, no `skipped`: those are set when it opens (§7).
+- A stage not open yet has no `phase`, no `how`, no `skipped`: those are set when it opens (§7).
 - `topics` (see "Topics" in §3): required, at least one, in discussion stages;
   optional in implementation, delivery and quick task stages (the parts to do, when there are
   several). Each topic is `{ "name", "done" }`; `phase` and `postponed` are added while the stage
@@ -177,7 +178,8 @@ that change needs the user's explicit request.
 Unless the card keeps the decisions in the card alone, create `blueprint/decisions/` now, if it does
 not exist yet, with the scaffold in `blueprint:docs-management` §3.
 
-Then tell the user the plan is saved and ask whether to open the first stage.
+**The yes opens the first stage too**: when the card was waiting for the same yes, its `Confirmed:`
+line first; then the plan, with the first stage already open (§7), and start it in the same turn.
 
 ## 6. Re-planning
 

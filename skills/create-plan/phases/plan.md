@@ -6,14 +6,15 @@ this order:
 
 1. **Skeleton first**: the plain plan `blueprint/plans/<stage id>.md` with its letters only (`### A.
    Title`, plain words, the `Test (…)` and `Finita quando` lines, the session that builds each). Show
-   it and wait for the OK.
+   it, say how many sessions in parallel there will be if any, and wait for the OK: it is the one
+   approval of this phase.
 2. **Technical plan on the letters**: `blueprint/plans/<stage id>--technical.md`, the letters as
    chapters, Tasks named `A1`, `A2`, `B1`… A Task that touches files of two sessions means the letters
    are grouped wrong: fix it now.
 3. **Tasks and sub-tasks** copied into the plain plan (`#### A1.`, 2–4 boxes `- [ ] A1.1` each).
-4. **Approval of both plans**: show them complete and wait for the OK before moving to `build`. The
-   skeleton's OK alone never starts the build. This OK also covers the sessions in parallel: say how
-   many and what each builds.
+4. **On to `build` in the same turn**, with one line that says so. Stop only when the technical plan
+   changes what they approved: a letter added, dropped or with another result, more sessions, a choice
+   that is hard to change, something to pay. Then say it as before → after and wait.
 
 **The plans hold only what is built**, up to the merge of the parts. `test`, `review`, `first_use` and
 `integrate` are phases of the loop: never letters or Tasks.
