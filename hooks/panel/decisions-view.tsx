@@ -19,8 +19,8 @@ import { twoLines } from './tree-view'
 
 const decOpen = atom({ plugin: 'blueprint', key: 'decOpen' } as const, [] as string[], { shape: 'dec-open-2' })
 
-/** Columns beside a decision's title: «importante», the file's number, the arrow. */
-const BESIDE = 20
+/** Columns beside a decision's title: the file's number and the arrow, and «importante». The app's letters are narrower than a column. */
+const BESIDE = 8, LABEL = 12, NARROW = 1.25
 
 /** A text's first sentence and what follows it. */
 function split(text: string): [string, string] {
@@ -30,11 +30,20 @@ function split(text: string): [string, string] {
 
 type Words = { title: string; sentence: string; more: string }
 
+/** Old texts hold Markdown marks: here they would be read as they are. */
+const bare = (text = '') => text.replace(/`|\*\*/g, '')
+
+function saidOf(d: Decision): Words {
+  if (d.isTitled) return { title: bare(d.text), sentence: bare(d.choice), more: bare(d.more ?? d.why) }
+  const [sentence, more] = split(bare(d.why))
+  return { title: bare(d.choice ?? d.text), sentence, more }
+}
+
 /** The title is cut to one line: a long one (an old choice) is told whole when the decision is open. */
-function wordsOf(ctx: ViewCtx, d: Decision): Words {
-  const [sentence, rest] = split(d.why ?? '')
-  const said = d.isTitled ? { title: d.text, sentence: d.choice ?? '', more: d.more ?? d.why ?? '' } : { title: d.choice ?? d.text, sentence, more: rest }
-  const room = Math.max(ctx.columns - BESIDE, 16)
+function lineOf(ctx: ViewCtx, d: Decision): Words {
+  const said = saidOf(d)
+  const free = ctx.columns - BESIDE - (d.important ? LABEL : 0)
+  const room = Math.max(Math.floor(ctx.surface === 'terminal' ? free : free * NARROW), 16)
   if (said.title.length <= room) return said
   return { ...said, title: `${said.title.slice(0, room - 1).trimEnd()}…`, more: [`${said.title}.`, said.more].filter(Boolean).join(' ') }
 }
@@ -74,8 +83,8 @@ function FileEntry($: any, ctx: ViewCtx, stage: StageModel, file: File, n: numbe
           <Button key={`decfile:${stage.id}:${n - 1}`} plain onPress={() => openReader($, ctx, file.path)}><Text bold color={C.ink}>{file.name || base}</Text></Button>
           {file.name && <Text dimColor>{base}</Text>}
         </Box>
-        <Box flexDirection="row" flexWrap="wrap">
-          {file.items.map((d, i) => <Text bold={Boolean(d.important)} dimColor={!d.important}>{wordsOf(ctx, d).title + (i < file.items.length - 1 ? ' ·\u00a0' : '')}</Text>)}
+        <Box flexDirection="row" flexWrap="wrap" paddingLeft={0.75}>
+          {file.items.map((d, i) => <Text bold={Boolean(d.important)} dimColor={!d.important}>{saidOf(d).title + (i < file.items.length - 1 ? ' ·\u00a0' : '')}</Text>)}
         </Box>
       </Box>
     </Box>
@@ -93,7 +102,7 @@ function factsOf(ctx: ViewCtx, d: Decision): string[] {
 
 function Item($: any, ctx: ViewCtx, d: Decision, file: File, n: number, key: string, open: boolean) {
   const { Box, Text, Button } = ctx.el
-  const { title, sentence, more } = wordsOf(ctx, d)
+  const { title, sentence, more } = lineOf(ctx, d)
   const flip = () => void update($, decOpen, list => (list.includes(key) ? list.filter(k => k !== key) : [...list, key]))
   return (
     <Box flexDirection="column">

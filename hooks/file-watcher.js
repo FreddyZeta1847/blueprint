@@ -22,7 +22,7 @@
  *   blueprint/decisions.md                -> sections that are no stage; the folder is to be proposed
  *                                            (lib/single-file.js)
  *   blueprint/plan.json                   -> the rules of the phase a stage has just entered
- *                                            (lib/phase-rules.js)
+ *                                            (lib/phase-rules.js), and the topics with no sentence
  *   always, at the end                    -> the reader's page, when the person asked for one and it
  *                                            is old (lib/reader-refresh.js), in silence
  *
@@ -43,7 +43,7 @@ const { isIgnoredSourcePath } = require('./lib/ignore');
 const vault = require('./lib/vault');
 const { titleNotes, launchNotes } = require('./lib/parts');
 const { singleFileNotes } = require('./lib/single-file');
-const { planRules } = require('./lib/phase-rules');
+const { planRules, textNotes } = require('./lib/phase-rules');
 const { refreshReader } = require('./lib/reader-refresh');
 
 const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
@@ -131,7 +131,7 @@ function main(input) {
   const vaultRoot = findVaultRoot(projectDir);   // no vault — only the plan's names are checked
   const toolInput = input.tool_input || {};
   if (typeof toolInput.file_path === 'string' && toolInput.file_path) {
-    emit([...notesOf(planRules, projectDir, toolInput.file_path, input.session_id), ...notesOf(titleNotes, projectDir, toolInput.file_path), ...notesOf(singleFileNotes, projectDir, toolInput.file_path), ...(vaultRoot ? handleFileWrite({ ...input, tool_input: toolInput }, vaultRoot, projectDir) : [])]);
+    emit([...notesOf(planRules, projectDir, toolInput.file_path, input.session_id), ...notesOf(textNotes, projectDir, toolInput.file_path), ...notesOf(titleNotes, projectDir, toolInput.file_path), ...notesOf(singleFileNotes, projectDir, toolInput.file_path), ...(vaultRoot ? handleFileWrite({ ...input, tool_input: toolInput }, vaultRoot, projectDir) : [])]);
   } else if (SHELL_TOOLS.has(input.tool_name)) {
     emit([...notesOf(shellPlanRules, projectDir, toolInput.command, input.session_id), ...notesOf(launchNotes, projectDir, toolInput.command), ...(vaultRoot ? handleShell(input, vaultRoot, projectDir) : [])]);
   }

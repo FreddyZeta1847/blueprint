@@ -123,9 +123,8 @@ through `blueprint:topic-discussion`. Blueprint only records each move:
 ### Closing (Blueprint)
 
 When the type's `done_when` holds: tick the finished topics `done: true` (all of them in a
-per-stage type; in a discussion stage every topic must be done or carry
-`"postponed": "<reason>"`, which the plan-guard checks), set `status: "done"`, and tell the
-user in one line what the stage produced. An implementation stage closes only after the user's
+per-stage type; in a discussion one may be `postponed` instead), rewrite each topic's `text` so it says
+how it ended (`planning.md`, Topics), set `status: "done"`, and tell the user in one line what the stage produced. An implementation stage closes only after the user's
 «publish» (check and publish, above). Do it in **one coherent write** (topics, final phase and
 status together; the next stage's opening may go in the same write): two separate edits leave the
 plan inconsistent in between. In a project under git where `main` takes only approved PRs, the

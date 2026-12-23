@@ -168,6 +168,10 @@ In short, each decision is one block:
 
 ```markdown
 ### db-engine — Which database engine does the system use?
+- **Title:** One archive for everything
+- **In short:** Orders and customers live in the same database, on the server.
+- **More:** The site and the app always see the same data. It costs a little every month.
+- **Important:** yes
 - **Choice:** PostgreSQL (managed)
 - **Reversibility:** one-way
 - **Decided by:** user (2026-11-04)
@@ -184,7 +188,7 @@ In short, each decision is one block:
 2. **Pick the file by who decided:** `Decided by: user` and `rule` → the main file; `Decided by:
    claude` (two-way only) → the `--details.md` file. A one-way decision is **never** `Decided by:
    claude`: the hook blocks it.
-3. **Write** the blocks (with `Stage:` set to the id of the plan stage and `Topic:` to the topic in plain words), update `_architecture.md`
+3. **Write** the blocks (`Title`, `In short` and `More` in words for someone who did not follow the work; `Stage:` the id of the plan stage, `Topic:` the topic in plain words), update `_architecture.md`
    or `_sections.md` if they changed, and clear the settled lines from `_current-task.md`,
    leaving one, `recap to show: <topic>`: remove it at your first write after the user has answered. If a
    session starts and finds it, show that recap first.

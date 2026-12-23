@@ -118,6 +118,10 @@ keys. The hooks read these blocks directly; there is no other decision file.
 
 ```markdown
 ### db-engine — Which database engine does the system use?
+- **Title:** One archive for everything
+- **In short:** Orders and customers live in the same database, on the server.
+- **More:** The site and the app always see the same data, and there are no copies to keep in step. It costs a little every month.
+- **Important:** yes
 - **Choice:** PostgreSQL (Azure Flexible Server)
 - **Reversibility:** one-way
 - **Decided by:** user (2026-11-04)
@@ -135,10 +139,14 @@ written in full, never a bare noun: a noun like `db` invites two questions to co
 
 | Key | Required | Content |
 |---|---|---|
+| `Title` | yes | what the decision is about, in at most 35 characters; the only name the user sees |
+| `In short` | yes | what was decided, in one sentence of at most 110 characters |
+| `More` | yes | two or three sentences: how it works in practice and why, what it costs or excludes |
+| `Important` | few | `yes` when it changes what the user sees or does, or when other decisions rest on it. At most three per stage; left out otherwise |
 | `Choice` | yes | the value decided |
 | `Reversibility` | yes | `one-way` (hard or expensive to change later) or `two-way` |
 | `Decided by` | yes | one of the five values below, optional date in parentheses |
-| `Why` | yes | in 1–3 plain sentences, how the choice works and why (the panel shows it under the choice). For a **two-way** decision in a foundation area or a contract, it also says *why* it is easy to change |
+| `Why` | yes | in 1–3 plain sentences, how the choice works and why (for whoever works on it later). For a **two-way** decision in a foundation area or a contract, it also says *why* it is easy to change |
 | `Rejected` | yes if one-way | alternatives really weighed, each with a short reason, separated by `;` |
 | `Stage` | when a plan exists | the id of the plan stage that **first** took the decision; it never changes afterwards. Missing or unknown → the hook reports it |
 | `Topic` | yes | the topic in a few plain words («Database», «Hosting e rilascio»): the panel and the reader's page group the stage's decisions under it. Missing → the file's `# ` title |
@@ -147,9 +155,16 @@ written in full, never a bare noun: a noun like `db` invites two questions to co
 | `Used by` | no | section names that rely on this decision, separated by `,` |
 | `Facts` | no | secondary properties useful to later checks |
 
-**A decision that changes** (a revision, or a correction a build forces): write the new `Choice`,
+**The words are for someone who did not follow the work.** `Title`, `In short` and `More` are what the
+panel and the reader's page show: write them as you would tell a friend who opens the project today.
+Say the thing itself, not how it is stored or built: no file names, field names, commands, hooks,
+version numbers, nor words born in this project that nobody explained. Say what happens to people.
+- No: «The stage of origin is not touched: the change writes where and when».
+- Yes: «When a decision changes, you still see what was chosen before.»
+
+**A decision that changes** (a revision, or a correction a build forces): write the new `Choice` and its words,
 keep `Stage` as it is and add a `Changed` entry with the stage of the change. The panel and the
-reader's page then show it in its first stage with the old choice struck and «cambiata in …», and
+reader's page then show it in its first stage with «cambiata in …» and what it was before, and
 in the stage of the change as «dalla tappa …». The hook warns when a `Choice` changes with no new
 `Changed` entry, or when `Stage` is rewritten.
 
@@ -179,7 +194,9 @@ in the stage of the change as «dalla tappa …». The hook warns when a `Choice
 
 ## 7. Frontmatter tags and colours
 
-Every Markdown file of the decisions folder begins with YAML frontmatter carrying exactly one type tag:
+Every Markdown file of the decisions folder begins with YAML frontmatter carrying exactly one type tag.
+A file with decision blocks also has `title:`, its name for people (`title: Payments`, `title: "How the site looks"`): the
+panel lists the files by it.
 
 | File | Tag |
 |---|---|
@@ -221,7 +238,7 @@ When a discussion settles:
 1. **Register** every genuinely new question id in `Vocabulary/registry.json` (reuse an existing id
    when the question is the same). Otherwise the vocabulary check flags every new decision.
 2. **Write the blocks.** `user`, `rule`, `discovery`, `inherited` blocks go in the main file;
-   Claude's two-way blocks go in `--details.md`. `Stage` set when a plan exists, `Topic` always; a changed block keeps its `Stage` and gets a
+   Claude's two-way blocks go in `--details.md`. `Title`, `In short` and `More` always (§6), `Stage` when a plan exists, `Topic` always; a changed block keeps its `Stage` and gets a
    `Changed` entry. `Write` or `Edit`
    only.
 3. **Read the hook messages** returned by those writes: a guard denial, unreadable blocks, check

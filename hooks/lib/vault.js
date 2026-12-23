@@ -299,12 +299,25 @@ function changeCheck(changes) {
   return findings;
 }
 
+/** 3.11.0: the panel shows a decision by its own title and sentence. Decisions written before keep what they have. */
+function wordsCheck(changes, projectDir) {
+  const plan = readPlan(projectDir);
+  if (!plan || plan.unreadable) return [];
+  const lacks = (atom) => !atom.title || !atom.brief;
+  const findings = changes.filter(({ type, atom }) => type === 'added' && lacks(atom))
+    .map(({ unit, atom }) => `${unit} — \`${atom.id}\` has no **Title** or no **In short** (\`Titolo\`, \`In breve\` in Italian)`);
+  for (const { type, unit, atom, previous } of changes) {
+    if (type === 'changed' && previous.choice !== atom.choice && atom.brief && previous.brief === atom.brief) findings.push(`${unit} — \`${atom.id}\` changed its choice: check that its **Title** and **In short** still say it`);
+  }
+  return findings;
+}
+
 // ---------------------------------------------------------------- audit diff (H4)
 
 function diffAtoms(oldIndex, newIndex) {
   const key = (unit, atom) => `${unit}::${atom.id}`;
   const strip = (atom) => {
-    const { source, ...rest } = atom;   // moving a block between files is not a decision change
+    const { source, title, brief, ...rest } = atom;   // moving a block between files, or telling it better, is not a decision change
     return JSON.stringify(rest);
   };
   const before = new Map(flattenIndex(oldIndex).map((e) => [key(e.unit, e.atom), e]));
@@ -391,6 +404,8 @@ function processDecisionChange(vaultRoot, projectDir, sessionId, folders, extraN
   }
   const changeNotes = changeCheck(changes); // bookkeeping: Claude fixes it, the user decides nothing
   if (changeNotes.length) findings.push('CHANGE CHECK (fix it yourself, nothing to ask the user):', ...changeNotes.map((f) => `  - ${f}`));
+  const words = wordsCheck(changes, projectDir);
+  if (words.length) findings.push('WORDS CHECK (fix it yourself, nothing to ask the user; the rule is in docs-management §6):', ...words.map((f) => `  - ${f}`));
   return findings;
 }
 

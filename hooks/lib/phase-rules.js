@@ -12,6 +12,8 @@
  *                                       session gets its own rules (3.9.0); the main one is told to
  *                                       read parallel.md when a stage with independent parts is built.
  *
+ *   textNotes(projectDir, filePath)     3.11.0: the topics of the stages in progress with no sentence
+ *
  * What was told is remembered in the temp folder, one file per session and project; without a
  * session id, or when it cannot be read, the rules are told again: twice is better than never.
  */
@@ -108,14 +110,26 @@ function isPart(projectDir, plan) {
   return Boolean(own) && plan.stages.some((s) => s && s.status === 'in_progress' && hasParts(s) && s.independent_parts.some((p) => slug(p) === own.name));
 }
 
-/** For file-watcher: when the file just written is this project's plan. */
-function planRules(projectDir, filePath, session) {
+/** The plan just written, when it is this project's and this session is not building one of its parts. */
+function planWritten(projectDir, filePath) {
   const wt = fs.existsSync(path.join(projectDir, 'blueprint')) ? null : worktreeOf(projectDir); // a worktree without blueprint/ works on the main plan
   const home = [projectDir, wt && wt.main].find((dir) => dir && path.relative(path.join(dir, 'blueprint', 'plan.json'), path.resolve(filePath)) === '');
-  if (!home) return [];
-  const plan = readPlan(home);
-  if (!plan || !Array.isArray(plan.stages) || isPart(projectDir, plan)) return [];
-  return deliver(plan.stages, { session, dir: projectDir });
+  const plan = home && readPlan(home);
+  return plan && Array.isArray(plan.stages) && !isPart(projectDir, plan) ? plan : null;
 }
 
-module.exports = { rulesOf, deliver, planRules, ROOM };
+/** For file-watcher: the rules of the phase a stage has just entered. */
+function planRules(projectDir, filePath, session) {
+  const plan = planWritten(projectDir, filePath);
+  return plan ? deliver(plan.stages, { session, dir: projectDir }) : [];
+}
+
+/** For file-watcher: the panel shows each topic with a sentence. */
+function textNotes(projectDir, filePath) {
+  const plan = planWritten(projectDir, filePath);
+  const bare = (plan ? plan.stages : []).filter((s) => s && s.status === 'in_progress' && Array.isArray(s.topics))
+    .map((s) => ({ name: s.name, topics: s.topics.filter((t) => t && t.name && !t.text).map((t) => `«${t.name}»`) })).filter((s) => s.topics.length);
+  return bare.map((s) => `Stage «${s.name}»: no "text" on ${s.topics.join(', ')}. Add one plain sentence to each, for someone who did not follow the work (create-plan/planning.md, Topics); nothing to ask the user.`);
+}
+
+module.exports = { rulesOf, deliver, planRules, textNotes, ROOM };

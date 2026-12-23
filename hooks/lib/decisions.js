@@ -58,7 +58,18 @@ const KEY_ALIASES = {
   changed: 'changed',      // 3.8.0: `<stage id> (date) — before <old choice>`, one per change, `;` between
   cambiata: 'changed',
   cambiato: 'changed',
+  title: 'title',          // 3.11.0: the decision's words for people, shown by the panel and the reader's page
+  titolo: 'title',
+  'in short': 'brief',
+  'in breve': 'brief',
+  more: 'more',
+  'in più': 'more',
+  'in piu': 'more',
+  important: 'important',
+  importante: 'important',
 };
+// common words in any list: alone they do not make a section a decision
+const WORDS = new Set(['title', 'brief', 'more', 'important']);
 
 const LIST_FIELDS = new Set(['rejected', 'depends_on', 'used_by']);
 const REQUIRED = [
@@ -253,7 +264,7 @@ function parseDecisionBlocks(markdown, { source = '' } = {}) {
 
   for (const section of headingSections(lines)) {
     const fields = readFields(section.body);
-    if (!Object.keys(fields).length) continue;      // a heading with no decision keys is just prose
+    if (Object.keys(fields).every((f) => WORDS.has(f))) continue;      // a heading with no decision keys is just prose
 
     const title = section.title.match(TITLE_RE);
     if (!title) {
@@ -334,7 +345,7 @@ function parseDecisionBlocks(markdown, { source = '' } = {}) {
     if (facts) atom.facts = facts;
     const stage = value('stage').replace(/`/g, '').trim();
     if (stage) atom.stage = stage;
-    for (const field of ['topic', 'changed']) if (value(field)) atom[field] = value(field);
+    for (const field of ['topic', 'changed', 'title', 'brief']) if (value(field)) atom[field] = value(field);
     atoms.push(atom);
   }
 

@@ -214,6 +214,14 @@ test('editing or removing a done stage asks; a new stage created done is denied'
   expectDecision(writePlan(p, planOf([doneStage, impl(), { id: 'demo', name: 'Demo', type: 'quick_task', status: 'done', phase: 'report' }])), 'deny', /rule 6/);
 });
 
+test('a done stage is told better without asking; its name still asks (3.11.0)', () => {
+  const told = (topic) => planOf([disc([{ name: 'Stack', done: true, phase: 'decision', ...topic }], { status: 'done' }), impl()]);
+  const p = setup(told({}));
+  expectDecision(writePlan(p, told({ title: 'Hosting', text: 'The site is online.' })), 'allow');
+  expectDecision(writePlan(p, planOf([{ ...told({ text: 'x' }).stages[0], name: 'Other' }, impl()])), 'ask', /would be changed/);
+  expectDecision(writePlan(p, told({ text: '' })), 'deny', /"text" must be non-empty/);
+});
+
 test('Edit and MultiEdit are checked on the resulting file', () => {
   const p = setup(planOf([impl({ status: 'in_progress', phase: 'plan' })]));
   const edit = (old_string, new_string) => runHook('plan-guard.js', { tool_name: 'Edit', tool_input: { file_path: p.file, old_string, new_string }, cwd: p.dir });

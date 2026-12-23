@@ -55,7 +55,7 @@ test('the rules come once per session and phase', () => {
   const dir = project();
   const s = newSession();
   assert.match(wrote(dir, planOf(dir, stageAt('build')), s), /is in «build»/);
-  assert.equal(wrote(dir, planOf(dir, stageAt('build', { topics: [{ name: 'A', done: true }] })), s), '');
+  assert.equal(wrote(dir, planOf(dir, stageAt('build', { topics: [{ name: 'A', text: 'x', done: true }] })), s), '');
   assert.match(wrote(dir, planOf(dir, stageAt('test')), s), /is in «test»/);
   assert.match(wrote(dir, planOf(dir, stageAt('build')), s), /is in «build»/, 'back to build: again');
   assert.match(wrote(dir, planOf(dir, stageAt('build')), newSession()), /is in «build»/, 'another session: its own memory');
@@ -65,7 +65,7 @@ test('nothing for other stages, other files, other phases, an unreadable plan', 
   const dir = project();
   const s = newSession();
   for (const stage of [
-    { id: 'd', name: 'D', type: 'discussion', status: 'in_progress', topics: [{ name: 'T', done: false, phase: 'proposal' }] },
+    { id: 'd', name: 'D', type: 'discussion', status: 'in_progress', topics: [{ name: 'T', text: 'x', done: false, phase: 'proposal' }] },
     { id: 'q', name: 'Q', type: 'quick_task', status: 'in_progress', phase: 'do' },
     stageAt('clarify'), stageAt('build', { status: 'done' }), stageAt('../../../README'), stageAt(undefined),
   ]) assert.equal(wrote(dir, planOf(dir, stage), s), '', JSON.stringify(stage));

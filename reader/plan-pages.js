@@ -135,7 +135,7 @@ const KEYS = new Map([
   ['reversibility', 'reversibility'], ['reversibilità', 'reversibility'], ['reversibilita', 'reversibility'],
   ['title', 'short'], ['titolo', 'short'], ['in short', 'brief'], ['in breve', 'brief'],
   ['stage', 'stage'], ['tappa', 'stage'], ['topic', 'topic'], ['argomento', 'topic'], ['changed', 'changed'], ['cambiata', 'changed'], ['cambiato', 'changed'],
-  ...['more', 'in più', 'important', 'importante', 'rejected', 'alternative scartate', 'why', 'perché', 'perche', 'perchè', 'depends on', 'dipende da', 'used by', 'usata da', 'usato da', 'facts', 'fatti'].map((k) => [k, k]),
+  ...['more', 'in più', 'in piu', 'important', 'importante', 'rejected', 'alternative scartate', 'why', 'perché', 'perche', 'perchè', 'depends on', 'dipende da', 'used by', 'usata da', 'usato da', 'facts', 'fatti'].map((k) => [k, k]),
 ]);
 const TITLE = /^\S+\s+(?:—|–|--?)\s+(\S[^]*)$/;
 const LONGEST = 2000;
