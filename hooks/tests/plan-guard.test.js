@@ -258,6 +258,13 @@ test('a finished topic is taken up again when the user says its recap is wrong (
   expectDecision(writePlan(p, planOf([disc([{ name: 'Stack', done: false, phase: 'convergence' }, { name: 'Hosting', done: false, phase: 'proposal' }])])), 'allow');
 });
 
+test('the recap of a closed discussion is refused: the stage is taken up again, and the user is asked (3.10.0, review round 1)', () => {
+  const at = (status, done, phase) => planOf([disc([{ name: 'Stack', done, phase }], { status }), impl()]);
+  const p = setup(at('done', true, 'recap'));
+  expectDecision(writePlan(p, at('done', false, 'convergence')), 'deny');
+  expectDecision(writePlan(p, at('in_progress', false, 'convergence')), 'ask');
+});
+
 test('recap: a reviewed decision the user rejects goes back to convergence', () => {
   const p = setup(planOf([disc([{ name: 'Stack', done: false, phase: 'recap' }])]));
   expectDecision(writePlan(p, planOf([disc([{ name: 'Stack', done: false, phase: 'convergence' }])])), 'allow');

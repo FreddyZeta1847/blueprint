@@ -150,8 +150,8 @@ the recap (§7), read from the written files, is the one check.
 ### 5. Recheck (internal, before writing)
 
 - **Does any decision belong to another area too?** Example: while discussing the NOTIFICATIONS
-  section you chose a message queue → that is also a CLOUD decision. Say it in plain words: *"This
-  also goes into CLOUD — add it there?"* (see Additions and revisions).
+  section you chose a message queue → that is also a CLOUD decision. Write it there too, and say so
+  in the recap (see Additions and revisions).
 - **Does the item belong where it was planned?** If it anchors nowhere, it may be a new area or
   section: *"This looks like its own area — add it?"* A new area or section changes the plan:
   propose it as re-planning (`blueprint:create-plan` §6).
@@ -185,7 +185,9 @@ In short, each decision is one block:
    claude` (two-way only) → the `--details.md` file. A one-way decision is **never** `Decided by:
    claude`: the hook blocks it.
 3. **Write** the blocks (with `Stage:` set to the id of the plan stage and `Topic:` to the topic in plain words), update `_architecture.md`
-   or `_sections.md` if they changed, and clear the settled lines from `_current-task.md`.
+   or `_sections.md` if they changed, and clear the settled lines from `_current-task.md`,
+   leaving one, `recap to show: <topic>`: remove it at your first write after the user has answered. If a
+   session starts and finds it, show that recap first.
 4. **Read every `[Blueprint]` message** the hooks returned:
    - **a block was refused** (a one-way decision marked `claude`): ask the user about that
      decision in plain words ("This one is hard to change later, so I need your clear OK: …"),
@@ -195,7 +197,7 @@ In short, each decision is one block:
      dangling link, a `Used by` name that doesn't exist): explain it in plain words with the
      options and let the user decide before changing anything.
 5. **Record the topic in `blueprint/plan.json`:** `recap` and `done: true`, and in the same write the
-   next topic at `proposal`.
+   next topic at `proposal` (`clarify` if you must ask something first).
 6. **Only then speak:** go straight to the recap (§7), with nothing before it (a hook finding of
    step 4 is raised first).
 
@@ -222,7 +224,8 @@ a turn may go unread.
 - **It was the last topic** → close the stage and open the next one (`blueprint:create-plan` §7).
 - **The user says it is not what we agreed**, now or some topics later → that topic goes back to
   `convergence`, not done: talk it through again, rewrite the block, recap again. The other topics
-  stay where they are. A wrong word in the file (a typo, a missing rejected option) is fixed in place and
+  stay where they are. Was the stage already closed? In the same write put the stage back `in_progress` (the hook
+  asks the user) and leave the stage opened after it until the topic is settled. A wrong word in the file (a typo, a missing rejected option) is fixed in place and
   recapped again, without going back.
 - Never skip the recap: it is how the user sees what was **written**.
 
@@ -231,8 +234,8 @@ a turn may go unread.
 When a later discussion, a build or a delivery needs something from an area that is already
 locked:
 - **Addition** — new decisions that contradict nothing ("add a queue", "add an `orders`
-  table"). Light: a short confirmation (or, in a Claude-owned area, a notice), then written
-  straight into the area under `## Added for <stage>`.
+  table"). Light: written straight into the area under `## Added for <stage>`, and told in
+  the recap; one that is hard to change still needs the user's clear choice.
 - **Revision** — an existing decision changes ("move from App Service to Container Apps").
   A real discussion of that point, with its specialists, decided by whoever owns the area. Then
   every section in that decision's `Used by` is warned, in plain words. A **correction** forced by

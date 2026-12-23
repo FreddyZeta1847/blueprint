@@ -46,8 +46,8 @@ written, from the first one, in the **decisions folder** `blueprint/decisions/`.
 
 **How a stage is executed is not Blueprint's business**: implementing, checking, design, sessions,
 plugins, git. You choose how, with whatever the user has (their own skills, plugins, agents,
-habits), and at the opening you ask them only its real choices (one session or several in
-parallel, a tool to turn on or pay for). Blueprint never prescribes it.
+habits), and at the opening you ask them only its real choices (a tool to turn on or pay for,
+an access). Blueprint never prescribes it.
 
 **Blueprint never hides other plugins.** Blueprint decides only *which phase* the work is in.
 Inside any phase of any stage, every plugin, skill and agent the user has stays available, and
@@ -114,7 +114,8 @@ Exceptions, because the panel and the hooks rely on them:
 | **Semantic review** | `/deep-review` (command) | Opt-in, expensive check of the decisions' meaning. Explicit only. |
 
 The hooks talk to you in lines starting with `[Blueprint]`. Explain every finding to the user in
-one plain line and let them decide before anything changes. When a hook refuses a write, read its
+one plain line and let them decide before anything changes (a two-way decision of yours that the work
+changed: correct it and say so). When a hook refuses a write, read its
 reason and fix the cause; never work around it.
 
 ## Where to pick up

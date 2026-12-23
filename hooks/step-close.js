@@ -88,9 +88,9 @@ function filesWithDecisions(vaultRoot, files) {
   });
 }
 
-function activeStage(plan) {
-  if (!plan || plan.unreadable) return null;
-  return plan.stages.find((s) => s && typeof s === 'object' && s.status === 'in_progress') || null;
+function activeStages(plan) {
+  if (!plan || plan.unreadable) return [];
+  return plan.stages.filter((s) => s && typeof s === 'object' && s.status === 'in_progress');
 }
 
 function alreadyAsked(stateFile, hash) {
@@ -101,14 +101,13 @@ function alreadyAsked(stateFile, hash) {
   return false;
 }
 
-function planReason(stage) {
-  return `If a phase of stage «${stage.name || stage.id}» is finished, record it in blueprint/plan.json (the plan-guard checks the order); tick the topics that are done.`;
+function planReason(stages) {
+  return `If a phase of stage ${stages.map((s) => `«${s.name || s.id}»`).join(', ')} is finished, record it in blueprint/plan.json (the plan-guard checks the order); tick the topics that are done.`;
 }
 
-/** Where the stage is: its id and phase, or, in a discussion, the phases of its topics. */
-function placeOf(stage) {
-  const topics = Array.isArray(stage.topics) ? stage.topics.map((t) => (t && t.phase) || '') : [];
-  return [stage.id, stage.phase || topics.join(',')].join(':');
+/** Where the running stages are: id and phase (a discussion has no phase of its own: once is enough). */
+function placeOf(stages) {
+  return stages.map((s) => `${s.id}:${s.phase || ''}`).join('|');
 }
 
 function vaultReason(files) {
@@ -184,22 +183,23 @@ function main() {
   const projectDir = projectDirOf(input);
   const vaultRoot = findVaultRoot(projectDir);
   if (draftCardReminder(projectDir, vaultRoot, input)) return;
-  const stage = activeStage(readPlan(projectDir));
-  if (!vaultRoot && !stage) return;
+  const stages = activeStages(readPlan(projectDir));
+  if (!vaultRoot && !stages.length) return;
+  if (endsWithQuestion(lastAssistantText(input))) return; // waiting for the user: nothing is remembered, it can come later
 
   const changed = changedFiles(projectDir);
   if (!changed || !changed.files.length) return;
   const covered = vaultRoot ? filesWithDecisions(vaultRoot, changed.files) : [];
-  if (!stage && !covered.length) return;
+  if (!stages.length && !covered.length) return;
 
   const stateFile = vaultRoot ? path.join(vaultRoot, '_index', 'step-close.json') : path.join(changed.gitDir, 'blueprint-step-close.json');
   const isNew = (key) => !alreadyAsked(stateFile, crypto.createHash('sha1').update(key).digest('hex'));
   const parts = [
-    stage && isNew(`plan:${placeOf(stage)}`) ? planReason(stage) : null,
-    covered.length && isNew(`vault:${stage ? placeOf(stage) : covered.join('\n')}`) ? vaultReason(covered) : null,
+    stages.length && isNew(`plan:${placeOf(stages)}`) ? planReason(stages) : null,
+    covered.length && isNew(`vault:${stages.length ? placeOf(stages) : covered.join('\n')}`) ? vaultReason(covered) : null,
   ].filter(Boolean);
   if (!parts.length) return;
-  const reason = `[Blueprint] Before you finish: ${parts.join(' ')} This reminder appears only once ${stage ? 'per phase' : 'for this set of changes'}.`;
+  const reason = `[Blueprint] Before you finish: ${parts.join(' ')} This reminder appears only once ${stages.length ? 'per phase' : 'for this set of changes'}.`;
   process.stdout.write(JSON.stringify({ decision: 'block', reason }));
 }
 

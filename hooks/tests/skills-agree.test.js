@@ -240,6 +240,21 @@ test('the user approves the skeleton; the technical plan stops only when it chan
   assert.ok(TEXTS.planning.includes('No second OK'), 'implementation-planning: the build starts in the same turn');
 });
 
+test('what the user judges by looking always waits, and nothing stops halfway (3.10.0, review round 1)', () => {
+  const report = LOOPS.quick_task.phases.find((p) => p.id === 'report');
+  assert.ok(report.produces.includes('a mockup'), 'loops.json: a mockup made as a quick task');
+  assert.ok(TEXTS.createPlan.includes('something to judge by looking (a mockup)'), 'create-plan: a quick task');
+  assert.ok(read('skills/create-plan/phases/plan.md').includes('show real mockups with it'), 'plan.md');
+  assert.ok(read('skills/create-plan/phases/build.md').includes('something to judge by looking'), 'build.md');
+  assert.ok(TEXTS.createPlan.includes('Never end a turn on «now I open…»'), 'create-plan: announced is not opened');
+  assert.ok(TEXTS.createPlan.includes('a new request (not a question or a small change)'), 'create-plan: a delivery');
+  assert.ok(TEXTS.discussion.includes('recap to show: <topic>'), 'topic-discussion: a recap survives a closed session');
+  assert.ok(TEXTS.discussion.includes('put the stage back `in_progress`'), 'topic-discussion: the last recap refused');
+  for (const words of ['add it there?', 'a short confirmation (or']) assert.ok(!TEXTS.discussion.includes(words), words);
+  assert.ok(!TEXTS.using.includes('one session or several in parallel'), 'using-blueprint: parallel sessions come with the skeleton');
+  for (const words of ['una alla volta: un controllo', 'one at a time: a Blueprint']) assert.ok(!TEXTS.panel.includes(words), words);
+});
+
 test('the reader is explained: its folder, its command and how it is installed and removed (3.7.0)', () => {
   assert.ok(TEXTS.docs.includes('`blueprint/reader/index.html`, out of git'), 'docs-management: where the page is (3.7.1)');
   assert.ok(TEXTS.docs.includes('never read it as a source'), 'docs-management: no source');

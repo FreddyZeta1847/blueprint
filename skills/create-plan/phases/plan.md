@@ -7,8 +7,9 @@ this order:
 1. **Skeleton first**: the plain plan `blueprint/plans/<stage id>.md` with its letters only (`### A.
    Title`, plain words, the `Test (…)` and `Finita quando` lines, the session that builds each). Show
    it, say how many sessions in parallel there will be if any, and wait for the OK: it is the one
-   approval of this phase.
-2. **Technical plan on the letters**: `blueprint/plans/<stage id>--technical.md`, the letters as
+   approval of this phase. When the look matters and no design was approved, show real mockups with it.
+2. **Technical plan on the letters**: `blueprint/plans/<stage id>--technical.md`, saved with its heading right after
+   the OK (the panel stops saying «your turn»), the letters as
    chapters, Tasks named `A1`, `A2`, `B1`… A Task that touches files of two sessions means the letters
    are grouped wrong: fix it now.
 3. **Tasks and sub-tasks** copied into the plain plan (`#### A1.`, 2–4 boxes `- [ ] A1.1` each).

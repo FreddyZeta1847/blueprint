@@ -154,7 +154,7 @@ test('a stage is running: each reminder once per phase, not at every new file (3
   assert.equal(stopped(), null);
 });
 
-test('a discussion: once per phase of its topics (3.10.0)', () => {
+test('a discussion: once, not at every topic (3.10.0, review round 1)', () => {
   const { dir } = makeProject({ vault: null, git: true });
   const at = (...topics) => write(path.join(dir, 'blueprint', 'plan.json'), JSON.stringify({ version: 3, project: 'P', stages: [{ id: 'basi', name: 'Basi', type: 'discussion', status: 'in_progress', topics }] }));
   at({ name: 'A', done: false, phase: 'convergence' }, { name: 'B', done: false });
@@ -163,7 +163,28 @@ test('a discussion: once per phase of its topics (3.10.0)', () => {
   write(path.join(dir, 'src', 'b.js'), 'x');
   assert.equal(blocked(runHook('step-close.js', stop(dir))), null);
   at({ name: 'A', done: true, phase: 'recap' }, { name: 'B', done: false, phase: 'proposal' });
+  assert.equal(blocked(runHook('step-close.js', stop(dir))), null);
+});
+
+test('Claude has just asked the user something: no reminder, and it is not used up (3.10.0, review round 1)', () => {
+  const { dir } = projectWithDecisions();
+  writePlan(dir, 'in_progress');
+  write(path.join(dir, 'src', 'a.js'), 'x');
+  const said = (text) => blocked(runHook('step-close.js', { ...stop(dir), last_assistant_message: text }));
+  assert.equal(said('**Which one do you want?**'), null);
+  assert.match(said('Done.'), /record it in blueprint\/plan\.json.*recorded decisions/s);
+});
+
+test('two stages running: a new phase of the second one is reminded too (3.10.0, review round 1)', () => {
+  const { dir } = makeProject({ vault: null, git: true });
+  const at = (phase) => write(path.join(dir, 'blueprint', 'plan.json'), JSON.stringify({ version: 3, project: 'P', stages: [
+    { id: 'uno', name: 'Uno', type: 'implementation', status: 'in_progress', phase: 'integrate' }, { id: 'due', name: 'Due', type: 'implementation', status: 'in_progress', phase }] }));
+  at('build');
+  write(path.join(dir, 'src', 'a.js'), 'x');
+  assert.match(blocked(runHook('step-close.js', stop(dir))), /«Uno», «Due»/);
+  at('test');
   assert.ok(blocked(runHook('step-close.js', stop(dir))));
+  assert.equal(blocked(runHook('step-close.js', stop(dir))), null);
 });
 
 test('the reminder about decisions is Claude\'s to answer: the user is asked only when one really changes (3.10.0)', () => {

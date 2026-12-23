@@ -47,7 +47,7 @@
         { "id": "clarify", "produces": "the context check: Claude asks itself whether it has enough context to do the job on its own (how the user wants it, parameters someone gave, limits); if not, a short (not hurried) discussion with the user fills the gap" },
         { "id": "do", "produces": "the job done" },
         { "id": "check", "produces": "the result verified" },
-        { "id": "report", "produces": "the result in a few lines, which closes the stage; if something changes, a proposed plan change, which waits for the user" }
+        { "id": "report", "produces": "the result in a few lines, which closes the stage; a mockup, or a proposed plan change, waits for the user" }
       ],
       "done_when": "result reported"
     }

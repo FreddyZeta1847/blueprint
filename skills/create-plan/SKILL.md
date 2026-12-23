@@ -61,7 +61,8 @@ and start in the same turn. Stop first only for what just the user can give:
   expect (a rehearsal before a live demo, say). The rehearsal of something only the user sees is
   never skipped: it is done as soon as the thing is ready.
 
-Ask them together, once; the answers are the go. Never ask whether to start. If the user says
+Ask them together, once; the answers are the go. Never ask whether to start. Never end a turn on «now I open…»: open it, and
+end on its question or its result. If the user says
 «that's enough for today», or writes about something else, stop: the stage waits until they come back
 to the plan.
 
@@ -100,7 +101,7 @@ through `blueprint:topic-discussion`. Blueprint only records each move:
 - an optional phase is skipped only with a reason in `skipped`;
 - a phase, once set, is never removed;
 - if the work shows that a written decision is wrong (an implementation hits a limit, a delivery's
-  feedback rejects it), stop and tell the user. The correction is written where the card's
+  feedback rejects it), stop and tell the user (a two-way one of yours: correct it and say so in one line). The correction is written where the card's
   `documentation` answer keeps decisions: the decision keeps the stage that first took it and records
   this stage as where it changed (`blueprint:docs-management` §1 and §6; a one-way correction is the
   user's to make); if it changes later stages, propose the re-planning
@@ -113,10 +114,11 @@ through `blueprint:topic-discussion`. Blueprint only records each move:
 - in a discussion stage, a topic that is postponed stays `done: false` and gets
   `"postponed": "<reason>"`: tell the user why, and move it to a later stage when you re-plan;
 - **a delivery closes when the user moves on.** Once the thing is shown, wait at `deliver`: comments
-  are recorded and acted on; a «go on», or a request about something else, means there are none, so
+  are recorded and acted on; a «go on», or a new request (not a question or a small change), means there are none, so
   record that and close. A design that later stages are built on still needs their explicit choice; of
   something shown to other people, ask once what they said;
-- **a quick task closes with its report**: only a change to the plan waits for a yes.
+- **a quick task closes with its report**: only something to judge by looking (a mockup) or a change to the plan waits
+  for a yes.
 
 ### Closing (Blueprint)
 
@@ -141,11 +143,7 @@ the plan alone. Then say whether the rest of the plan still holds (a result can 
 - Don't write `plan.json` before the user's OK
 - Don't put files, tasks or tool names in topics, and never use a phase as a topic
 - Don't pad a plan with stages to reach a number, and don't squeeze a project into a few big stages
-- Don't say how a stage will be executed in the plan: `how` is set at the opening
 - Don't change a done stage unless the user explicitly asks
 - Don't jump phases, and don't skip a mandatory one
 - Don't open a new stage, nor ask for a new plan, for a correction before the user said «publish»
 - Don't ask for an OK to open a stage that needs nothing from the user
-- Don't explain Blueprint's machinery at the opening (phases, discussion steps, specialists, the
-  "how" phase by phase, a context check that came out fine): name the stage and its topics, ask
-  what you need, and go on
