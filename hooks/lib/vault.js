@@ -299,12 +299,15 @@ function changeCheck(changes) {
   return findings;
 }
 
+/** Decided days ago: it only looks new to an index just made (a fresh clone) or after a renamed folder. */
+const isOld = (atom) => Date.now() - Date.parse(atom.decided_on) > 2 * 24 * 3600 * 1000;
+
 /** 3.11.0: the panel shows a decision by its own title and sentence. Decisions written before keep what they have. */
 function wordsCheck(changes, projectDir) {
   const plan = readPlan(projectDir);
   if (!plan || plan.unreadable) return [];
   const lacks = (atom) => !atom.title || !atom.brief;
-  const findings = changes.filter(({ type, atom }) => type === 'added' && lacks(atom))
+  const findings = changes.filter(({ type, atom }) => type === 'added' && lacks(atom) && !isOld(atom))
     .map(({ unit, atom }) => `${unit} — \`${atom.id}\` has no **Title** or no **In short** (\`Titolo\`, \`In breve\` in Italian)`);
   for (const { type, unit, atom, previous } of changes) {
     if (type === 'changed' && previous.choice !== atom.choice && atom.brief && previous.brief === atom.brief) findings.push(`${unit} — \`${atom.id}\` changed its choice: check that its **Title** and **In short** still say it`);

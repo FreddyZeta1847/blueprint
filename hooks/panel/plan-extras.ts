@@ -18,13 +18,15 @@ export type Note = { stage: string; text: string; read: boolean }
 
 /**
  * One decision as the panel shows it: its title, whether it is hard to change, and — when the file
- * says them — who decided, why, what was rejected, the topic it belongs to and its date.
+ * says them — who decided, why, the topic it belongs to and its date.
  */
 export type Decision = {
+  /** A block's id, before the question. */
+  id?: string
   text: string; oneWay: boolean; line: number; by?: 'user' | 'claude'
   /** The block has its own title: `text` is that title and `choice` its sentence. */
   isTitled?: boolean; more?: string; important?: boolean
-  why?: string; rejected?: string; topic?: string; date?: string
+  why?: string; topic?: string; date?: string
   /** A block's choice, whose `text` is the question (a bullet is its own title). */
   choice?: string
   /** The choice before the change, the stage name it changed in, the stage name it was born in. */
@@ -70,7 +72,7 @@ const some = (o: Record<string, string | undefined>) => Object.fromEntries(Objec
  * reads as a name (short, no full stop); the rest is the why, without the rejected options and the
  * reversibility words (the card's mark shows those).
  */
-function bulletParts(line: string): Pick<Decision, 'by' | 'why' | 'rejected' | 'date'> {
+function bulletParts(line: string): Pick<Decision, 'by' | 'why' | 'date'> {
   // what follows the bold title, with or without a dash («**Title** — why», «**Title** (why)»)
   const rest = (/^\s*[-*]\s+\*\*.+?\*\*\s*(?:[—–-]\s*)?(.*)$/.exec(line)?.[1] ?? '').replace(MARKS, '')
   // the date may carry a note in brackets after it («2026-11-16 (all'apertura della Costruzione)»)
@@ -92,8 +94,7 @@ function bulletParts(line: string): Pick<Decision, 'by' | 'why' | 'rejected' | '
   const sentences = body.split(/(?<=[.!?»])\s+(?=[A-ZÀ-Ý«])/)
   const isRejected = (s: string) => /^(Scartat[aeio]|Rejected|Alternative scartate)\b/i.test(s)
   const why = sentences.filter(s => !isRejected(s) && !isReversibility(s)).join(' ').replace(/[;\s]+$/, '').trim()
-  const rejected = sentences.filter(isRejected).join(' ').replace(/^(Scartat[aeio]|Rejected|Alternative scartate)\s*:\s*/i, '').replace(/[.\s]+$/, '').trim()
-  return { ...(by ? { by } : {}), ...some({ why, rejected, date: dated?.[2] }) }
+  return { ...(by ? { by } : {}), ...some({ why, date: dated?.[2] }) }
 }
 
 /** Bold bullet texts under `## <name>` until the next `## ` heading, with the `### ` topic they sit under. */
@@ -131,7 +132,8 @@ export function decisionsFromBlocks(text: string, stageId: string, names: Map<st
   return [...text.matchAll(/^###\s+([^]*?)(?=^###\s|(?![^]))/gm)].flatMap(found => {
     const block = found[1]!
     const title = block.split(/\r?\n/)[0] ?? ''
-    const field = (keys: string) => new RegExp(`^\\s*-\\s+\\*\\*(?:${keys}):\\*\\*\\s*(.+?)\\s*$`, 'im').exec(block)?.[1]
+    // the value goes on in the indented lines under it; an empty one never takes the next bullet
+    const field = (keys: string) => new RegExp(`^\\s*-\\s+\\*\\*(?:${keys}):\\*\\*[ \\t]*(\\S.*(?:\\r?\\n[ \\t]{2,}(?![-*]\\s)\\S.*)*)`, 'im').exec(block)?.[1]?.replace(/\s*\n\s*/g, ' ').trim()
     const born = (field('Stage|Tappa') ?? '').replace(/`/g, '').split(/\s/)[0] ?? ''
     const changes = changesOf(field('Changed|Cambiat[ao]'))
     const here = changes.filter(c => c.stage === stageId && born !== stageId)
@@ -141,9 +143,10 @@ export function decisionsFromBlocks(text: string, stageId: string, names: Map<st
     const by = who(/^\w+/.exec(decided ?? '')?.[0])
     const short = field('Title|Titolo')
     const base: Decision = {
+      id: title.split(/\s+[—–-]\s+/)[0]!.trim(),
       text: short ?? (title.split(/\s+[—–-]\s+/).slice(1).join(' — ').trim() || title.trim()), line: text.slice(0, found.index).split('\n').length, oneWay, ...(by ? { by } : {}),
-      ...(short ? { isTitled: true } : {}), ...(/^(yes|s[iì])(?!\p{L})/iu.test(field('Important|Importante') ?? '') ? { important: true } : {}),
-      ...some({ choice: (short && field('In short|In breve')) || field('Choice|Scelta'), more: field('More|In più'), why: field('Why|Perché'), rejected: field('Rejected|Alternative scartate|Scartat[aeio]'), date: /\d{4}-\d{2}-\d{2}/.exec(decided ?? '')?.[0] }),
+      ...(short ? { isTitled: true } : {}), ...(/^`?(yes|s[iì])(?!\p{L})/iu.test(field('Important|Importante') ?? '') ? { important: true } : {}),
+      ...some({ choice: (short && field('In short|In breve')) || field('Choice|Scelta'), more: field('More|In pi[uù]'), why: field('Why|Perché'), date: /\d{4}-\d{2}-\d{2}/.exec(decided ?? '')?.[0] }),
       ...some({ topic: field('Topic|Argomento') ?? fileTitle }),
     }
     if (born === stageId) return [{ ...base, ...(changes.length ? some({ before: changes[0]!.before, changedIn: nameOf(changes[changes.length - 1]!.stage) }) : {}) }]
@@ -151,8 +154,8 @@ export function decisionsFromBlocks(text: string, stageId: string, names: Map<st
   })
 }
 
-/** The name for people a file gives itself: `title:` in its frontmatter. */
-const fileName = (text: string) => /^title:\s*["']?(.+?)["']?\s*$/m.exec(/^---\r?\n([^]*?)\r?\n---/.exec(text)?.[1] ?? '')?.[1]
+/** The name for people a file gives itself: `title:` in its frontmatter, or its `# ` title. */
+const fileName = (text: string) => /^title:[ \t]*["']?(.+?)["']?\s*$/m.exec(/^---\r?\n([^]*?)\r?\n---/.exec(text)?.[1] ?? '')?.[1] ?? /^#[ \t]+(.+?)\s*$/m.exec(text)?.[1]
 
 /** The stage's decisions by topic, from the files of blueprint/ (`path` inside it), in their order. */
 export function decisionsByStage(stage: { id: string; name: string }, names: Map<string, string>, files: { path: string; text: string }[]): DecisionGroup[] {

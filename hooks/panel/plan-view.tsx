@@ -236,7 +236,7 @@ function Pills(ctx: ViewCtx, stage: StageModel) {
 }
 
 /**
- * What the bar of a closed stage means, in words beside it: «implementazione · fase 3 di 7:
+ * What the bar of a closed stage means, in words beside it: «implementazione · fase 3 di 6:
  * costruzione», «consegna · da fare»; a finished stage only its type (its tick says the rest:
  * decision «tappa finita col cerchio spuntato»).
  */

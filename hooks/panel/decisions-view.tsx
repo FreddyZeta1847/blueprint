@@ -48,6 +48,9 @@ function lineOf(ctx: ViewCtx, d: Decision): Words {
   return { ...said, title: `${said.title.slice(0, room - 1).trimEnd()}…`, more: [`${said.title}.`, said.more].filter(Boolean).join(' ') }
 }
 
+/** A choice of the single file that a later stage changed: struck, since its title is the old choice. */
+const isPast = (d: Decision) => Boolean(d.changedIn && !d.choice)
+
 function Heading(ctx: ViewCtx, title: string, count: string) {
   const { Box, Text } = ctx.el
   return <Box flexDirection="row" justifyContent="space-between" gap={1}><Text bold color={C.ink}>{title}</Text><Text dimColor>{count}</Text></Box>
@@ -84,7 +87,7 @@ function FileEntry($: any, ctx: ViewCtx, stage: StageModel, file: File, n: numbe
           {file.name && <Text dimColor>{base}</Text>}
         </Box>
         <Box flexDirection="row" flexWrap="wrap" paddingLeft={0.75}>
-          {file.items.map((d, i) => <Text bold={Boolean(d.important)} dimColor={!d.important}>{saidOf(d).title + (i < file.items.length - 1 ? ' ·\u00a0' : '')}</Text>)}
+          {file.items.map((d, i) => <Text bold={Boolean(d.important)} dimColor={!d.important} strikethrough={isPast(d)}>{(d.isTitled ? saidOf(d) : lineOf(ctx, d)).title + (i < file.items.length - 1 ? ' ·\u00a0' : '')}</Text>)}
         </Box>
       </Box>
     </Box>
@@ -107,7 +110,7 @@ function Item($: any, ctx: ViewCtx, d: Decision, file: File, n: number, key: str
   return (
     <Box flexDirection="column">
       <Box flexDirection="row" justifyContent="space-between" gap={1}>
-        <Button key={`decopen:${key}`} plain onPress={flip}><Text bold color={C.ink}>{`${title}  ${open ? '▾' : '▸'}`}</Text></Button>
+        <Button key={`decopen:${key}`} plain onPress={flip}><Text bold color={isPast(d) ? C.muted : C.ink} strikethrough={isPast(d)}>{`${title}  ${open ? '▾' : '▸'}`}</Text></Button>
         <Box flexDirection="row" gap={1} flexShrink={0}>
           {d.important && <Box backgroundColor={C.accentSoft} paddingX={1}><Text color={C.accent}>{tr(ctx.lang, 'decImportant')}</Text></Box>}
           {FileNumber(ctx, n)}
@@ -116,7 +119,7 @@ function Item($: any, ctx: ViewCtx, d: Decision, file: File, n: number, key: str
       <Box flexDirection="column" paddingLeft={0.75}>
         {sentence && <Text dimColor wrap="wrap">{open || d.isTitled ? sentence : twoLines(sentence, ctx.columns)}</Text>}
         {open && more && <Text wrap="wrap" color={C.ink}>{more}</Text>}
-        {open && factsOf(ctx, d).map(line => <Text dimColor wrap="wrap">{line}</Text>)}
+        {(open ? factsOf(ctx, d) : isPast(d) ? factsOf(ctx, d).slice(-1) : []).map(line => <Text dimColor wrap="wrap">{line}</Text>)}
       </Box>
       {open && <Button key={`decgo:${key}`} plain onPress={() => openReader($, ctx, `${file.path}:${d.line}`)}><Text color={C.accent}>{tr(ctx.lang, 'decOpenFile')}</Text></Button>}
     </Box>
@@ -136,9 +139,9 @@ export async function DecisionList($: any, ctx: ViewCtx, stage: StageModel, grou
       {ctx.surface !== 'terminal' && <Box height={0.1} width="100%" backgroundColor={C.line} />}
       {Heading(ctx, tr(ctx.lang, 'decisions'), important > 0 ? tr(ctx.lang, 'decCount', { n: all.length, k: important }) : String(all.length))}
       {files.flatMap((f, i) => f.items.map(d => {
-        // keyed by the decision, not its place: a new decision above does not open another one; the
-        // topic too, since a file may repeat a short title («Dettagli», «Formato»)
-        const key = `${stage.id}:${d.topic ?? ''}:${d.text}`
+        // keyed by the decision, not its place: a new decision above does not open another one; a
+        // bullet has no id, and a file may repeat a short title («Dettagli»): its topic too
+        const key = `${stage.id}:${f.path}:${d.id ?? `${d.topic ?? ''}:${d.text}`}`
         return Item($, ctx, d, f, i + 1, key, opened.includes(key))
       }))}
     </Box>

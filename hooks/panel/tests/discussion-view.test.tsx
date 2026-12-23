@@ -53,7 +53,7 @@ test('the first sentence of a long why under the title, the rest once open', asy
   await ui.press({ key: 'stage:db' }) // done: it opens on its recap
   const has = async (re: RegExp) => (await ui.find({ text: re })) !== undefined
   expect([await has(/^Un solo database.*… {2}▸$/), await has(/^Tutti leggono gli stessi dati\.$/), await has(/copie da tenere/)]).toEqual([true, true, false])
-  await ui.press({ key: 'decopen:db::Un solo database per il sito, per il telefono e per il computer della segreteria' })
+  await ui.press({ key: 'decopen:db:decisions.md::Un solo database per il sito, per il telefono e per il computer della segreteria' })
   // the title that was cut is told whole
   expect(await has(/^Un solo database per il sito, .* della segreteria\. Così non ci sono copie da tenere allineate\.$/)).toBe(true)
   expect(await has(/^decisa da te il 20 nov · difficile da cambiare$/)).toBe(true)
@@ -65,13 +65,18 @@ test('a decision written with its own words, in both languages', async () => {
   const en = '### db — Which database?\n- **Title:** Un solo archivio\n- **In short:** Tutti leggono gli stessi dati.\n- **More:** Niente copie da allineare.\n- **Important:** yes\n- **Choice:** PostgreSQL\n- **Stage:** db\n'
   for (const text of [it, en]) expect(decisionsFromBlocks(text, 'db')[0]).toMatchObject({ text: 'Un solo archivio', isTitled: true, choice: 'Tutti leggono gli stessi dati.', more: 'Niente copie da allineare.', important: true, line: 1 })
   expect(decisionsFromBlocks(it.replace('sì', 'no'), 'db')[0]!.important).toBeUndefined()
+  // review round 1: a value on two lines is read whole, an empty one never takes the next line, the hook's other spellings
+  for (const eol of ['\n', '\r\n']) {
+    const odd = it.replace('leggono gli', 'leggono\n  gli').replace('In più', 'In piu').replace('sì', '`sì`').replace(/\n/g, eol)
+    expect(decisionsFromBlocks(odd, 'db')[0]).toMatchObject({ choice: 'Tutti leggono gli stessi dati.', more: 'Niente copie da allineare.', important: true })
+  }
+  expect(decisionsFromBlocks(it.replace(' Un solo archivio', ''), 'db')[0]).toMatchObject({ text: 'Quale database?', choice: 'PostgreSQL' })
 })
-
 
 test('who decided, from a bullet or a block', async () => {
   expect(decisionsFromFile(DECISIONS, 'Database: scelte').map(d => d.by)).toEqual(['user', 'claude'])
   const block = '### db — Quale database?\n- **Reversibility:** one-way\n- **Decided by:** user (2026-11-20)\n- **Why:** relazionali\n- **Rejected:** MongoDB\n- **Stage:** db\n'
-  expect(decisionsFromBlocks(block, 'db')).toEqual([{ text: 'Quale database?', line: 1, oneWay: true, by: 'user', why: 'relazionali', rejected: 'MongoDB', date: '2026-11-20' }])
+  expect(decisionsFromBlocks(block, 'db')).toEqual([{ id: 'db', text: 'Quale database?', line: 1, oneWay: true, by: 'user', why: 'relazionali', date: '2026-11-20' }])
   // review round 1: the documented «; decided by Claude; date», and decisions found in code, are never «tu»
   expect(decisionsFromFile('## X\n- **a** — r; decided by Claude; 2026-11-20\n- **b** — r; one-way; 2026-11-20\n', 'X').map(d => d.by)).toEqual(['claude', undefined])
   expect(decisionsFromBlocks('### a — Q?\n- **Decided by:** discovery\n- **Stage:** db\n', 'db')[0]!.by).toBeUndefined()
@@ -87,11 +92,11 @@ test('review round 2: the real ways the decisions file is written', async () => 
   const d = decisionsFromFile(file, 'X')
   expect(d.map(x => x.by)).toEqual(['user', 'claude', 'claude', 'user', 'claude'])
   expect(d[1]!.why).toBe('«convergenza» si mostra come «scelta» (non si confonde con la revisione del codice); i nomi interni restano.')
-  expect(d[2]!.rejected).toBe('il pulsante che scrive nel file')
+  expect(d[2]!.why).toBe('«Scelgo B» manda il messaggio.') // without the rejected options
   expect(d[3]!.why).toBe('(mockup 4, 5, 6).')
   expect(d[4]!.why).toBe('barra di stato; tasti dentro il pannello.')
   const block = '### a — Q?\n- **Alternative scartate:** MongoDB — dati relazionali\n- **Deciso da:** scoperta (2026-11-20)\n- **Tappa:** db\n'
-  expect(decisionsFromBlocks(block, 'db')[0]).toMatchObject({ rejected: 'MongoDB — dati relazionali', date: '2026-11-20' })
+  expect(decisionsFromBlocks(block, 'db')[0]).toMatchObject({ date: '2026-11-20' })
   expect(decisionsFromBlocks(block, 'db')[0]!.by).toBeUndefined()
 })
 

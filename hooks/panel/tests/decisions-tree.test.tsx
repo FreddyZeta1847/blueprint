@@ -59,8 +59,11 @@ async function openStage($: any, on: any, id: string) {
 test('the files with their numbers, then the list all shut, «importante» only where it is written', async ($, on) => {
   const { ui, has } = await openStage($, on, 'basi')
   expect([await has(/^2 file$/), await has(/^5, di cui 1 importanti$/)]).toEqual([true, true])
-  expect((await ui.find({ key: 'decfile:basi:0' }))?.text).toBe('decisions.md') // no name of its own
+  expect((await ui.find({ key: 'decfile:basi:0' }))?.text).toBe('Decisioni') // no `title:`, its `# ` title
   expect((await ui.findAll({ type: 'Text', text: /^importante$/ })).length).toBe(1)
+  // a choice changed later (single file) never looks like today's, shut too (review round 1)
+  expect((await ui.findAll({ type: 'Text', text: /^App Service( {2}▸|(?: ·\u00a0)?)$/ })).map((t: any) => t.props.strikethrough)).toEqual([true, true])
+  expect(await has(/^cambiata in «Migrazione a container»$/)).toBe(true)
   // a decision with its own words, one without: the choice as title, the why as sentence
   expect([await has(/^Pubblicazione automatica {2}▸$/), await has(/^Ogni modifica approvata va online da sola\.$/)]).toEqual([true, true])
   expect([await has(/^PostgreSQL gestito {2}▸$/), await has(/^i dati sono relazionali\.$/)]).toEqual([true, true])
@@ -71,7 +74,7 @@ test('the files with their numbers, then the list all shut, «importante» only 
 
 test('open, a decision tells the rest and goes to its place in the file; pressed again it shuts', async ($, on) => {
   const { ui, seen, has } = await openStage($, on, 'basi')
-  const key = 'basi:Hosting e rilascio:Dove gira l\'app?'
+  const key = 'basi:decisions/foundations/CLOUD/CLOUD.md:hosting'
   await ui.press({ key: `decopen:${key}` })
   expect([await has(/^decisa da te il 4 nov · difficile da cambiare$/), await has(/^cambiata in «Migrazione a container» · prima App Service$/)]).toEqual([true, true])
   await ui.press({ key: `decgo:${key}` })
@@ -83,7 +86,7 @@ test('open, a decision tells the rest and goes to its place in the file; pressed
 
 test('a stage that is no discussion shows the decisions it changed, «dalla tappa»', async ($, on) => {
   const { ui, has } = await openStage($, on, 'migrazione')
-  await ui.press({ key: 'decopen:migrazione:Hosting e rilascio:Dove gira l\'app?' })
+  await ui.press({ key: 'decopen:migrazione:decisions/foundations/CLOUD/CLOUD.md:hosting' })
   expect(await has(/^dalla tappa «Fondamenta e contratti» · prima App Service$/)).toBe(true)
   await ui.unmount()
 })

@@ -149,7 +149,7 @@ written in full, never a bare noun: a noun like `db` invites two questions to co
 | `Why` | yes | in 1–3 plain sentences, how the choice works and why (for whoever works on it later). For a **two-way** decision in a foundation area or a contract, it also says *why* it is easy to change |
 | `Rejected` | yes if one-way | alternatives really weighed, each with a short reason, separated by `;` |
 | `Stage` | when a plan exists | the id of the plan stage that **first** took the decision; it never changes afterwards. Missing or unknown → the hook reports it |
-| `Topic` | yes | the topic in a few plain words («Database», «Hosting e rilascio»): the panel and the reader's page group the stage's decisions under it. Missing → the file's `# ` title |
+| `Topic` | yes | the topic in a few plain words («Database», «Hosting e rilascio»): the reader's page groups the stage's decisions under it. Missing → the file's `# ` title |
 | `Changed` | when it changed | each later change: `<stage id> (<date>) — before <old choice>`, several separated by `;` |
 | `Depends on` | no | other decision ids this one presumes, separated by `,` |
 | `Used by` | no | section names that rely on this decision, separated by `,` |

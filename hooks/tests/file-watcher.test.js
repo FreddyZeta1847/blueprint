@@ -259,6 +259,17 @@ test('a new decision needs its words for people; telling one better is no change
   assert.doesNotMatch(run('---\ntags: [foundation]\n---\n# DB\n\n### Note varie\n- **Important:** ricordarsi di questo\n'), /UNREADABLE/, 'a common word is no decision');
 });
 
+test('decisions of the past are not asked for their words when the index is new, as in a fresh clone (3.11.0, review round 1)', () => {
+  const { dir, vault } = makeProject();
+  registry(vault, ['old-one', 'new-one']);
+  write(path.join(dir, 'blueprint', 'plan.json'), JSON.stringify({ version: 3, project: 'x', stages: [{ id: 'basi', name: 'Basi', type: 'discussion', status: 'todo', topics: [{ name: 'Dati', done: false }] }] }));
+  const today = new Date().toISOString().slice(0, 10);
+  const at = (id, date) => block({ id, choice: 'x', by: `user (${date})` }) + '- **Stage:** basi\n';
+  const ctx = contextOf(runHook('file-watcher.js', writePayload(dir, write(path.join(vault, 'foundations', 'DB', 'DB.md'), at('old-one', '2026-01-10') + at('new-one', today)))));
+  assert.match(ctx, /`new-one` has no \*\*Title/);
+  assert.doesNotMatch(ctx, /`old-one` has no \*\*Title/);
+});
+
 test('the topics of a stage in progress without a sentence are told, those of the others never (3.11.0)', () => {
   const { dir } = makeProject();
   const stage = (id, status, topic) => ({ id, name: id, type: 'discussion', status, topics: [{ name: 'Dati', done: status === 'done', ...topic }] });
