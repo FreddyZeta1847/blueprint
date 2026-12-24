@@ -302,13 +302,13 @@ function changeCheck(changes) {
 const isRecent = (atom) => Date.now() - Date.parse((/\d{4}-\d{2}-\d{2}/.exec(atom.decided_on || '') || [])[0]) < 2 * 24 * 3600 * 1000;
 
 /** 3.11.0: the panel shows a decision by its own title and sentence. Decisions written before keep what they have:
- * with no index yet (a fresh clone) all look new, so only the date tells; a renamed folder removes and adds the same ids. */
-function wordsCheck(changes, projectDir, isFirstIndex) {
+ * with no index yet (a fresh clone) all look new, so only the date tells; an id the index knows was only moved. */
+function wordsCheck(changes, projectDir, oldIndex) {
   const plan = readPlan(projectDir);
   if (!plan || plan.unreadable) return [];
   const lacks = (atom) => !atom.title || !atom.brief;
-  const removed = new Set(changes.filter(({ type }) => type === 'removed').map(({ atom }) => atom.id));
-  const isNew = (atom) => (isFirstIndex ? isRecent(atom) : !removed.has(atom.id));
+  const known = oldIndex && new Set(flattenIndex(oldIndex).map(({ atom }) => atom.id));
+  const isNew = (atom) => (known ? !known.has(atom.id) : isRecent(atom));
   const findings = changes.filter(({ type, atom }) => type === 'added' && lacks(atom) && isNew(atom))
     .map(({ unit, atom }) => `${unit} — \`${atom.id}\` has no **Title** or no **In short** (\`Titolo\`, \`In breve\` in Italian)`);
   for (const { type, unit, atom, previous } of changes) {
@@ -376,8 +376,7 @@ function processDecisionChange(vaultRoot, projectDir, sessionId, folders, extraN
   const reported = new Set([...folders, ...staleFolders(vaultRoot)]);
 
   const indexFile = path.join(vaultRoot, INDEX_FILE);
-  const isFirstIndex = !fs.existsSync(indexFile);
-  const oldIndex = readJson(indexFile, { features: {} });
+  const oldIndex = readJson(indexFile, null);
   const { index: newIndex, problems: problemsByFolder } = compileVault(vaultRoot);
   writeJson(indexFile, newIndex);
   const problems = [...reported].flatMap((f) => problemsByFolder.get(f) || []);
@@ -391,7 +390,7 @@ function processDecisionChange(vaultRoot, projectDir, sessionId, folders, extraN
   const conflictInput = all.filter(({ atom }) => isCheckable(atom) || checkedAxes.has(atom.axis));
   const dismissed = dismissedTitlesOf(vaultRoot);
   const keep = (list) => list.filter((f) => !dismissed.has(f));
-  const changes = diffAtoms(oldIndex, newIndex);
+  const changes = diffAtoms(oldIndex || { features: {} }, newIndex);
 
   findings.push(...problemLines(problems));
   const groups = [
@@ -410,7 +409,7 @@ function processDecisionChange(vaultRoot, projectDir, sessionId, folders, extraN
   }
   const changeNotes = changeCheck(changes); // bookkeeping: Claude fixes it, the user decides nothing
   if (changeNotes.length) findings.push('CHANGE CHECK (fix it yourself, nothing to ask the user):', ...changeNotes.map((f) => `  - ${f}`));
-  const words = wordsCheck(changes, projectDir, isFirstIndex);
+  const words = wordsCheck(changes, projectDir, oldIndex);
   if (words.length) findings.push('WORDS CHECK (fix it yourself, nothing to ask the user; the rule is in docs-management §6):', ...words.map((f) => `  - ${f}`));
   return findings;
 }

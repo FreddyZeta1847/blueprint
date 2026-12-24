@@ -22,6 +22,9 @@ const decOpen = atom({ plugin: 'blueprint', key: 'decOpen' } as const, [] as str
 /** Columns beside a decision's title: the file's number and the arrow, and «importante». */
 const BESIDE = 8, LABEL = 12
 
+/** Under a title's first letter; the terminal has whole columns only. */
+const indent = (ctx: ViewCtx) => (ctx.surface === 'terminal' ? 1 : 0.75)
+
 /** A text's first sentence and what follows it. */
 function split(text: string): [string, string] {
   const m = /^([^]+?[.!?»])\s+(?=[A-ZÀ-Ý«])([^]+)$/.exec(text)
@@ -86,7 +89,7 @@ function FileEntry($: any, ctx: ViewCtx, stage: StageModel, file: File, n: numbe
           <Button key={`decfile:${stage.id}:${n - 1}`} plain onPress={() => openReader($, ctx, file.path)}><Text bold color={C.ink}>{file.name || base}</Text></Button>
           {file.name && <Text dimColor>{base}</Text>}
         </Box>
-        <Box flexDirection="row" flexWrap="wrap" paddingLeft={0.75}>
+        <Box flexDirection="row" flexWrap="wrap" paddingLeft={indent(ctx)}>
           {file.items.map((d, i) => <Text bold={Boolean(d.important)} dimColor={!d.important} strikethrough={isPast(d)}>{(d.isTitled ? saidOf(d) : lineOf(ctx, d)).title + (i < file.items.length - 1 ? ' ·\u00a0' : '')}</Text>)}
         </Box>
       </Box>
@@ -116,7 +119,7 @@ function Item($: any, ctx: ViewCtx, d: Decision, file: File, n: number, key: str
           {FileNumber(ctx, n)}
         </Box>
       </Box>
-      <Box flexDirection="column" paddingLeft={0.75}>
+      <Box flexDirection="column" paddingLeft={indent(ctx)}>
         {sentence && <Text dimColor wrap="wrap">{open || d.isTitled ? sentence : twoLines(sentence, ctx.columns)}</Text>}
         {open && more && <Text wrap="wrap" color={C.ink}>{more}</Text>}
         {(open ? factsOf(ctx, d) : isPast(d) ? factsOf(ctx, d).slice(-1) : []).map(line => <Text dimColor wrap="wrap">{line}</Text>)}

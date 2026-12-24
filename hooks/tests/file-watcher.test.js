@@ -273,6 +273,9 @@ test('decisions of the past are not asked for their words when the index is new,
   assert.match(run('CLOUD', at('late-one', '2026-01-10')), /`late-one` has no \*\*Title/);
   fs.renameSync(path.join(vault, 'foundations', 'CLOUD'), path.join(vault, 'foundations', 'HOSTING'));
   assert.doesNotMatch(run('HOSTING', at('late-one', '2026-01-10')), /WORDS CHECK/);
+  assert.doesNotMatch(run('NET', at('late-one', '2026-01-10')), /WORDS CHECK/, 'moved in two writes: copied first');
+  write(path.join(vault, '_index', 'decisions.json'), '{ broken');
+  assert.doesNotMatch(run('HOSTING', at('late-one', '2026-01-10') + ' '), /`late-one` has no \*\*Title/, 'an index that cannot be read is no index');
 });
 
 test('the topics of a stage in progress without a sentence are told, those of the others never (3.11.0)', () => {
