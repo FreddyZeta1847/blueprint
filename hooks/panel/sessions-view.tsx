@@ -36,7 +36,7 @@ function ContextCell(ctx: ViewCtx, key: string, percent: number) {
   const p = Number.isFinite(percent) ? Math.min(Math.max(Math.round(percent), 0), 100) : 0
   // the terminal's table still holds an (empty) Svg: decide by surface
   const bar = ctx.surface !== 'terminal'
-    ? <Box key={`ctx:${key}`}><Svg {...sized(contextBarSvg(p))} alt={`${tr(ctx.lang, 'context')} ${p}%`} /></Box>
+    ? <Box key={`ctx:${key}`} alignSelf="center"><Svg {...sized(contextBarSvg(p))} alt={`${tr(ctx.lang, 'context')} ${p}%`} /></Box>
     : <Text color={p > 70 ? C.amber : C.muted}>{'█'.repeat(Math.round(p / 20)) + '░'.repeat(5 - Math.round(p / 20))}</Text>
   return <Box flexDirection="row" gap={1}>{bar}<Text dimColor>{`${p}%`}</Text></Box>
 }

@@ -68,7 +68,7 @@ test('every Svg of the three views says its width and height', async ($, on) => 
 /** The Svgs whose room on the page depends on the image: not in a Box as high (and, when narrow, as wide) as them. */
 async function roomless(ui: any): Promise<string[]> {
   const boxes = await ui.findAll({ type: 'Box' })
-  const kept = boxes.flatMap((b: any) => (b.children ?? []).filter((c: any) => c?.type === 'Svg' && b.props.height > 0 && (c.props.width > 150 || b.props.width > 0)))
+  const kept = boxes.flatMap((b: any) => (b.children ?? []).filter((c: any) => c?.type === 'Svg' && b.props.height === c.props.height / 20 && (c.props.width > 100 || (b.props.width === c.props.width / 7.5 && b.props.flexShrink === 0))))
   const svgs = await ui.findAll({ type: 'Svg' })
   expect(svgs.length).toBeGreaterThan(0)
   return kept.length === svgs.length ? [] : [`${svgs.length - kept.length} of ${svgs.length}`]
@@ -95,10 +95,12 @@ test('the Svgs of the test and review phases and of the decisions say their size
   const ui = await $.ui.mount(PANE('desktop'))
   expect(await ui.find({ text: /2.*3/ })).toBeDefined()
   expect(await unsized(ui)).toEqual([])
+  expect(await roomless(ui)).toEqual([])
   seen.files['blueprint/plan.json'] = planJson({ phase: 'review' })
   await seen.clock.advance(5000)
   expect(await ui.find({ text: /^Un problema$/ })).toBeDefined()
   expect(await unsized(ui)).toEqual([])
+  expect(await roomless(ui)).toEqual([])
   await ui.unmount()
 })
 

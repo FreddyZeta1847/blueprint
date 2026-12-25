@@ -154,7 +154,7 @@ function wantedView(args: string): PanelView | null {
  */
 function roomFor(el: any, props: any): any {
   const { width, height } = props
-  const wide = width > 150
+  const wide = width > 100
   return el.Box({ height: height / 20, ...(wide ? {} : { width: width / 7.5, flexShrink: 0 }), children: el.Svg(props) })
 }
 
