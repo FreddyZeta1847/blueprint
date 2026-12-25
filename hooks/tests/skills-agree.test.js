@@ -341,6 +341,21 @@ test('a «docs-management §N» of another skill leads to a section that is ther
   for (const n of numbers) assert.ok(map.includes(`## ${n}. `) || new RegExp(`§${n}(?:,| \\|)`).test(map), `§${n}`);
 });
 
+test('the words for people: one rule for decisions and topics, asked for wherever they are written (3.11.0)', () => {
+  const format = read('skills/docs-management/formats/decisions-folder.md');
+  for (const key of ['Title', 'In short', 'More', 'Important']) {
+    assert.ok(format.includes(`| \`${key}\` |`), `format: ${key}`);
+    assert.ok(read('skills/topic-discussion/SKILL.md').includes(`- **${key}:**`), `topic-discussion: ${key}`);
+  }
+  assert.match(format, /At most three per stage/);
+  for (const f of ['docs-management/formats/decisions-folder.md', 'topic-discussion/SKILL.md', 'create-plan/planning.md']) {
+    assert.match(read(`skills/${f}`).replace(/\s+/g, ' '), /someone who did not follow the work/, f);
+  }
+  const plan = JSON.parse(/```json([^]*?)```/.exec(read("skills/create-plan/planning.md"))[1]);
+  assert.ok(plan.stages[0].topics.every((t) => t.text), 'the example of a plan has its sentences');
+  assert.match(read('skills/create-plan/SKILL.md').replace(/\s+/g, ' '), /rewrite each topic's `text` so it says how it ended/);
+});
+
 test('the check catches an old sentence put back', () => {
   const back = { ...TEXTS, readme: `${TEXTS.readme} review, first use (you see it working)` };
   assert.deepEqual(oldLeft(back), ['readme: first use (you']);

@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-3.10.0-1F4E8C?style=for-the-badge" />
+  <img src="https://img.shields.io/badge/version-3.11.0-1F4E8C?style=for-the-badge" />
   <img src="https://img.shields.io/badge/Claude_Code-Plugin-D97757?style=for-the-badge&logo=anthropic&logoColor=white" />
   <img src="https://img.shields.io/badge/Node.js-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" />
   <img src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white" />
@@ -79,7 +79,7 @@ In a project with a plan, a pane opens beside the chat and follows the work:
 - **«Adesso»**: who works on what, what waits for you, and what went wrong (failed tests, open review findings). Each line opens the right stage.
 - **Plan**: one row per stage with a bar of its phases; open a stage to see the phase you pick.
 - **Work tree**, **test counts** and **review findings** of an implementation, which Claude fixes by itself; the **Correggi** (fix) button shows only on those waiting for you.
-- **Decisions** of every stage, grouped by topic: the choice, how it works and why in a few lines, and where it changed later.
+- **Decisions** of every stage: first the files that hold them, then the list, all shut, each with a title, one clear sentence and «importante» (important) on the few that matter most. Open one for the rest, and go to its exact place in the file.
 - **Notes** on a stage, read by Claude at the next session; **Sessions** for work in parallel; a **Legend**.
 
 `/blueprint-panel` opens or closes it. The panel follows Claude Code's language (Italian or English).
@@ -102,6 +102,7 @@ blueprint-reader
 |---|---|
 | read another project | `blueprint-reader path/to/project` |
 | make the page without opening it | `blueprint-reader --no-open` |
+| open it at a place in a file of `blueprint/` | `blueprint-reader --at=decisions/foundations/DB/DB.md:12` |
 | update the command | `npm install -g FreddyZeta1847/blueprint` |
 | remove it | `npm uninstall -g blueprint-reader` |
 

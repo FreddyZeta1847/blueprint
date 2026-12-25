@@ -15,7 +15,7 @@ export default {
     },
     {
       "path": "decisions/foundations/CLOUD/CLOUD.md",
-      "text": "---\ntags: [foundation]\n---\n# Dove gira l'app\n\n### hosting — Dove gira l'app?\n- **Choice:** Container Apps\n- **Reversibility:** one-way\n- **Decided by:** user (2026-11-04)\n- **Rejected:** VM — da gestire a mano\n- **Why:** si spegne di notte\n- **Stage:** basi\n- **Topic:** Hosting e rilascio\n- **Changed:** migrazione (2026-11-20) — before App Service\n\n### release — Come si rilascia?\n- **Scelta:** GitHub Actions a ogni merge\n- **Reversibilità:** two-way\n- **Deciso da:** claude (2026-11-04)\n- **Perché:** già usato\n- **Tappa:** basi\n"
+      "text": "---\ntags: [foundation]\n---\n# Dove gira l'app\n\n### hosting — Dove gira l'app?\n- **Choice:** Container Apps\n- **Reversibility:** one-way\n- **Decided by:** user (2026-11-04)\n- **Rejected:** VM — da gestire a mano\n- **Why:** si spegne di notte\n- **Stage:** basi\n- **Topic:** Hosting e rilascio\n- **Changed:** migrazione (2026-11-20) — before App Service\n\n### release — Come si rilascia?\n- **Titolo:** Pubblicazione automatica\n- **In breve:** Ogni modifica approvata va online da sola.\n- **In più:** Nessuno deve ricordarsi di farlo a mano.\n- **Importante:** sì\n- **Scelta:** GitHub Actions a ogni merge\n- **Reversibilità:** two-way\n- **Deciso da:** claude (2026-11-04)\n- **Perché:** già usato\n- **Tappa:** basi\n"
     }
   ],
   "expected": {
@@ -31,7 +31,7 @@ export default {
         { "title": "Dove gira l'app?", "choice": "Container Apps", "hard": true, "before": "App Service", "changedIn": "Migrazione a container" }
       ] },
       { "topic": "Dove gira l'app", "path": "decisions/foundations/CLOUD/CLOUD.md", "items": [
-        { "title": "Come si rilascia?", "choice": "GitHub Actions a ogni merge", "hard": false }
+        { "title": "Pubblicazione automatica", "choice": "Ogni modifica approvata va online da sola.", "titled": true, "hard": false }
       ] }
     ],
     "migrazione": [

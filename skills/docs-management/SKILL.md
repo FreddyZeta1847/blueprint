@@ -83,13 +83,13 @@ Italian keys and values (the hooks accept both languages; never mix them inside 
 | `Why` | `Perché` |
 | `Stage` | `Tappa` |
 | `Topic` | `Argomento` |
+| `Title` / `In short` / `More` / `Important` (`yes`) | `Titolo` / `In breve` / `In più` / `Importante` (`sì`) |
 | `Changed` — `before` | `Cambiata` — `prima` |
 | `Depends on` | `Dipende da` |
 | `Used by` | `Usata da` |
 | `Facts` | `Fatti` |
 
-The templates in §11 are written in English; translate their headings too (for example
-`## What it covers` → `## Cosa copre`, `## Decisions` → `## Decisioni`).
+Translate the headings of the §11 templates too (`## Decisions` → `## Decisioni`).
 
 ## 12. When to read
 

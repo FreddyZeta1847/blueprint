@@ -145,7 +145,7 @@ function toSections(name: string, role: StepRole, groups: RawGroup[], live: Phas
 }
 
 /** Nothing is being built before the build phase: the plan is still being written or approved. */
-const BEFORE_BUILD = new Set(['clarify', 'plan'])
+const BEFORE_BUILD = new Set(['plan'])
 
 /**
  * Whether the child has its worktree: before the launch there is none, and a removal on Windows may

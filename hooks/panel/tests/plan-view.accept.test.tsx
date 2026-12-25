@@ -17,14 +17,14 @@ async function open($: any, on: any, world: Parameters<typeof engine>[1] = {}) {
   return seen
 }
 
-test('A1: one row per stage with its glyph; done stages ticked, no word «fatta»', async ($, on) => {
+test('A1: one row per stage, its number and name alone: the bar says the state', async ($, on) => {
   await open($, on)
   for (const surface of SURFACES) {
     const ui = await $.ui.mount(PANE(surface))
     for (const id of ['repo', 'db', 'fb', 'sec', 'end']) expect(await ui.find({ key: `stage:${id}` })).toBeDefined()
-    expect((await ui.find({ key: 'stage:repo' }))?.text).toMatch(/✓\s*1\. Repository e struttura/)
-    expect((await ui.find({ key: 'stage:fb' }))?.text).toMatch(/●\s*3\. Frontend e backend in parallelo/)
-    expect((await ui.find({ key: 'stage:sec' }))?.text).toMatch(/○\s*4\. Controllo di sicurezza/)
+    expect((await ui.find({ key: 'stage:repo' }))?.text).toBe('1. Repository e struttura')
+    expect((await ui.find({ key: 'stage:fb' }))?.text).toMatch(/^3\. Frontend e backend/)
+    expect((await ui.find({ key: 'stage:sec' }))?.text).toBe('4. Controllo di sicurezza')
     expect(await ui.find({ text: /\bfatta\b/ })).toBeUndefined()
     if (surface === 'desktop') {
       expect(JSON.stringify(await ui.find({ key: 'bar:repo' }))).toContain('<path') // ticked circle
@@ -62,11 +62,11 @@ test('A2: the current stage starts open; a press toggles a stage', async ($, on)
   for (const surface of SURFACES) {
     const ui = await $.ui.mount(PANE(surface))
     expect(await ui.find({ text: /costruzione/ })).toBeDefined()
-    expect(await ui.find({ text: /^Contenuto$/ })).toBeUndefined() // the topics belong to the context phase
-    for (let i = 0; i < 2; i++) await ui.press({ key: 'phase-prev:fb' })
+    expect(await ui.find({ text: /^Contenuto$/ })).toBeUndefined() // the topics belong to the plan phase
+    await ui.press({ key: 'phase-prev:fb' })
     expect(await ui.find({ text: /^Contenuto$/ })).toBeDefined()
     expect(await ui.find({ text: /Area clienti/ })).toBeDefined()
-    for (let i = 0; i < 2; i++) await ui.press({ key: 'phase-next:fb' })
+    await ui.press({ key: 'phase-next:fb' })
     if (surface === 'desktop') expect(await ui.find({ key: 'rail:fb' })).toBeDefined()
     expect(await ui.find({ key: 'phase-next:repo' })).toBeUndefined()
     await ui.press({ key: 'stage:repo' })
@@ -80,25 +80,25 @@ test('A2: the current stage starts open; a press toggles a stage', async ($, on)
 test('A2: an open implementation stage shows notes, the decisions it wrote (3.8.0) and no «Come»', async ($, on) => {
   await open($, on)
   const ui = await $.ui.mount(PANE('terminal'))
-  expect(await ui.find({ text: /I file che contengono le decisioni/ })).toBeDefined() // 3.8.0: every stage shows the decisions it wrote
-  expect(await ui.find({ text: /Grafica: direzione «salone chiaro»/ })).toBeDefined()
+  expect(await ui.find({ text: /^Dove sono scritte$/ })).toBeDefined() // 3.8.0: every stage shows the decisions it wrote
+  expect(await ui.find({ text: /^Grafica: direzione «salone.*▸$/ })).toBeDefined()
   expect(await ui.find({ text: /^Come$/ })).toBeUndefined()
   expect(await ui.find({ text: /madre \+ 2 figlie/ })).toBeUndefined()
   expect(await ui.find({ text: /Provarlo anche sul telefono/ })).toBeDefined()
   await ui.unmount()
 })
 
-test('A2: a discussion stage lists the files holding its decisions; a press copies the full path', async ($, on) => {
-  const block = '### db-engine — Quale database usa il sito?\n- **Scelta:** SQLite\n- **Stage:** db\n'
+test('A2: a discussion stage lists the files holding its decisions; a press opens the page there', async ($, on) => {
+  const block = '---\ntitle: Il database\n---\n### db-engine — Quale database usa il sito?\n- **Scelta:** SQLite\n- **Stage:** db\n'
   const other = '### porte — Quali porte?\n- **Scelta:** 3001\n- **Stage:** fb\n'
   const seen = await open($, on, { files: { ...defaultFiles(), 'blueprint/decisions.md': undefined, 'blueprint/decisions/foundations/DB/DB.md': block, 'blueprint/decisions/contracts/API.md': other } })
   const ui = await $.ui.mount(PANE('terminal'))
   await ui.press({ key: 'stage:db' })
-  expect(await ui.find({ text: /^I file che contengono le decisioni di questa tappa sono:$/ })).toBeDefined()
-  expect((await ui.find({ key: 'decfile:db:0' }))?.text).toContain('blueprint/decisions/foundations/DB/DB.md')
+  expect((await ui.find({ key: 'decfile:db:0' }))?.text).toBe('Il database')
+  expect(await ui.find({ text: /^DB\.md$/ })).toBeDefined()
   expect(await ui.find({ key: 'decfile:db:1' })).toBeUndefined() // the other file holds another stage's decision
   await ui.press({ key: 'decfile:db:0' })
-  expect(seen.copies).toContain(`${MAIN}/blueprint/decisions/foundations/DB/DB.md`)
+  expect(seen.runs[0]!.slice(2)).toEqual([MAIN, '--at=decisions/foundations/DB/DB.md'])
   await ui.unmount()
 })
 
@@ -106,7 +106,7 @@ test('A2: a discussion stage with no decision yet says where they will go', asyn
   await open($, on)
   const ui = await $.ui.mount(PANE('terminal'))
   await ui.press({ key: 'stage:db' })
-  expect(await ui.find({ text: /nessuno ancora: le decisioni andranno in blueprint\/decisions\.md/ })).toBeDefined()
+  expect(await ui.find({ text: /nessuna ancora: le decisioni andranno in blueprint\/decisions\.md/ })).toBeDefined()
   await ui.unmount()
 })
 
@@ -115,6 +115,7 @@ test('A2: stopped at a phase that needs the user — «… · ferma» and «tocc
   for (const surface of SURFACES) {
     const ui = await $.ui.mount(PANE(surface))
     expect(await ui.find({ text: /controllo e pubblicazione · ferma/ })).toBeDefined()
+    expect(await ui.find({ key: 'phase-next:fb' })).toBeDefined()
     if (surface === 'desktop') expect(JSON.stringify(await ui.find({ key: 'pill:turn:fb' }))).toContain('tocca a te')
     else expect(await ui.find({ text: /tocca a te/ })).toBeDefined()
     await ui.unmount()
@@ -124,7 +125,7 @@ test('A2: stopped at a phase that needs the user — «… · ferma» and «tocc
 test('A2: no card, no decisions, no notes — no summary line, no decisions heading, «Note» stays', async ($, on) => {
   await open($, on, { files: { ...defaultFiles(), 'blueprint/context.md': undefined, 'blueprint/decisions.md': undefined, 'blueprint/notes.json': undefined } })
   const ui = await $.ui.mount(PANE('terminal'))
-  expect(await ui.find({ text: /I file che contengono le decisioni/ })).toBeUndefined()
+  expect(await ui.find({ text: /^Dove sono scritte$/ })).toBeUndefined()
   expect(await ui.find({ text: /ritmo|calma|Progetto ·/ })).toBeUndefined()
   expect(await ui.find({ text: /costruzione · in corso/ })).toBeDefined()
   expect(await ui.find({ text: /^Note$/ })).toBeDefined()
@@ -134,9 +135,9 @@ test('A2: no card, no decisions, no notes — no summary line, no decisions head
 test('A2: English labels when the language setting is English', async ($, on) => {
   await open($, on, { language: 'en' })
   const ui = await $.ui.mount(PANE('terminal'))
-  for (let i = 0; i < 2; i++) await ui.press({ key: 'phase-prev:fb' }) // the topics are in the context phase
+  await ui.press({ key: 'phase-prev:fb' }) // the topics are in the plan phase
   expect(await ui.find({ text: /^Content$/ })).toBeDefined()
-  expect(await ui.find({ text: /^context · done$/ })).toBeDefined()
+  expect(await ui.find({ text: /^plan · done$/ })).toBeDefined()
   expect(await ui.find({ text: /^Contenuto$/ })).toBeUndefined()
   await ui.unmount()
 })
@@ -225,8 +226,8 @@ test('the arrows under the rail move the view between the phases, without touchi
     for (let i = 0; i < 9; i++) await ui.press({ key: 'phase-next:fb' }) // past the last phase it stays there
     expect(await ui.find({ text: /^controllo e pubblicazione · da fare$/ })).toBeDefined()
     for (let i = 0; i < 9; i++) await ui.press({ key: 'phase-prev:fb' })
-    expect(await ui.find({ text: /^contesto · fatta$/ })).toBeDefined()
-    await ui.press({ key: 'phase-next:fb' }); await ui.press({ key: 'phase-next:fb' }) // back to «costruzione» for the next surface
+    expect(await ui.find({ text: /^piano · fatta$/ })).toBeDefined() // the context phase is not there
+    await ui.press({ key: 'phase-next:fb' }) // back to «costruzione» for the next surface
     await ui.unmount()
   }
   expect(seen.writes.filter(w => w.path.endsWith('plan.json'))).toEqual([])
@@ -240,13 +241,11 @@ test('the content follows the phase looked at: topics, plan, steps, tests, revie
   const go = async (key: string, times: number) => { for (let i = 0; i < times; i++) await ui.press({ key: `${key}:fb` }) }
   // costruzione: the steps with their ticks
   expect([await has(/^Passi$/), await has(/^│ ✓ 1\. Corsi\.$/), await has(/^Contenuto$/), await has(/Provarlo anche sul telefono/)]).toEqual([true, true, false, true])
-  await go('phase-prev', 1) // piano: the same steps as a plan, unticked, and the file to copy
-  expect([await has(/^Piano spiegato$/), await has(/^│ ○ 1\. Corsi\.$/), await has(/^Passi$/)]).toEqual([true, true, false])
+  await go('phase-prev', 1) // piano: the topics, then the same steps as a plan, unticked, and the file to copy
+  expect([await has(/^Contenuto$/), await has(/^Piano spiegato$/), await has(/^│ ○ 1\. Corsi\.$/), await has(/^Passi$/)]).toEqual([true, true, true, false])
   await ui.press({ key: 'plan-file:fb' })
   expect(seen.copies).toContain(`${MAIN}/blueprint/plans/fb.md`)
-  await go('phase-prev', 1) // contesto: the topics
-  expect([await has(/^Contenuto$/), await has(/^Piano spiegato$/)]).toEqual([true, false])
-  await go('phase-next', 3) // test: the «Test:» lines
+  await go('phase-next', 2) // test: the «Test:» lines
   expect([await has(/^Test$/), await has(/un corso chiuso non si prenota/), await has(/la reception crea un corso/)]).toEqual([true, true, false])
   await go('phase-next', 1) // revisione, not started yet: a line saying so, no «Finita quando:» lines
   expect([await has(/^La revisione non è ancora partita/), await has(/^Finita quando$/), await has(/la reception crea un corso/)]).toEqual([true, false, false])
@@ -260,23 +259,23 @@ test('a discussion: the topics in every phase, the decision files only in decisi
   await open($, on)
   const ui = await $.ui.mount(PANE('terminal'))
   await ui.press({ key: 'stage:db' }) // done: it opens on its last phase, the recap
-  expect(await ui.find({ text: /^I file che contengono le decisioni di questa tappa sono:$/ })).toBeDefined()
-  expect(await ui.find({ text: /^✓ Tabelle e campi$/ })).toBeDefined()
+  expect(await ui.find({ text: /^nessuna ancora/ })).toBeDefined()
+  expect(await ui.find({ text: /^Tabelle e campi$/ })).toBeDefined()
   await ui.press({ key: 'phase-prev:db' }); await ui.press({ key: 'phase-prev:db' }); await ui.press({ key: 'phase-prev:db' }) // proposta
-  expect(await ui.find({ key: 'decfile:db:0' })).toBeUndefined() // the open build stage «fb» shows its own (3.8.0)
-  expect(await ui.find({ text: /^✓ Tabelle e campi$/ })).toBeDefined()
+  expect(await ui.find({ text: /^nessuna ancora/ })).toBeUndefined()
+  expect(await ui.find({ text: /^Tabelle e campi$/ })).toBeDefined()
   await ui.unmount()
 })
 
-test('a finished implementation stage opens on its context phase, with its topics', async ($, on) => {
+test('a finished implementation stage opens on its last phase, with its topics', async ($, on) => {
   const done = JSON.parse(planJson())
   done.stages[2] = { ...done.stages[2], status: 'done', phase: 'integrate', topics: [{ name: 'Area admin', done: true }, { name: 'Area clienti', done: true }] }
   done.stages[3].status = 'in_progress'
   await open($, on, { files: { ...defaultFiles(), 'blueprint/plan.json': JSON.stringify(done) } })
   const ui = await $.ui.mount(PANE('terminal'))
   await ui.press({ key: 'stage:fb' })
-  expect(await ui.find({ text: /^contesto · fatta$/ })).toBeDefined()
-  expect(await ui.find({ text: /^✓ Area clienti$/ })).toBeDefined()
+  expect(await ui.find({ text: /^controllo e pubblicazione · fatta$/ })).toBeDefined()
+  expect(await ui.find({ text: /^Area clienti$/ })).toBeDefined()
   await ui.unmount()
 })
 
@@ -319,9 +318,10 @@ test('Legenda: the third tab lists every stage type with its phases, and explain
     await ui.press({ key: 'tab:legenda' })
     expect(await ui.find({ text: /^Le tappe e le loro fasi$/ })).toBeDefined()
     for (const type of ['discussione', 'implementazione', 'consegna', 'attività breve']) expect(await ui.find({ text: new RegExp(`^${type} — `) })).toBeDefined()
-    expect(await ui.find({ text: /3\. scelta · tocca a te — / })).toBeDefined() // a phase that needs the user, read from loops.json
-    expect(await ui.find({ text: /3\. prova generale · facoltativa — / })).toBeDefined() // an optional one (in the test's loops it does not need the user)
-    expect(await ui.find({ text: /5\. rilettura — Claude ti rilegge domanda, scelta e l’opzione scartata più vicina/ })).toBeDefined()
+    expect(await ui.find({ text: /2\. scelta · tocca a te — / })).toBeDefined() // a phase that needs the user, read from loops.json
+    expect(await ui.find({ text: /2\. prova generale · facoltativa — / })).toBeDefined() // an optional one (in the test's loops it does not need the user)
+    expect(await ui.find({ text: /4\. rilettura — Claude ti rilegge domanda, scelta e l’opzione scartata più vicina/ })).toBeDefined()
+    expect(await ui.find({ text: /contesto —/ })).toBeUndefined() // Claude's own: the panel does not show it
     expect(await ui.find({ text: /Come funziona Sessioni/ })).toBeDefined()
     expect(await ui.find({ text: /Le fasi si ripetono per ogni argomento/ })).toBeDefined()
     await ui.press({ key: 'tab:piano' })

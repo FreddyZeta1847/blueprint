@@ -13,7 +13,7 @@ const { spawnSync, execSync } = require('child_process');
 const { makeProject, makeWorktree, write, cleanup } = require('./helpers');
 const { main, pluginCli } = require('../../reader/cli');
 const { openCommand, openPage } = require('../../reader/open');
-const { pageDir } = require('../../reader/state');
+const { isStale, pageDir } = require('../../reader/state');
 
 test.after(cleanup);
 
@@ -55,6 +55,19 @@ test('with a folder, relative or not, with spaces and accents', async () => {
   const dir = project('Città & prova');
   assert.deepEqual((await run([dir], ROOT)).opened, [pageOf(dir)]);
   assert.deepEqual((await run(['Città & prova'], path.dirname(dir))).opened, [pageOf(dir)]);
+});
+
+test('--at opens the page at a file, on a line, through a page that only goes there', async () => {
+  const dir = project();
+  const r = await run([dir, '--at=decisions/a b&"c"<x>.md:12'], ROOT);
+  const jump = path.join(pageDir(dir), 'go.html');
+  assert.deepEqual([r.code, r.opened], [0, [jump]]);
+  const target = 'index.html#decisions%2Fa%20b%26%22c%22%3Cx%3E.md&amp;l=12';
+  assert.deepEqual([...fs.readFileSync(jump, 'utf8').matchAll(/(?:url=|href=")([^"]*)"/g)].map((m) => m[1]), [target, target]);
+  await run([dir, '--at=decisions/x.md'], ROOT);
+  assert.ok(!fs.readFileSync(jump, 'utf8').includes('&amp;l='));
+  assert.equal(isStale(dir), false, 'the place asked for is no part of the page');
+  assert.equal((await run([dir], ROOT)).code, 0);
 });
 
 test('from a worktree without its own folder: the main project', async () => {

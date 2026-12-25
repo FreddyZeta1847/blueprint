@@ -243,6 +243,49 @@ test('a choice that changes without a new Changed line, or a Stage rewritten, is
   assert.doesNotMatch(say(at('Azure Functions', '- **Tappa:** migrazione\n- **Cambiata:** migrazione (2026-12-03) — prima Container Apps\n- **Argomento:** Hosting\n')), /CHANGE CHECK/, 'same choice, only the topic added');
 });
 
+test('a new decision needs its words for people; telling one better is no change of it (3.11.0)', () => {
+  const { dir, vault } = makeProject();
+  registry(vault, ['db-engine', 'backup']);
+  write(path.join(dir, 'blueprint', 'plan.json'), JSON.stringify({ version: 3, project: 'x', stages: [{ id: 'basi', name: 'Basi', type: 'discussion', status: 'todo', topics: [{ name: 'Dati', done: false }] }] }));
+  const file = path.join(vault, 'foundations', 'DB', 'DB.md');
+  const said = (words, choice = 'PostgreSQL') => `---\ntags: [foundation]\n---\n# DB\n\n${block({ id: 'db-engine', choice, by: `user (${new Date().toISOString().slice(0, 10)}, a voce)` }).trimEnd()}\n- **Stage:** basi\n${words}`;
+  const run = (text) => contextOf(runHook('file-watcher.js', writePayload(dir, write(file, text))));
+  assert.match(run(said('')), /WORDS CHECK[^]*db-engine[^]*Title/);
+  assert.doesNotMatch(run(said('- **Topic:** Dati\n')), /WORDS CHECK/, 'one already there keeps what it has');
+  const audit = read(path.join(vault, '_audit.md'));
+  assert.equal(run(said('- **Topic:** Dati\n- **Titolo:** Un solo archivio\n- **In breve:** Tutto in un posto.\n- **In più:** Niente copie.\n- **Importante:** sì\n')), '');
+  assert.equal(read(path.join(vault, '_audit.md')), audit);
+  assert.match(run(said('- **Topic:** Dati\n- **Titolo:** Un solo archivio\n- **In breve:** Tutto in un posto.\n- **Changed:** basi (2026-12-01) — before PostgreSQL\n', 'SQLite')), /WORDS CHECK[^]*still say it/);
+  assert.doesNotMatch(run('---\ntags: [foundation]\n---\n# DB\n\n### Note varie\n- **Important:** ricordarsi di questo\n'), /UNREADABLE/, 'a common word is no decision');
+});
+
+test('decisions of the past are not asked for their words when the index is new, as in a fresh clone (3.11.0, review round 1)', () => {
+  const { dir, vault } = makeProject();
+  registry(vault, ['old-one', 'undated', 'new-one', 'late-one']);
+  write(path.join(dir, 'blueprint', 'plan.json'), JSON.stringify({ version: 3, project: 'x', stages: [{ id: 'basi', name: 'Basi', type: 'discussion', status: 'todo', topics: [{ name: 'Dati', done: false }] }] }));
+  const today = new Date().toISOString().slice(0, 10);
+  const at = (id, date) => block({ id, choice: `x ${id}`, by: date ? `user (${date})` : 'user' }) + '- **Stage:** basi\n';
+  const run = (area, text) => contextOf(runHook('file-watcher.js', writePayload(dir, write(path.join(vault, 'foundations', area, `${area}.md`), text))));
+  const ctx = run('DB', at('old-one', '2026-01-10') + at('undated') + at('new-one', today));
+  assert.match(ctx, /`new-one` has no \*\*Title/);
+  assert.doesNotMatch(ctx, /`(old-one|undated)` has no \*\*Title/);
+  // with an index, a new block is new whatever its date; the same ids in a renamed folder are not
+  assert.match(run('CLOUD', at('late-one', '2026-01-10')), /`late-one` has no \*\*Title/);
+  fs.renameSync(path.join(vault, 'foundations', 'CLOUD'), path.join(vault, 'foundations', 'HOSTING'));
+  assert.doesNotMatch(run('HOSTING', at('late-one', '2026-01-10')), /WORDS CHECK/);
+  assert.doesNotMatch(run('NET', at('late-one', '2026-01-10')), /WORDS CHECK/, 'moved in two writes: copied first');
+  write(path.join(vault, '_index', 'decisions.json'), '{ broken');
+  assert.doesNotMatch(run('HOSTING', at('late-one', '2026-01-10') + ' '), /`late-one` has no \*\*Title/, 'an index that cannot be read is no index');
+});
+
+test('the topics of a stage in progress without a sentence are told, those of the others never (3.11.0)', () => {
+  const { dir } = makeProject();
+  const stage = (id, status, topic) => ({ id, name: id, type: 'discussion', status, topics: [{ name: 'Dati', done: status === 'done', ...topic }] });
+  const run = (stages) => contextOf(runHook('file-watcher.js', writePayload(dir, write(path.join(dir, 'blueprint', 'plan.json'), JSON.stringify({ version: 3, project: 'x', stages })))));
+  assert.match(run([stage('basi', 'in_progress', {})]), /«basi»: no "text" on «Dati»/);
+  assert.doesNotMatch(run([stage('basi', 'in_progress', { text: 'Dove stanno i dati.' }), stage('a', 'done', {}), stage('b', 'todo', {})]), /no "text"/);
+});
+
 test('malformed or empty stdin never breaks the session', () => {
   for (const raw of ['', 'not json', '﻿{"tool_input":']) {
     const res = runHook('file-watcher.js', null, { raw });

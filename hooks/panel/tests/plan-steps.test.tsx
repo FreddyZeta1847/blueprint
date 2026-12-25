@@ -217,7 +217,7 @@ test('the launched child has finished and the other is not launched yet: the mai
 })
 
 test('before the build phase no step is in progress: the now card names the phase (3.6.4)', async ($, on) => {
-  for (const phase of ['clarify', 'plan', 'build']) {
+  for (const phase of ['plan', 'build']) {
     const stage: any = { id: 'fb', type: 'implementation', status: 'in_progress', phase, phases: [], waitingOn: [], independentParts: ['Area admin', 'Area clienti'] }
     const fs = { read: async (p: string) => { if (p !== `${MAIN}/blueprint/plans/fb.md`) throw new Error('ENOENT'); return PREP }, list: async () => { throw new Error('ENOENT') } }
     const live = (await readSteps({ fs }, MAIN, stage)).flatMap(s => s.steps).filter(s => s.state === 'running').map(s => s.text)

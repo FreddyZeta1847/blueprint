@@ -3,8 +3,9 @@
  * The `blueprint-reader` command: makes the page that reads a project's blueprint/ folder and opens
  * it in the browser. No Claude, no tokens, no dependencies.
  *
- *   blueprint-reader [folder] [--no-open] [--help]
+ *   blueprint-reader [folder] [--at=<file>[:<line>]] [--no-open] [--help]
  *
+ * `--at` opens the page at a file of blueprint/, on one of its lines.
  * Without a folder it starts where you are and climbs to the project. It prints the page's path on
  * stdout and ends with 0; 1 when there is no project or the page cannot be made or opened; 2 for a
  * wrong folder or option. The panel's button runs this same file.
@@ -15,23 +16,23 @@ const fs = require('fs');
 const path = require('path');
 const { configDir } = require('../hooks/lib/common');
 const { findProject, langOf } = require('./project');
-const { buildPage } = require('./build');
+const { buildPage, writeJump } = require('./build');
 const { openPage } = require('./open');
 const { word } = require('./words');
 
 const oneLine = (e) => String((e && e.message) || e).split('\n')[0];
 const isFolder = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
 
-/** { folder, noOpen, help } or { wrong: [words key, vars] }. */
+/** { folder, noOpen, help, at } or { wrong: [words key, vars] }. */
 function readArgs(argv, cwd) {
   const options = argv.filter((a) => a.startsWith('-'));
   const folders = argv.filter((a) => !a.startsWith('-'));
-  const unknown = options.find((o) => !['--no-open', '--help', '-h'].includes(o)) || folders[1];
+  const unknown = options.find((o) => !['--no-open', '--help', '-h'].includes(o) && !/^--at=[^]/.test(o)) || folders[1];
   if (unknown) return { wrong: ['badOption', { option: unknown }] };
   const folder = path.resolve(cwd, folders[0] || '.');
   const help = options.includes('--help') || options.includes('-h');
   if (!help && !isFolder(folder)) return { wrong: ['noFolder', { dir: folder }] };
-  return { folder, help, noOpen: options.includes('--no-open') };
+  return { folder, help, noOpen: options.includes('--no-open'), at: (options.find((o) => o.startsWith('--at=')) || '').slice(5) };
 }
 
 async function main(argv, { cwd = process.cwd(), open = openPage, out = console.log, err = console.error } = {}) {
@@ -43,7 +44,10 @@ async function main(argv, { cwd = process.cwd(), open = openPage, out = console.
   if (args.help) { out(say('help')); return 0; }
   if (!projectDir) { err(say('noProject', { dir: args.folder })); return 1; }
   let file;
-  try { ({ file } = buildPage(projectDir, { lang })); } catch (e) { err(say('failed', { why: oneLine(e) })); return 1; }
+  try {
+    ({ file } = buildPage(projectDir, { lang }));
+    if (args.at) file = writeJump(projectDir, args.at);
+  } catch (e) { err(say('failed', { why: oneLine(e) })); return 1; }
   out(file);
   if (args.noOpen || await open(file)) return 0;
   err(say('notOpened'));

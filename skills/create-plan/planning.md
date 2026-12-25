@@ -90,6 +90,10 @@ language (in Italian: *argomenti*).
   delivery phases (prepare → rehearse → deliver → feedback), not topics. A demo's topics are what is
   shown ("Booking flow", "Admin area"), or there are none.
 - When a stage has `independent_parts`, each part is also a topic with the same name.
+- **Each topic has a `text`**, one sentence of at most 110 characters shown under it in the panel: what
+  it is about while the work is ahead, how it ended once it is done. Both are for someone who did not
+  follow the work: no file names, commands, versions, nor words born in this project that nobody explained. A name that has to be
+  long or technical (a part's, for example) gets a short `title` too, shown in its place.
 
 ## 4. Propose and discuss
 
@@ -132,8 +136,8 @@ Show the plan in chat in plain words, one block per stage. Example:
       "type": "discussion",
       "status": "todo",
       "topics": [
-        { "name": "Stack and hosting", "done": false },
-        { "name": "API contract between frontend and backend", "done": false }
+        { "name": "Stack and hosting", "text": "What the site is made with, and who keeps it online.", "done": false },
+        { "name": "API contract between frontend and backend", "title": "How the parts talk", "text": "What the pages ask the server, and what it answers.", "done": false }
       ]
     },
     {
@@ -165,7 +169,7 @@ Show the plan in chat in plain words, one block per stage. Example:
 - A stage not open yet has no `phase`, no `how`, no `skipped`: those are set when it opens (§7).
 - `topics` (see "Topics" in §3): required, at least one, in discussion stages;
   optional in implementation, delivery and quick task stages (the parts to do, when there are
-  several). Each topic is `{ "name", "done" }`; `phase` and `postponed` are added while the stage
+  several). Each topic is `{ "name", "text", "done" }`, with `title` when needed; `phase` and `postponed` are added while the stage
   runs (§7).
 - Only the main session writes this file, with `Write` or `Edit` — never with the shell
   (`cat >`, `printf >`, heredocs): the hooks check only Write and Edit. The same holds for every

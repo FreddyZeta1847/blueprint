@@ -94,11 +94,15 @@ tags: [details]
 Two-way decisions Claude made on its own. Any of them can be promoted to a user decision.
 
 ### db-connection-pool — How large is the connection pool?
+- **Title:** Ten connections at a time
+- **In short:** Up to ten requests can use the database at the same moment.
+- **More:** The others wait a moment. The number is a setting: it can grow with the visitors.
 - **Choice:** 10
 - **Reversibility:** two-way
 - **Decided by:** claude (2026-11-04)
 - **Why:** default for the expected load
 - **Stage:** foundations
+- **Topic:** Database
 ```
 
 ### `contracts/NAME.md`

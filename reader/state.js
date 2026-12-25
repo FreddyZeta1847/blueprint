@@ -1,6 +1,6 @@
 /*
  * Where the reader's page of a project is, and what is remembered of it.
- * - pageDir: <project>/blueprint/reader/, with index.html, stamp.svg, a .gitignore that keeps them all
+ * - pageDir: <project>/blueprint/reader/, with index.html, stamp.svg, go.html, a .gitignore that keeps them all
  *   out of git, and .id. A cloned project could hold anything there: what is there is written again
  *   before it is opened, and a link is never followed (dropLinks, oddPlace); files that are not the reader's stop it (foreign).
  * - readerDir: a folder of the person's, <Claude Code's folder>/blueprint/reader/<key>/. It holds
@@ -31,6 +31,7 @@ function readerDir(projectDir) {
 const stateFile = (projectDir) => path.join(readerDir(projectDir), 'state.json');
 const pageDir = (projectDir) => path.join(projectDir, 'blueprint', 'reader');
 const PAGE = ['index.html', 'stamp.svg'];
+const JUMP = 'go.html'; // where the page was last asked to open: no part of its fingerprint
 const isLinked = (projectDir) => fs.lstatSync(path.join(projectDir, 'blueprint')).isSymbolicLink();
 
 /** What blueprint/reader is, when it is not a folder of the project's own; nothing when it is fine or missing. */
@@ -50,8 +51,8 @@ function foreign(projectDir) {
   const dir = pageDir(projectDir);
   const text = (name) => { try { return fs.readFileSync(path.join(dir, name), 'utf8'); } catch { return null; } };
   const names = (() => { try { return fs.readdirSync(dir); } catch { return []; } })();
-  const odd = names.find((n) => !['.gitignore', '.id', ...PAGE, ...SYSTEM].includes(n) && !n.endsWith('.tmp'))
-    || (text('index.html') !== null && !text('index.html').slice(0, 400).includes(MARK) && 'index.html')
+  const odd = names.find((n) => !['.gitignore', '.id', ...PAGE, JUMP, ...SYSTEM].includes(n) && !n.endsWith('.tmp'))
+    || ['index.html', JUMP].find((n) => text(n) !== null && !text(n).slice(0, 400).includes(MARK))
     || (text('.gitignore') !== null && text('.gitignore').trim() !== '*' && '.gitignore')
     || (text('stamp.svg') !== null && !STAMP.test(text('stamp.svg')) && 'stamp.svg');
   return odd ? `blueprint/reader holds files that are not the reader's (${odd}): move them, then ask again` : '';
@@ -59,7 +60,7 @@ function foreign(projectDir) {
 
 /** A file of the page that is a link would send what is written somewhere else. */
 function dropLinks(projectDir) {
-  for (const name of ['.gitignore', '.id', ...PAGE]) {
+  for (const name of ['.gitignore', '.id', ...PAGE, JUMP]) {
     const file = path.join(pageDir(projectDir), name);
     const stat = fs.lstatSync(file, { throwIfNoEntry: false });
     if (stat && stat.isSymbolicLink()) fs.unlinkSync(file);
@@ -147,4 +148,4 @@ function isStale(projectDir) {
   return readState(stateFile(projectDir)).seen !== withPage(projectDir, sourceMark(projectDir));
 }
 
-module.exports = { foreign, isStale, saveMade, saveAsked, saveTried, sourceMark, stateFile, pageDir, readerDir, isLinked, oddPlace, dropLinks, dropOldPage, writeWhole };
+module.exports = { MARK, foreign, isStale, saveMade, saveAsked, saveTried, sourceMark, stateFile, pageDir, readerDir, isLinked, oddPlace, dropLinks, dropOldPage, writeWhole };

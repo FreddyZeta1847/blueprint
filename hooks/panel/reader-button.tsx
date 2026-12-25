@@ -6,9 +6,10 @@
 import type { ViewCtx } from './types'
 import { tr } from './text'
 
-async function openReader($: any, ctx: ViewCtx): Promise<void> {
+/** `at`: where the page opens, `<path in blueprint/>` or `<path>:<line>`. */
+export async function openReader($: any, ctx: ViewCtx, at?: string): Promise<void> {
   // from the plugin's folder: on Windows a node.exe left in the project's one would run instead
-  const why = await $.process.run(['node', `${$.plugin.root}/reader/cli.js`, ctx.main], { cwd: $.plugin.root, timeoutMs: 20_000 })
+  const why = await $.process.run(['node', `${$.plugin.root}/reader/cli.js`, ctx.main, ...(at ? [`--at=${at}`] : [])], { cwd: $.plugin.root, timeoutMs: 20_000 })
     .then((r: any) => (r.exitCode === 0 ? '' : String(r.stderr ?? '').trim() || `${r.exitCode}`), (e: unknown) => String((e as any)?.message ?? e))
   const line = String(why).split('\n')[0]!.slice(0, 160)
   await $.ui.toast(line ? tr(ctx.lang, 'readerFailed', { why: line }) : tr(ctx.lang, 'readerOpened'))

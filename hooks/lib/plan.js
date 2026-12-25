@@ -79,6 +79,7 @@ const isPhaseName = (name, loop) => loop.phases.some((p) => p.id.replace(/_/g, '
 
 function checkTopic(stage, topic, loop, deny) {
   if (topic.postponed !== undefined && !nonEmpty(topic.postponed)) deny.push(`rule 1: topic "${topic.name}" of ${label(stage)}: "postponed" must be the reason, as non-empty text.`);
+  for (const key of ['title', 'text']) if (topic[key] !== undefined && !nonEmpty(topic[key])) deny.push(`rule 1: topic "${topic.name}" of ${label(stage)}: "${key}" must be non-empty text.`);
   if (isPhaseName(topic.name, loop)) deny.push(`rule 1: stage ${label(stage)}: "${topic.name}" is a ${stage.type} phase, not a topic; phases come from the loop, topics are what the stage is about.`);
   if (topic.phase === undefined) return;
   if (loop.cycle !== 'per_step') deny.push(`rule 2: stage ${label(stage)} is ${stage.type} (one phase per stage): put "phase" on the stage, not on topic "${topic.name}".`);
@@ -255,13 +256,16 @@ function checkDone(stage, before, loop, deny) {
 
 // ---------------------------------------------------------------- rules 5 + 6 and the entry point
 
+/** A stage without the words its topics are told with: telling them better changes nothing that was done. */
+const withoutWords = (stage) => (Array.isArray(stage.topics) ? { ...stage, topics: stage.topics.map((t) => (isObject(t) ? { ...t, title: undefined, text: undefined } : t)) } : stage);
+
 function checkHistory(next, previous, ask, deny) {
   const nextById = new Map(next.stages.map((s) => [s.id, s]));
   for (const old of previous.values()) {
     if (old.status !== 'done') continue;
     const now = nextById.get(old.id);
     if (!now) ask.push(`rule 5: stage ${label(old)} is done and would be removed. Done stages change only on the user's explicit request.`);
-    else if (canonical(now) !== canonical(old)) ask.push(`rule 5: stage ${label(old)} is done and would be changed. Done stages change only on the user's explicit request.`);
+    else if (canonical(withoutWords(now)) !== canonical(withoutWords(old))) ask.push(`rule 5: stage ${label(old)} is done and would be changed. Done stages change only on the user's explicit request.`);
   }
   for (const stage of next.stages) {
     if (stage.status === 'done' && !previous.has(stage.id)) {
