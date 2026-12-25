@@ -147,6 +147,18 @@ function wantedView(args: string): PanelView | null {
 }
 
 /**
+ * An Svg inside a Box that keeps its room. At every redraw the desktop moves the images from the old
+ * drawing to the new one: for an instant the old one is without them, and if their room went too the
+ * view would be pushed up, again and again while the user scrolls. A Box is measured in cells: a row
+ * is 20 px, a column about 7.5. A wide bar keeps its height only, so it can shrink with the pane.
+ */
+function roomFor(el: any, props: any): any {
+  const { width, height } = props
+  const wide = width > 100
+  return el.Box({ height: height / 20, ...(wide ? {} : { width: width / 7.5, flexShrink: 0 }), children: el.Svg(props) })
+}
+
+/**
  * The elements a drawing uses, each noting its own props and text (handlers left out, nested elements
  * note themselves). Without `el` nothing is built: a Button built outside a drawing would leave its
  * handler in memory at every refresh.
@@ -155,7 +167,7 @@ function noted(notes: string[], el?: any): any {
   const own = (key: string, value: any) => key === 'children' ? [value].flat(9).filter(c => typeof c !== 'object') : value
   const tag = (name: string) => (props: any) => {
     notes.push(`${name} ${JSON.stringify(props, own)}`)
-    return el ? el[name](props) : null
+    return !el ? null : name === 'Svg' ? roomFor(el, props) : el[name](props)
   }
   return Object.fromEntries(['Box', 'Text', 'Svg', 'Button', 'Input'].map(name => [name, tag(name)]))
 }

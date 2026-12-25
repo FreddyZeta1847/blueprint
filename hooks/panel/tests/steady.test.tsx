@@ -1,8 +1,8 @@
 /*
  * The panel stays still while the user reads it. The desktop replaces the whole drawing on every
- * redraw, so three things must hold: no redraw when nothing changed, every Svg says its size (one
- * that does not is 0 px high until it loads, and the view is pushed up), and the «Adesso» card has
- * the same number of rows whatever tool is running.
+ * redraw, and for an instant takes the images away, so four things must hold: no redraw when nothing
+ * changed, every Svg says its size, every Svg sits in a Box that keeps its room without it (or the
+ * view is pushed up), and the «Adesso» card has the same number of rows whatever tool is running.
  * Run: claude plugin test .   (from the repository root)
  */
 import { expect, test } from 'claude-code/testing'
@@ -65,6 +65,25 @@ test('every Svg of the three views says its width and height', async ($, on) => 
   await ui.unmount()
 })
 
+/** The Svgs whose room on the page depends on the image: not in a Box as high (and, when narrow, as wide) as them. */
+async function roomless(ui: any): Promise<string[]> {
+  const boxes = await ui.findAll({ type: 'Box' })
+  const kept = boxes.flatMap((b: any) => (b.children ?? []).filter((c: any) => c?.type === 'Svg' && b.props.height === c.props.height / 20 && (c.props.width > 100 || (b.props.width === c.props.width / 7.5 && b.props.flexShrink === 0))))
+  const svgs = await ui.findAll({ type: 'Svg' })
+  expect(svgs.length).toBeGreaterThan(0)
+  return kept.length === svgs.length ? [] : [`${svgs.length - kept.length} of ${svgs.length}`]
+}
+
+test('every Svg sits in a Box that keeps its room when the image is taken away', async ($, on) => {
+  await start($, on)
+  const ui = await $.ui.mount(PANE('desktop'))
+  for (const tab of ['piano', 'sessioni', 'legenda']) {
+    await ui.press({ key: `tab:${tab}` })
+    expect(await roomless(ui)).toEqual([])
+  }
+  await ui.unmount()
+})
+
 test('the Svgs of the test and review phases and of the decisions say their size too', async ($, on) => {
   const at = '2026-11-16T09:00:00.000Z'
   const seen = await start($, on, {
@@ -76,10 +95,12 @@ test('the Svgs of the test and review phases and of the decisions say their size
   const ui = await $.ui.mount(PANE('desktop'))
   expect(await ui.find({ text: /2.*3/ })).toBeDefined()
   expect(await unsized(ui)).toEqual([])
+  expect(await roomless(ui)).toEqual([])
   seen.files['blueprint/plan.json'] = planJson({ phase: 'review' })
   await seen.clock.advance(5000)
   expect(await ui.find({ text: /^Un problema$/ })).toBeDefined()
   expect(await unsized(ui)).toEqual([])
+  expect(await roomless(ui)).toEqual([])
   await ui.unmount()
 })
 

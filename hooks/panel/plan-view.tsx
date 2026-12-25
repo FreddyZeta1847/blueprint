@@ -130,7 +130,7 @@ function Topics(ctx: ViewCtx, stage: StageModel) {
             {t.text && <Text dimColor wrap="wrap">{t.text}</Text>}
           </Box>
           {stage.type !== 'discussion' ? null : hasSvg(ctx)
-            ? Keyed(ctx, `topic:${stage.id}:${i}`, <Svg {...sized(topicRailSvg(rail(t)))} alt={rail(t).map(s => GLYPH[s]).join('')} />)
+            ? <Box key={`topic:${stage.id}:${i}`} alignSelf="center"><Svg {...sized(topicRailSvg(rail(t)))} alt={rail(t).map(s => GLYPH[s]).join('')} /></Box>
             : <Text dimColor>{rail(t).map(s => GLYPH[s]).join('')}</Text>}
         </Box>
       ))}
