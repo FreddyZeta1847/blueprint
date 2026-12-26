@@ -155,9 +155,8 @@ test('the mod\'s way in answers JSON, for a refusal too', () => {
 });
 
 test('a project still in Markdown is read as it is, and never written', () => {
-  const dir = makeOld();
-  const home = { dir };
+  const home = homeOf(makeOld());
   assert.match(read(home, {}), /still keeps its data in Markdown/);
-  assert.match(read(home, { what: 'decisions' }), /\w/);
-  assert.equal(fs.existsSync(path.join(dir, 'blueprint', 'decisions.json')), false);
+  assert.doesNotMatch(read(home, { what: 'decisions' }), /No decision|none yet/);
+  assert.equal(files.isStore(home.dir), false);
 });

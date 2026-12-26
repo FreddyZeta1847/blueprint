@@ -215,6 +215,7 @@ function putStage(data, input, ok) {
     if (!old) refuse(`There is no stage «${input.id}» to take out.`);
     if (old.status !== 'todo' && old.status !== 'postponed' && !ok) refuse(`Not removed: «${old.name}» was already worked on. Ask the user; with their yes, do it again with ok: true.`);
     data.plan.stages = data.plan.stages.filter((s) => s !== old);
+    data.stages[input.id] = { ...data.stages[input.id], removed: { name: old.name, type: old.type, date: today(), ...(input.because && { why: input.because }) } };
     return `Removed from the plan: ${input.id}. Its file and its decisions stay.`;
   }
   const { before, after, ...given } = input;
@@ -285,7 +286,8 @@ function saveDecision(data, input, opts) {
   const isChange = old && !same(old.choice, whole.choice);
   if (isChange) {
     if (!because) refuse(`Not saved: the choice of «${given.id}» changes. Say why in "because"; the old one is kept by itself.`);
-    whole.changes = [...(old.changes || []), { ...(stage && { stage }), date: today(), by: whole.by, before: old.choice, ...(!same(old.why, whole.why) && !isEmpty(old.why) && { before_why: old.why }), why: because }];
+    whole.changes = [...(old.changes || []), { ...(stage && { stage }), date: today(), by: whole.by, before: old.choice, ...(old.by && { before_by: old.by }), ...(old.date && { before_date: old.date }), ...(!same(old.why, whole.why) && !isEmpty(old.why) && { before_why: old.why }), why: because }];
+    whole.date = given.date || today();
     delete whole.retired;
   }
   const notes = notesOn(data, whole, old);

@@ -172,6 +172,7 @@ const stage = {
     where: line('the id of that stage or decision'),
     answer: text('what was done about it, or why not'),
   }, 'what they said, and where each comment went', { ...delivering, key: 'text' }),
+  removed: { type: 'record', auto: true, words: 'it was taken out of the plan; this file keeps what it held', fields: { name: line('its name'), type: one(STAGE_TYPES, 'its type'), date: date('when'), why: text('why') } },
   notes: NOTES,
 };
 
@@ -275,7 +276,7 @@ const decision = {
   hard: bool('hard or expensive to change later. Then the user decides it, never Claude', need),
   change_cost: text('what changing it later would mean, or why it is easy'),
   by: one(DECIDERS, 'who decided', need),
-  date: date('when; today if you leave it out'),
+  date: date('when what holds now was chosen; today if you leave it out'),
   stage: ref('stage', 'the stage where it was born; the one in progress if you leave it out'),
   topic: line('the topic it belongs to, in a few plain words'),
   changes: many({
@@ -283,6 +284,8 @@ const decision = {
     date: date('when'),
     by: one(DECIDERS, 'who changed it'),
     before: text('the choice before this change', need),
+    before_by: one(DECIDERS, 'who had chosen it'),
+    before_date: date('when it had been chosen'),
     before_why: text('why it had been chosen'),
     why: text('why it changed'),
   }, 'every time the choice changed, oldest first', auto),
