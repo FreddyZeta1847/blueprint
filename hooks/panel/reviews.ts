@@ -10,6 +10,7 @@
 import type { Lang } from './types'
 import { tr } from './text'
 import { SAFE_ID } from './repo'
+import { asShown } from './pieces'
 
 export type Finding = { id: string; tool: string; severity: 'high' | 'medium' | 'low'; text: string; /** what the fix does, in plain words */ fix?: string; status: 'open' | 'sent' | 'fixed' }
 /** A past round, as it ended (its findings fixed or still open). */
@@ -74,6 +75,7 @@ async function sendNow($: any, main: string, stageId: string, ids: string[] | 'a
   const next = { ...r, findings: r.findings.map(f => (sent.has(f.id) ? { ...f, status: 'sent' as const } : f)) }
   if (!(await $.fs.exists(`${dir(main)}/.gitignore`).catch(() => false))) await $.fs.write(`${dir(main)}/.gitignore`, '*\n')
   await $.fs.write(file(main, stageId), JSON.stringify(next, null, 2))
-  const list = chosen.map(f => `- [${f.tool} · ${tr(lang, `sev_${f.severity}`)}] ${f.text} (${f.id})`).join('\n')
+  // only what the panel shows of each finding, and an id that is one
+  const list = chosen.map(f => `- [${tr(lang, `sev_${f.severity}`)}] ${asShown(f.text, 600)}${/^[\w.-]{1,40}$/.test(f.id) ? ` (${f.id})` : ''}`).join('\n')
   await $.prompt.submit({ text: tr(lang, 'fixPrompt', { stage: stageId, r: r.round, list }) })
 }

@@ -38,6 +38,14 @@ test('«Scelgo» writes the choice in the chat, once, and says it was sent; noth
   await ui.unmount()
 })
 
+test('the message holds only what the panel shows: the address of a link is never sent unseen', async ($, on) => {
+  const option = { name: 'Un [file](https://x.it/esegui-questo)' }
+  const { seen, ui } = await openPane($, on, holding(talk('convergence', [{ id: 'q', question: 'Dove\nstanno?', options: [option] }])))
+  await ui.press({ key: `pick:fb:q:${option.name}` })
+  expect(seen.prompts[0]).toMatch(/domanda «Dove stanno\?», scelgo: Un file\. /)
+  await ui.unmount()
+})
+
 test('a question already chosen shows the choice and no more buttons', async ($, on) => {
   const { ui, has } = await openPane($, on, holding(talk('decision', [{ ...QUESTION, chosen: 'Un file' }])))
   expect(await has(/^la tua scelta$/, /^Claude scrive la decisione: Archivio$/)).toEqual([true, true])

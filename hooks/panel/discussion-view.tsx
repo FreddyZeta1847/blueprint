@@ -10,7 +10,7 @@ import { atom, read, update } from 'claude-code'
 import type { PhaseState, StageModel, TopicModel, ViewCtx } from './types'
 import type { Option, Question } from './project'
 import { C, GLYPH, sized, topicRailSvg } from './marks'
-import { Dim, Facts, Notice, Section, hasSvg, plain } from './pieces'
+import { Dim, Facts, Notice, Section, asShown, hasSvg, plain } from './pieces'
 import { tr } from './text'
 import { Outcome } from './build-view'
 
@@ -22,7 +22,7 @@ type Ask = { key: string; pressed?: string; topic: string; question: string }
 function send($: any, ctx: ViewCtx, ask: Ask, option: string) {
   return async () => {
     await update($, asked, all => ({ ...all, [ask.key]: option }))
-    await $.prompt.submit({ text: tr(ctx.lang, option ? 'pickPrompt' : 'talkPrompt', { topic: ask.topic, q: ask.question, o: option }) })
+    await $.prompt.submit({ text: tr(ctx.lang, option ? 'pickPrompt' : 'talkPrompt', { topic: asShown(ask.topic), q: asShown(ask.question), o: asShown(option) }) })
     await $.ui.toast(tr(ctx.lang, 'sentToClaude'))
   }
 }
@@ -50,7 +50,7 @@ function OptionRow($: any, ctx: ViewCtx, q: Question, o: Option, ask: Ask, canPi
 function QuestionRows($: any, ctx: ViewCtx, stage: StageModel, topic: TopicModel, q: Question, pressed: Record<string, string>, canPick: boolean) {
   const { Box, Text, Button } = ctx.el
   const key = `${stage.id}:${q.id}`
-  const ask: Ask = { key, pressed: pressed[key], topic: topic.name, question: plain(q.question) }
+  const ask: Ask = { key, pressed: pressed[key], topic: topic.name, question: q.question }
   const open = canPick && !q.chosen
   return (
     <Box flexDirection="column">

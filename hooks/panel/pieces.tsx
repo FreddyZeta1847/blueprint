@@ -19,6 +19,9 @@ export function cut(text: string, max: number): string {
 /** Texts hold Markdown marks the panel cannot draw: **bold**, `code`, [links](url). */
 export const plain = (text = '') => text.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\*\*|__|`/g, '')
 
+/** A text of the project as it goes in a message to Claude: exactly what the panel shows, on one line. */
+export const asShown = (text = '', max = 400) => cut(plain(text).replace(/\s+/g, ' ').trim(), max)
+
 /** How many letters fit in these columns: outside the terminal they are narrower than a column. */
 export const lettersIn = (ctx: ViewCtx, columns: number) => (hasSvg(ctx) ? Math.floor(columns * 1.25) : columns)
 
