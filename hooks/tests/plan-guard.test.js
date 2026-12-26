@@ -337,7 +337,7 @@ test('a broken plan of the new format is mended by hand, with its fields right; 
   write(p.file, '{ not json');
   const mended = { version: 4, project: 'P', stages: [{ id: 'a', name: 'A', type: 'quick_task', status: 'todo' }] };
   assert.equal(decision(writePlan(p, mended)).kind, 'deny', 'nothing says this project is in the new format');
-  write(path.join(p.dir, 'blueprint', 'context.json'), '{"project":"P"}');
+  write(path.join(p.dir, 'blueprint', 'stages', 'a.json'), '{"goal":"x"}');
   assert.equal(decision(writePlan(p, mended)).kind, 'allow');
   assert.equal(decision(writePlan(p, { ...mended, stages: [{ id: 'a', name: 'A', type: 'boat', status: 'todo' }] })).kind, 'deny');
   for (const bad of [{ version: 4 }, [], { ...mended, stages: [{ id: 'a' }] }, { ...mended, stages: [{ ...mended.stages[0], status: 'in_progress', phase: 'build' }] }]) assert.equal(decision(writePlan(p, bad)).kind, 'deny', JSON.stringify(bad));

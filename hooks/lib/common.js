@@ -105,13 +105,14 @@ function worktreeOf(dir) {
     for (let i = 0; i < 12; i++) {
       const gitPath = path.join(at, '.git');
       let stat = null;
+      if (!isNear(gitPath, dir)) return null;
       try { stat = fs.statSync(gitPath); } catch { stat = null; }
       if (stat) {
         if (!stat.isFile()) return null;
         const m = /^gitdir:\s*(.+?)[\\/]\.git[\\/]worktrees[\\/][^\\/\s]+[\\/]?$/.exec(fs.readFileSync(gitPath, 'utf8').trim());
         // a relative gitdir (git's worktree.useRelativePaths) is relative to the worktree, not to us
         const main = m && path.resolve(at, m[1]);
-        return main && shareOf(main) === shareOf(at) ? { main, name: path.basename(at), root: at } : null;
+        return main && isNear(main, at) ? { main, name: path.basename(at), root: at } : null;
       }
       const up = path.dirname(at);
       if (up === at) return null;
@@ -142,6 +143,20 @@ function isNear(file, from, links = 20) {
     if (!isNear(path.resolve(path.dirname(at), to), from, links - 1)) return false;
   }
   return true;
+}
+
+/** Nor is git sent elsewhere: a `.git` that is a file or a link, and its `commondir`, may name any place. */
+function isGitNear(cwd) {
+  for (let at = path.resolve(cwd); ; at = path.dirname(at)) {
+    const dot = path.join(at, '.git');
+    if (!isNear(dot, cwd)) return false;
+    if (fs.existsSync(dot)) {
+      const says = fs.statSync(dot).isFile() ? /^gitdir:\s*(.+)$/m.exec(readText(dot) || '') : null;
+      const dir = says ? path.resolve(at, says[1].trim()) : dot;
+      return isNear(path.join(dir, 'commondir'), cwd) && isNear(path.resolve(dir, (readText(path.join(dir, 'commondir')) || '').trim()), cwd);
+    }
+    if (path.dirname(at) === at) return true;
+  }
 }
 
 /** A plan part's name as a worktree name («Area admin» → area-admin), as the panel's repo.ts slug. */
@@ -238,6 +253,7 @@ function tempFile(name) {
  * project may hold any. Nothing is asked of a remote either. `git status` needs `noFilters` too.
  */
 function runGit(cwd, args, settings = []) {
+  if (!isGitNear(cwd)) throw new Error('the project keeps its git data on another computer');
   const safe = ['--no-optional-locks', '-c', 'safe.bareRepository=explicit', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'log.showSignature=false'];
   // from this folder: on Windows a git.exe left in the project's one would run instead
   const env = { ...process.env, GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'none', GIT_TERMINAL_PROMPT: '0' };
@@ -251,8 +267,8 @@ function runGit(cwd, args, settings = []) {
 function noFilters(cwd) {
   let keys = '';
   try { keys = runGit(cwd, ['config', '--includes', '--name-only', '-z', '--get-regexp', '^filter\\.']); } catch (e) { if (e.status !== 1) throw e; } // 1: there is none
-  const names = [...new Set(keys.split('\0').map((k) => (/^filter\.([^]+)\.[^.]+$/.exec(k) || [])[1]).filter(Boolean))];
-  if (names.some((n) => /[=\n]/.test(n))) throw new Error('a filter with an odd name');
+  const names = [...new Set(keys.split('\0').filter(Boolean).map((k) => (/^filter\.([^=\n]+)\.[^.]+$/.exec(k) || [])[1]))];
+  if (names.includes(undefined)) throw new Error('a filter with an odd name');
   return names.flatMap((n) => ['clean=', 'process=', 'required=false'].flatMap((v) => ['-c', `filter.${n}.${v}`]));
 }
 

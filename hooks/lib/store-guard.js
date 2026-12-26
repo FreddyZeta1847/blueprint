@@ -66,10 +66,10 @@ function refusal(filePath, sessionDir) {
   return `[Blueprint] blueprint/${place.rel} is not written by hand: Blueprint's data is JSON, and only its tools write it. Use ${how[1]} — the tools \`read\`, \`save\`, \`move\`, \`tick\` of the server blueprint, or from the shell: ${storeCommand()} help. The fields of a kind: read fields <kind>.`;
 }
 
-/** Whether a path, by its words alone, is one of Blueprint's data files (a vault of the old days too). */
-function namesData(filePath) {
-  const place = inBlueprint(filePath);
-  return Boolean(place && HOW.some(([file]) => file.test(sameFile(place.rel)))) || /(?:^|\/)vault-[^/]+\//i.test(toPosix(filePath));
+/** Whether a path, by its words alone, may be one of Blueprint's files (a vault of the old days, a short name of Windows). */
+function mayBeData(filePath) {
+  const parts = toPosix(filePath).split('/').map((p) => sameFile(p.replace(/:.*$/, '')));
+  return parts.slice(0, -1).some((p) => /^(blueprint|vault-.+)$|~\d/.test(p)) || HOW.some(([file]) => file.test(parts[parts.length - 1]));
 }
 
-module.exports = { storeGuard, namesData };
+module.exports = { storeGuard, mayBeData };

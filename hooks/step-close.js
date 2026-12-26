@@ -22,7 +22,7 @@
  * with no question asked → Claude announced it and stopped: send it on,
  * once per stage, even with no file changed (3.10.0).
  * Nothing changed → no other reminder, and none after a question to the user. What was said is remembered by hash (vault:
- * _index/step-close.json; no vault: blueprint-step-close.json inside the git dir), so the same
+ * _index/step-close.json; no vault: a file of the person's own in the temporary folder), so the same
  * reminder never blocks twice. `stop_hook_active` always exits.
  *
  * Output: {"decision":"block","reason":"[Blueprint] ..."} on stdout, or nothing. Never breaks a
@@ -43,15 +43,14 @@ const { readCard, openList } = require('./lib/card');
 const MAX_REMEMBERED = 50;
 const MAX_LISTED = 5;
 
-/** { files, gitDir }: project-relative POSIX paths of every changed source file, or null without git. */
+/** Project-relative POSIX paths of every changed source file, or null without git. */
 function changedFiles(projectDir) {
   let top;
   let out;
-  let gitDir;
   try {
     top = runGit(projectDir, ['rev-parse', '--show-toplevel']).trim();
-    gitDir = runGit(projectDir, ['rev-parse', '--absolute-git-dir']).trim();
-    out = runGit(top, ['status', '--porcelain=v1', '-z', '-uall', '--ignore-submodules=all'], noFilters(top)); // a submodule has settings of its own
+    // shortcut: submodules are not looked at (their settings are their own), and a git-lfs file only touched counts as changed; to be done better if a project needs it
+    out = runGit(top, ['status', '--porcelain=v1', '-z', '-uall', '--ignore-submodules=all'], noFilters(top));
   } catch {
     return null;   // not a git repository, or git missing
   }
@@ -67,7 +66,7 @@ function changedFiles(projectDir) {
   const relevant = files
     .map((p) => relInside(projectDir, path.join(top, p)))
     .filter((rel) => rel && !isIgnoredSourcePath(rel));
-  return { files: relevant.sort(), gitDir };
+  return relevant.sort();
 }
 
 function filesWithDecisions(vaultRoot, files) {
@@ -133,15 +132,11 @@ function vaultReason(files, isJson) {
   );
 }
 
-/** Where the "asked once" memory lives: the decisions folder's index, else the git dir, else a temp file. */
+/** Where the "asked once" memory lives: the decisions folder's index, else a temporary file (lost: asked again). */
 function stateFileFor(projectDir, vaultRoot) {
   if (vaultRoot) return path.join(vaultRoot, '_index', 'step-close.json');
-  try {
-    return path.join(runGit(projectDir, ['rev-parse', '--absolute-git-dir']).trim(), 'blueprint-step-close.json');
-  } catch {
-    const id = crypto.createHash('sha1').update(path.resolve(projectDir)).digest('hex').slice(0, 12);
-    return tempFile(`step-close-${id}.json`);
-  }
+  const id = crypto.createHash('sha1').update(path.resolve(projectDir)).digest('hex').slice(0, 12);
+  return tempFile(`step-close-${id}.json`);
 }
 
 /** Claude's last text in this turn: `last_assistant_message` when the host sends it, else the transcript's tail. */
@@ -243,11 +238,11 @@ function main() {
   if (openedNotStarted(projectDir, vaultRoot, plan, input)) return;
 
   const changed = changedFiles(projectDir);
-  if (!changed || !changed.files.length) return;
-  const covered = isJson ? filesOfElements(projectDir, changed.files) : vaultRoot ? filesWithDecisions(vaultRoot, changed.files) : [];
+  if (!changed || !changed.length) return;
+  const covered = isJson ? filesOfElements(projectDir, changed) : vaultRoot ? filesWithDecisions(vaultRoot, changed) : [];
   if (!stages.length && !covered.length) return;
 
-  const stateFile = vaultRoot ? path.join(vaultRoot, '_index', 'step-close.json') : path.join(changed.gitDir, 'blueprint-step-close.json');
+  const stateFile = stateFileFor(projectDir, vaultRoot);
   const isNew = (key) => !alreadyAsked(stateFile, crypto.createHash('sha1').update(key).digest('hex'));
   const parts = [
     stages.length && isNew(`plan:${placeOf(stages)}`) ? planReason(stages, isJson) : null,

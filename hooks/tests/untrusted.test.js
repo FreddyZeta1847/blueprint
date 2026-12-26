@@ -17,7 +17,7 @@ const files = require('../../store/files');
 const { panelData } = require('../../store/panel');
 const { otherFiles } = require('../../store/convert');
 const { childPlans } = require('../../reader/project');
-const { isNear, auditWho, writeJson } = require('../lib/common');
+const { isNear, auditWho, writeJson, runGit, noFilters } = require('../lib/common');
 
 test.after(cleanup);
 
@@ -48,6 +48,24 @@ test('no program named by the project\'s git settings or hooks runs', () => {
   } finally {
     traps.forEach((name) => fs.rmSync(ran(name), { force: true }));
   }
+});
+
+test('git is not run where the project sends its data to another computer', { skip: process.platform !== 'win32' }, () => {
+  const t = Date.now();
+  for (const says of ['gitdir: //elsewhere/share/x', 'gitdir: inside']) {
+    const { dir } = makeProject({ vault: null });
+    write(path.join(dir, '.git'), `${says}\n`);
+    write(path.join(dir, 'inside', 'commondir'), '//elsewhere/share/x\n');
+    assert.throws(() => runGit(dir, ['status']), /another computer/, says);
+  }
+  assert.ok(Date.now() - t < 1000, 'it was asked for');
+});
+
+test('a filter with no name stops the look at the files, as one that cannot be emptied', () => {
+  const { dir } = makeProject({ git: true });
+  assert.ok(Array.isArray(noFilters(dir)));
+  fs.appendFileSync(path.join(dir, '.git', 'config'), '[filter ""]\n\tclean = anything\n');
+  assert.throws(() => noFilters(dir), /odd name/);
 });
 
 test('a missing piece of the history is not asked of the project\'s own remote', () => {
@@ -81,9 +99,9 @@ test('the reminder at the end of a step still works, the settings of the person 
   write(path.join(dir, 'blueprint', 'plan.json'), JSON.stringify({ version: 4, project: 'P', stages: [{ id: 'a', name: 'A', type: 'quick_task', status: 'in_progress', phase: 'do' }] }));
   write(path.join(dir, 'src', 'app.js'), 'x');
   const global = write(path.join(dir, '..', path.basename(dir), '.git', 'global'), '[filter "lfs"]\n\tclean = cat\n\tprocess = \n');
-  const res = runHook('step-close.js', { session_id: 's', hook_event_name: 'Stop', stop_hook_active: false, cwd: dir, transcript_path: path.join(dir, 't.jsonl') }, { env: { GIT_CONFIG_GLOBAL: global } });
-  assert.match((res.json || {}).reason || '', /src\/app\.js|phase/);
-  assert.ok(fs.existsSync(path.join(dir, '.git', 'blueprint-step-close.json')), 'asked once: it is remembered with the project');
+  const stop = () => runHook('step-close.js', { session_id: 's', hook_event_name: 'Stop', stop_hook_active: false, cwd: dir, transcript_path: path.join(dir, 't.jsonl') }, { env: { GIT_CONFIG_GLOBAL: global } });
+  assert.match((stop().json || {}).reason || '', /src\/app\.js|phase/);
+  assert.equal(stop().json, null, 'asked once: it is remembered');
 });
 
 test('a file on another computer is not looked at, nor through a link', () => {
@@ -107,7 +125,7 @@ test('a data file named through another computer is refused, without being looke
   const { dir } = makeStore();
   const said = (file) => { const { json } = runHook('plan-guard.js', { session_id: 's', tool_name: 'Write', cwd: dir, tool_input: { file_path: file, content: '{}' } }); return json ? json.hookSpecificOutput.permissionDecision : ''; };
   const t = Date.now();
-  assert.equal(said(`\\\\elsewhere\\share\\blueprint\\decisions.json`), 'deny');
+  for (const file of ['blueprint\\decisions.json', 'blueprint.\\plan.json', 'BLUEPR~1\\stages\\a.json', 'other\\plan.json::$DATA']) assert.equal(said(`\\\\elsewhere\\share\\${file}`), 'ask', file);
   assert.equal(said('\\\\elsewhere\\share\\notes.txt'), '');
   assert.ok(Date.now() - t < 3000, 'it was asked for');
 });

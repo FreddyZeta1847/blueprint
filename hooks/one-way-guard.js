@@ -200,7 +200,7 @@ function main() {
   const input = readStdinJson();
   if (!input || !input.tool_input || typeof input.tool_input.file_path !== 'string') return;
   const abs = path.resolve(input.tool_input.file_path);
-  if (!isNear(abs, projectDirOf(input))) return; // the plan-guard refuses it
+  if (!isNear(abs, projectDirOf(input))) return; // the plan-guard asks
   if (/\/blueprint\/decisions\.md$/i.test(toPosix(abs))) return checkSingleFile(input, abs);
 
   // the file says whose decisions they are, wherever the session is; a legacy vault needs its folder

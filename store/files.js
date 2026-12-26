@@ -81,7 +81,8 @@ function readFile(file) {
 function isStore(projectDir) {
   const plan = readFile(path.join(root(projectDir), 'plan.json'));
   if (plan.value) return Number(plan.value.version) >= VERSION;
-  return ['context.json', 'decisions.json', 'architecture.json'].some((f) => !readFile(path.join(root(projectDir), f)).missing);
+  return ['context.json', 'decisions.json', 'architecture.json'].some((f) => !readFile(path.join(root(projectDir), f)).missing)
+    || ['stages', 'plans', 'documents'].some((f) => jsonIn(path.join(root(projectDir), f)).length);
 }
 
 const jsonIn = (dir) => { try { return !isOwn(dir) ? [] : fs.readdirSync(dir).filter((n) => n.endsWith('.json')).sort(); } catch { return []; } };

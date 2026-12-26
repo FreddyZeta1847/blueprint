@@ -324,7 +324,7 @@ function checkWho(old, given, what) {
 }
 
 // what a decision says besides its choice: other words may turn it into another one
-const SAYS = ['question', 'type', 'about', 'short', 'more', 'why', 'rejected', 'change_cost'];
+const SAYS = ['question', 'title', 'type', 'about', 'short', 'more', 'why', 'rejected', 'change_cost', 'facts'];
 /** What of it is said in another way; a field that was empty is only filled. */
 const reworded = (old, whole) => SAYS.filter((f) => !isEmpty(old[f]) && !same(JSON.stringify(old[f]), JSON.stringify(whole[f] ?? '')));
 const saying = (d, names) => names.map((f) => `${f}: ${typeof d[f] === 'string' ? d[f] : JSON.stringify(d[f] ?? '')}`).join('\n');

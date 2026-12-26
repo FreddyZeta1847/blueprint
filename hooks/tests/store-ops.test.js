@@ -252,6 +252,7 @@ test('the words of a decision that is the user\'s, or hard to change, do not cha
   save(home, 'decision', { ...DECISION, hard: true, by: 'user', rejected: [{ what: 'a month', why: 'too long' }] });
   assert.match(refused(() => save(home, 'decision', { id: DECISION.id, short: 'A loan lasts as long as one likes.' })), /changes what it says \(short\)\. Ask the user/);
   assert.match(refused(() => save(home, 'decision', { id: DECISION.id, rejected: [{ what: 'a month', why: 'dear' }] })), /\(rejected\)/);
+  assert.match(refused(() => save(home, 'decision', { id: DECISION.id, title: 'No limit' })), /\(title\)/);
   save(home, 'decision', { id: DECISION.id, short: '“A loan lasts three weeks”' }); // the same words, dressed
   save(home, 'decision', { id: DECISION.id, change_cost: 'every date already given' }); // it was empty
   save(home, 'decision', { id: DECISION.id, short: 'It lasts three weeks, then a reminder.', by: 'user' });

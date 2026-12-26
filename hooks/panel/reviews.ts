@@ -97,6 +97,6 @@ async function sendNow($: any, main: string, stageId: string, ids: string[] | 'a
 async function mark($: any, main: string, stageId: string, ids: Set<string>, status: 'open' | 'sent'): Promise<void> {
   const r = await readFile($, main, stageId)
   if (!Array.isArray(r?.findings)) return // gone or half written meanwhile: never put an empty one in its place
-  const findings = r.findings.map((f: any) => (ids.has(String(f?.id)) ? { ...f, status } : f))
+  const findings = r.findings.map((f: any) => (ids.has(String(f?.id ?? '')) ? { ...f, status } : f))
   await $.fs.write(file(main, stageId), JSON.stringify({ ...r, findings }, null, 2))
 }
