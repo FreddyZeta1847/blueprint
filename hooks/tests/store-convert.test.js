@@ -224,3 +224,13 @@ test('a line the program has no place for is kept in the data too, and goes only
   save(homeOf(dir), 'document', { id: 'old-words', remove: true }, { ok: true });
   assert.equal(files.load(dir).documents['old-words'], undefined);
 });
+
+test('the folders the conversion empties go; one that holds something else stays', () => {
+  const { dir } = makeOld();
+  write(at(dir, 'reports/one.md'), '# One\n\nA report.\n');
+  write(at(dir, 'maps/two.md'), '# Two\n\nA map.\n');
+  write(at(dir, 'maps/two.html'), '<p>drawn</p>');
+  cli(dir, ['convert']);
+  assert.deepEqual(['plans', 'reports', 'decisions', 'maps'].filter((f) => fs.existsSync(at(dir, f))), ['maps']);
+  assert.deepEqual(fs.readdirSync(at(dir, 'maps')), ['two.html']);
+});

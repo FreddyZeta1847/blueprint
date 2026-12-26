@@ -82,7 +82,9 @@ function dropArchive(dir) {
   try { fs.rmdirSync(path.join(dir, path.dirname(ARCHIVE))); } catch { /* it holds something */ }
 }
 
-/** The empty folders left by a conversion that went back; one that holds something stays. */
+const isFolder = (dir) => { try { return fs.lstatSync(dir).isDirectory(); } catch { return false; } };
+
+/** The empty folders a conversion leaves, done or gone back; one that holds something stays. */
 function dropEmpty(dir) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) if (e.isDirectory()) dropEmpty(path.join(dir, e.name));
   try { fs.rmdirSync(dir); } catch { /* it holds something */ }
@@ -130,6 +132,7 @@ function convertProject(home) {
       dropArchive(dir);
       throw e;
     }
+    for (const f of new Set(old.map((rel) => rel.split('/')[0]))) if (isFolder(path.join(dir, f))) dropEmpty(path.join(dir, f));
     const holes = missing(data);
     return { text: [`Converted: ${data.plan ? data.plan.stages.length : 0} stages, ${Object.keys(data.plans).length} plans, ${data.decisions.decisions.length} decisions, ${Object.keys(data.documents).length} documents. The old files are in blueprint/${ARCHIVE}/.`,
       ...(vault && path.dirname(vault) === path.resolve(home.dir) ? [`${path.basename(vault)}/ stays where it is, and is read no more: propose to the user to put it away.`] : []),
