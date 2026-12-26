@@ -51,25 +51,28 @@ test('no program named by the project\'s git settings or hooks runs', () => {
 });
 
 test('git is not run where the project sends its data to another computer', { skip: process.platform !== 'win32' }, () => {
-  const t = Date.now();
+  const refused = (dir, says) => {
+    const t = Date.now();
+    assert.throws(() => runGit(dir, ['status']), /another computer/, says);
+    assert.ok(Date.now() - t < 500, `it was asked for: ${says}`);
+  };
   for (const says of ['gitdir: //elsewhere/share/x', 'gitdir: inside']) {
     const { dir } = makeProject({ vault: null });
     write(path.join(dir, '.git'), `${says}\n`);
     write(path.join(dir, 'inside', 'commondir'), '//elsewhere/share/x\n');
-    assert.throws(() => runGit(dir, ['status']), /another computer/, says);
+    refused(dir, says);
   }
   for (const says of ['[core]\n\tworktree = //elsewhere/share/x', '[core] attributesFile = "//elsewhere/share/x"', '[include]\n\tpath = more', '[core]\n\texcludesfile = %(prefix)//elsewhere/share/x', '[mailmap]\n\tfile = :(optional)%(prefix)//elsewhere/share/x', '[core]\n\tworktree = \\\n//elsewhere/share/x', '[core]\n\texcludesfile = \\\\\\\\elsewhere\\\\share\\\\x']) {
     const { dir } = makeProject({ git: true });
     runGit(dir, ['status']);
     fs.appendFileSync(path.join(dir, '.git', 'config'), `${says}\n`);
-    assert.throws(() => runGit(dir, ['status']), /another computer/, says);
+    refused(dir, says);
   }
   for (const unread of ['config.worktree', 'commondir', 'objects/info/alternates']) {
     const { dir } = makeProject({ git: true });
     fs.mkdirSync(path.join(dir, '.git', unread), { recursive: true });
-    assert.throws(() => runGit(dir, ['status']), /another computer/, `${unread} cannot be read`);
+    refused(dir, `${unread} cannot be read`);
   }
-  assert.ok(Date.now() - t < 5000, 'it was asked for');
 });
 
 test('a filter with no name stops the look at the files, as one that cannot be emptied', () => {
