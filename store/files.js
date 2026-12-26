@@ -235,14 +235,19 @@ function textsOf(data) {
 /** Only the files of the folder: an id read from a project never becomes a path elsewhere. */
 const isOurs = (rel) => { const [folder, id, name, ...more] = rel.split('/'); return folder !== 'stages' || (ID.test(id) && /^[\w.-]+\.json$/.test(name) && !more.length); };
 
-/** Where git took a stage away and left only this computer's results: they go with their stage, or go. */
+/**
+ * Where git took a stage away and left only this computer's results: they go with their stage, or
+ * aside, in stages/removed/: git does not have them, so nobody could bring them back.
+ */
 function clearLeftovers(from, to, id) {
+  const aside = path.join(path.dirname(from), 'removed', path.basename(from));
   try {
-    const names = isOwn(from) && isOwn(to) ? fs.readdirSync(from) : [''];
+    const names = isOwn(from) && isOwn(to) && isOwn(aside) ? fs.readdirSync(from) : [''];
     if (!names.every((n) => layout.isLocal(`stages/x/${n}`))) return;
     for (const n of names) {
       const isIts = (readFile(path.join(from, n)).value || {}).stage === id && !fs.existsSync(path.join(to, n));
-      if (isIts) fs.renameSync(path.join(from, n), path.join(to, n)); else fs.rmSync(path.join(from, n));
+      if (!isIts) fs.mkdirSync(aside, { recursive: true });
+      fs.renameSync(path.join(from, n), path.join(isIts ? to : aside, n));
     }
     fs.rmdirSync(from);
   } catch { /* it is not there, or it is held: the next save does it */ }

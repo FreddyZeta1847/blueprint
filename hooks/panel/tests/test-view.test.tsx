@@ -72,3 +72,10 @@ test('a red letter is said even when every test together was green before', asyn
   expect(await has(/^Una prova su 14 non passa$/)).toEqual([true])
   await ui.unmount()
 })
+
+test('the counts another stage left in the folder are not shown', async ($, on) => {
+  const left = (stage: string) => JSON.stringify({ stage, v: 1, groups: { A: r(13, 14, '09:58', { failed: ['x'] }) } })
+  const { ui, has } = await openPane($, on, testing({ 'blueprint/stages/03-fb/tests.json': left('altra'), 'blueprint/stages/03-fb/tests--area-clienti.json': counts({ A: r(2, 2, '08:00') }) }))
+  expect(await has(/^Tutte le 2 prove passano$/, /^13 di 14$/)).toEqual([true, false])
+  await ui.unmount()
+})

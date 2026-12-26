@@ -39,6 +39,7 @@ export async function readChecks($: any, main: string, stageId: string): Promise
   for (const entry of entries) {
     if (entry.kind !== 'file' || !at!.isTests(entry.name)) continue
     const file: ChecksFile | null = await $.fs.read(`${at!.testsDir}/${entry.name}`).then(JSON.parse).catch(() => null)
+    if (file?.stage && file.stage !== stageId) continue // left there by another stage, when the branch changed
     for (const [name, raw] of Object.entries(file?.groups ?? {})) {
       const group = groupOf(name)
       // a file Claude wrote by hand may miss a field: never let it break the view
@@ -76,9 +77,12 @@ const REDIRECT = /^\d*>>?(?:&\d+)?\S*$|^\d*<\S*$/
  */
 const flagValue = (w: string | undefined) => w !== undefined && !w.startsWith('-') && !/[\\/]|\.\w+$/.test(w)
 
-/** A flag that leaves some of the tests out: such a run is not the letter's, nor everybody's. */
-const NARROWS = /^(?:-[ktgm]|-run|-Dtest|--(?:filter|f?grep|tests?|test-?name-?pattern|test-?path-?pattern|lf|last-failed|only[\w-]*|changed|related))(?:=|$)/i
-const isNarrow = (words: string[]) => words.some((w, i) => NARROWS.test(w) && !/^\d+$/.test(words[i + 1] ?? '')) // «-t 5000» is a time
+/** A flag that leaves some of the tests out: such a run is not the letter's, nor everybody's. Capitals count in the short ones: Maven's «-T» is its threads. */
+const NARROWS = [/^(?:-[ktgm]|-run|-Dtest)(?:=|$)|^-k\w/, /^--(?:filter|f?grep|tests?|test-?name-?pattern|test-?path-?pattern|lf|last-failed|only[\w-]*|changed|related)(?:=|$)/i]
+const PYTHON = /py(?:thon)?[\d.]*(?:\.exe)?$/i
+const isNarrow = (words: string[]) => words.some((w, i) => NARROWS.some(n => n.test(w))
+  && !/^\d+$/.test(words[i + 1] ?? '') // «-t 5000» is a time
+  && !(w === '-m' && PYTHON.test(words[i - 1] ?? ''))) // «python -m pytest»
 
 /** Flags (with their value), and redirections only (a bare `>` takes the next word as its file). */
 function onlyFlags(rest: string[]): boolean {
@@ -114,7 +118,7 @@ function runsKey(command: string, key: string): boolean {
 /** The counts of one of a letter's test commands: its test file's own block, or the whole run when it is what ran. */
 function countOf(run: string, command: string, out: TestOutput): Count | null {
   const base = run.split(/[\\/]/).pop()!
-  if (TEST_FILE.test(base) && out.files[base]) return out.files[base]!
+  if (TEST_FILE.test(base) && out.files[base] && !isNarrow(bare(command).split(' '))) return out.files[base]!
   return runsKey(command, run) ? out : null
 }
 

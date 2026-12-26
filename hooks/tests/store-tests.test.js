@@ -125,6 +125,7 @@ test('a serious problem still open goes in the new round too: it is not lost wit
   const serious = { ...FOUND, severity: 'high', status: 'open' };
   review([serious]);
   assert.match(refused(() => review([], { new_round: true })), /serious[^]*f1/);
+  assert.match(refused(() => review([{ ...FOUND, text: 'a typo' }], { new_round: true })), /serious[^]*f1/, 'another problem with its id is not it');
   review([serious], { new_round: true });
   assert.match(refused(() => move(home, { to: 'first_use' })), /serious problems not fixed: f1/);
 });
@@ -256,6 +257,8 @@ test('of a letter with two commands both are run', () => {
   const one = { passed: 1, total: 1, failed: [], at: at_ };
   b({ 'node --test b.test.js': one });
   assert.match(refused(() => move(home, { to: 'review' })), /- B: «node --test c\.test\.js»\n/);
+  b(undefined);
+  assert.match(refused(() => move(home, { to: 'review' })), /- B: «node --test b\.test\.js» · «node --test c\.test\.js»\n/, 'counted when it had one command: of which, nobody knows');
   b({ 'node --test b.test.js': one, 'node --test c.test.js': one });
   move(home, { to: 'review' });
 });

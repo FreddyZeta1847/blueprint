@@ -53,8 +53,13 @@ function sharedCommands(plan) {
 }
 
 const untested = (plan) => plan.letters.filter((l) => !runsOf(l).length && !l.no_tests).map((l) => l.id);
-/** With more commands the panel keeps the counts of each (`runs`); told by hand, they are of all of them. */
-const notRun = (letter, count, since) => runsOf(letter).filter((run) => !count || (isRecord(count.runs) && (!count.runs[run] || isBefore(count.runs[run].at, since))));
+/** Of more commands the panel keeps the counts of each (`runs`); told by hand, they are of all of them. */
+function notRun(letter, count, since) {
+  const runs = runsOf(letter);
+  if (count && count.source !== 'seen') return [];
+  const each = (count && count.runs) || {};
+  return runs.length < 2 && count ? [] : runs.filter((run) => !each[run] || isBefore(each[run].at, since));
+}
 const red = (plan, counts) => [...plan.letters.filter((l) => runsOf(l).length).map((l) => l.id), ALL].filter((l) => counts[l] && counts[l].passed < counts[l].total);
 
 module.exports = { ALL, groupOf, byLetter, countsOf, runsOf, sharedCommands, untested, notRun, red, builtAt, isBefore };

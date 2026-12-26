@@ -229,3 +229,18 @@ test('the command that runs everything counts for no letter; a project still in 
   expect(seen.files['blueprint/checks/.gitignore']).toBe('*\n')
   expect(Object.keys(seen.files).some(k => k.startsWith('blueprint/stages/'))).toBe(false)
 })
+
+test('a filter is told from a flag that looks like one', async ($, on) => {
+  const own = (id: string, run: string) => ({ ...letter(id, id, '', ''), tests: [{ run }] })
+  const p = planned('build', [], [own('A', 'mvn test'), own('B', 'pytest tests'), own('C', 'bun test test/chiusure.test.ts')])
+  const seen = engine(on, { files: { ...defaultFiles(), 'blueprint/plan.json': JSON.stringify(p) }, toolOut: {
+    'mvn test -T 1C': TAP(4, 0), 'pytest tests -kfoo': TAP(1, 0), 'python -m pytest tests -q': TAP(5, 0), 'bun test test/chiusure.test.ts -t avviso': SPLIT, 'bun test test/chiusure.test.ts': SPLIT } })
+  await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'pytest tests -kfoo' })
+  await $.tool.call({ tool: 'Bash', command: 'bun test test/chiusure.test.ts -t avviso' })
+  expect(file(seen)).toBe(undefined)
+  await $.tool.call({ tool: 'Bash', command: 'mvn test -T 1C' }) // Maven's threads
+  await $.tool.call({ tool: 'Bash', command: 'python -m pytest tests -q' })
+  await $.tool.call({ tool: 'Bash', command: 'bun test test/chiusure.test.ts' })
+  expect(file(seen)).toMatchObject({ A: { passed: 4 }, B: { passed: 5 }, C: { passed: 1, total: 2 } })
+})

@@ -335,11 +335,12 @@ const saying = (d, names) => names.map((f) => `${f}: ${typeof d[f] === 'string' 
 /** One from the old files gets its type, once: in that call its words go to their own fields, and nobody decides anything again. */
 const isSorting = (old, given) => Boolean(old) && !old.type && !isEmpty(given.type);
 /** Its words, but those of what was left out: an option nobody took never passes for the choice. */
-const wordsOf = (d) => bareWords(['choice', 'question', 'title', 'short', 'more', 'why', 'change_cost', 'facts'].map((f) => d[f] || '').join(' ')).split(' ');
+const wordsOf = (d) => ['choice', 'question', 'title', 'short', 'more', 'why', 'change_cost', 'facts'].map((f) => d[f] || '').join(' ');
 /** What was chosen may be put in order then: in words it had, and with none of its own lost. */
 function checkSorting(old, given) {
   const whole = { ...old, ...given };
-  const missingFrom = (words, said) => { const had = new Set(words); return bareWords(said).split(' ').filter((w) => w && !had.has(w)); };
+  const wordsIn = (said) => bareWords(said).replace(/\*+/g, '').split(' ').filter((w) => /[^—–-]/.test(w)); // a dash on its own only separates
+  const missingFrom = (had, said) => { const words = new Set(wordsIn(had)); return wordsIn(said).filter((w) => !words.has(w)); };
   const [added, lost] = [missingFrom(wordsOf(old), whole.choice), missingFrom(wordsOf(whole), old.choice)];
   const wrong = [[added, 'new'], [lost, 'lost']].filter(([words]) => words.length).map(([words, how]) => `${quoted(words)} ${words.length > 1 ? 'are' : 'is'} ${how}`);
   if (wrong.length) refuse(`Not saved: the choice of «${old.id}» is put in order with the words it already had, each kept there or in another field (not in "rejected"): ${wrong.join('; ')}. If the choice itself changes: first its type, then save, kind "change".`);
@@ -560,9 +561,10 @@ function saveReview(data, input, { dir }) {
   const starts = !old || isNew;
   const halfway = (old && isNew ? old.findings : []).filter((f) => f.status === 'sent').map((f) => f.id);
   if (halfway.length) refuse(`Not saved: still being fixed: ${quoted(halfway)}. ${SAY_FIXED} Then the new round.`);
-  const again = (given.findings || []).map((f) => isRecord(f) && f.id);
-  const serious = (old && isNew ? old.findings : []).filter((f) => isSerious(f) && !again.includes(f.id)).map((f) => f.id);
-  if (serious.length) refuse(`Not saved: serious problems of the last round are still open: ${quoted(serious)}. Put them in the new round too, or say first that they are fixed (save review: "fixed", with "fix").`);
+  // by its words too: the ids of a round start again from f1
+  const isAgain = (f) => (given.findings || []).some((g) => isRecord(g) && g.id === f.id && same(g.text, f.text));
+  const serious = (old && isNew ? old.findings : []).filter((f) => isSerious(f) && !isAgain(f)).map((f) => f.id);
+  if (serious.length) refuse(`Not saved: serious problems of the last round are still open: ${quoted(serious)}. Put them in the new round too, with the same id and text, or say first that they are fixed (save review: "fixed", with "fix").`);
   checkFindings(data.plans[stage], given.findings, starts ? [] : old.findings);
   let whole;
   if (starts) {

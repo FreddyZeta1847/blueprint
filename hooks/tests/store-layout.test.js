@@ -250,6 +250,12 @@ test('a folder where only results of this computer are left gives way to its sta
   save(home, 'stage', { id: 'site', name: 'New name' });
   assert.deepEqual(fs.readdirSync(at(dir, 'stages')).filter((f) => f.startsWith('02-')), ['02-new-name']);
   assert.equal(load().checks['site--main'].groups.A.passed, 1, 'they were its own');
+  // those of a stage of another branch are kept aside: they are in no history of git
+  write(at(dir, 'stages/02-last-name/review.json'), '{"stage":"other","v":1,"round":1,"findings":[]}');
+  save(home, 'stage', { id: 'site', name: 'Last name' });
+  assert.deepEqual(fs.readdirSync(at(dir, 'stages')).filter((f) => f.startsWith('02-')), ['02-last-name']);
+  assert.match(fs.readFileSync(at(dir, 'stages/removed/02-last-name/review.json'), 'utf8'), /"other"/);
+  assert.deepEqual([load().reviews, load().broken], [{}, []]);
 });
 
 test('the same id twice, an empty item, a document with no id: told, never dropped in silence', () => {

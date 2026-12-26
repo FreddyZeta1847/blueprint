@@ -238,3 +238,13 @@ test('reading: many decisions in one call, a part of the plan without its stage'
   assert.match(refused(() => read(home, { what: 'fields', id: 'retire' })), /it is a field: save decision/);
   assert.doesNotMatch(read(home, { what: 'fields', id: 'change' }), /where it was born/, 'there, «stage» is where it changes');
 });
+
+test('put in order, a dash between the words and the bold marks are no words', () => {
+  const { home, load } = makeStore();
+  save(home, 'area', AREA);
+  const data = load();
+  data.decisions.decisions.push({ id: 'web', question: 'What answers?', choice: '**Express** — small - and known', by: 'user', hard: true, stage: 'rules' });
+  files.save(home.dir, data);
+  save(home, 'decision', { ...DECISION, id: 'web', question: 'What answers?', title: 'Web server', choice: 'Express', why: 'small and known', rejected: [{ what: 'Koa', why: 'newer' }], hard: true, by: 'user' });
+  assert.equal(load().decisions.decisions[0].choice, 'Express');
+});
