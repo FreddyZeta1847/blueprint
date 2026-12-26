@@ -1,0 +1,144 @@
+/*
+ * Reads and writes the JSON files of a project's `blueprint/` folder. Nothing else touches them.
+ *
+ *   isStore(projectDir)   the project keeps its data in JSON (plan.json version 4, or a JSON card)
+ *   load(projectDir)      everything in memory: { dir, context, plan, stages, plans, decisions,
+ *                         architecture, contracts, documents, reviews, checks, notes, broken }
+ *   write(projectDir, rel, value)   one file, fields in the schema's order, whole or not at all
+ *   locked(projectDir, work)        two sessions never write at the same moment
+ *   fullPlan(data)        the plan as the rules of hooks/lib/plan.js read it: each stage with what
+ *                         stages/<id>.json adds to the short list
+ *   log(projectDir, entry) / readLog(projectDir)   history.jsonl, one change of a decision per line
+ *
+ * A file that cannot be read is listed in `broken` and never written over.
+ */
+const fs = require('fs');
+const path = require('path');
+const { FILES } = require('./schema');
+const { ordered, isRecord } = require('./rules');
+
+const VERSION = 4;
+const FOLDERS = { stages: 'stages', plans: 'plans', documents: 'documents', reviews: 'reviews', checks: 'checks' };
+const SINGLE = { context: 'context.json', plan: 'plan.json', decisions: 'decisions.json', architecture: 'architecture.json', contracts: 'contracts.json', notes: 'notes.json' };
+const EMPTY = {
+  decisions: () => ({ areas: [], decisions: [], dismissed: [] }),
+  architecture: () => ({ groups: [], elements: [] }),
+  contracts: () => ({ contracts: [], paths: [] }),
+  notes: () => ({ notes: [] }),
+};
+
+const root = (projectDir) => path.join(projectDir, 'blueprint');
+
+function readFile(file) {
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch { return { missing: true }; }
+  try {
+    const value = JSON.parse(text.replace(/^\uFEFF/, ''));
+    return isRecord(value) ? { value } : { broken: 'it does not hold a JSON object' };
+  } catch (e) {
+    return { broken: e.message };
+  }
+}
+
+function isStore(projectDir) {
+  const plan = readFile(path.join(root(projectDir), 'plan.json'));
+  if (plan.value) return Number(plan.value.version) >= VERSION;
+  return ['context.json', 'decisions.json', 'architecture.json'].some((f) => fs.existsSync(path.join(root(projectDir), f)));
+}
+
+const jsonIn = (dir) => { try { return fs.readdirSync(dir).filter((n) => n.endsWith('.json')).sort(); } catch { return []; } };
+
+function load(projectDir) {
+  const dir = root(projectDir);
+  const data = { projectDir, dir, broken: [] };
+  const take = (rel, fallback) => {
+    const got = readFile(path.join(dir, rel));
+    if (got.broken) data.broken.push({ file: rel, why: got.broken });
+    return got.value || fallback;
+  };
+  for (const [name, rel] of Object.entries(SINGLE)) {
+    const empty = EMPTY[name] ? EMPTY[name]() : null;
+    const value = take(rel, null);
+    data[name] = value && empty ? { ...empty, ...value } : value || empty;
+  }
+  for (const [name, folder] of Object.entries(FOLDERS)) {
+    data[name] = {};
+    for (const file of jsonIn(path.join(dir, folder))) {
+      const value = take(`${folder}/${file}`, null);
+      if (value) data[name][file.slice(0, -5)] = value;
+    }
+  }
+  return data;
+}
+
+const fieldsOf = (rel) => FILES[rel] || FILES[rel.replace(/\/[^/]+$/, '/*.json')] || null;
+
+/** Written beside and moved over, so that nobody ever reads half a file. */
+function writeWhole(file, text) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const temp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(temp, text, 'utf8');
+  try {
+    fs.renameSync(temp, file);
+  } catch {
+    // Windows refuses to rename over a file somebody is reading
+    try { fs.writeFileSync(file, text, 'utf8'); } finally { fs.rmSync(temp, { force: true }); }
+  }
+}
+
+function write(projectDir, rel, value) {
+  const file = path.join(root(projectDir), rel);
+  const broken = readFile(file).broken;
+  if (broken) throw new Error(`blueprint/${rel} is not valid JSON (${broken}): it is not written over. Fix it or restore it from git first.`);
+  const fields = fieldsOf(rel);
+  const whole = fields ? ordered(fields, value) : value;
+  if (rel === 'plan.json') whole.version = VERSION;
+  if (rel === 'decisions.json') for (const name of ['areas', 'decisions']) if (whole[name]) whole[name].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  writeWhole(file, JSON.stringify(whole, null, 2) + '\n');
+  return whole;
+}
+
+const wait = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+/** A folder is made by one process only: it is the lock. An old one was left by a crash. */
+function locked(projectDir, work) {
+  const lock = path.join(root(projectDir), '.lock');
+  fs.mkdirSync(root(projectDir), { recursive: true });
+  for (let tries = 0; ; tries++) {
+    try { fs.mkdirSync(lock); break; } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+      let age = 0;
+      try { age = Date.now() - fs.statSync(lock).mtimeMs; } catch { continue; }
+      if (age > 15000) { try { fs.rmdirSync(lock); } catch { /* someone else did */ } continue; }
+      if (tries > 100) throw new Error('another session is writing in blueprint/: try again in a moment');
+      wait(50);
+    }
+  }
+  try { return work(); } finally { try { fs.rmdirSync(lock); } catch { /* already gone */ } }
+}
+
+function fullPlan(data) {
+  if (!data.plan) return null;
+  const stages = (Array.isArray(data.plan.stages) ? data.plan.stages : []).filter(isRecord).map((short) => {
+    const more = data.stages[short.id] || {};
+    const stage = { ...short };
+    if (more.how) stage.how = more.how;
+    if (more.topics) stage.topics = more.topics.map((t) => ({ ...t, done: t.done === true }));
+    if (more.skipped) stage.skipped = more.skipped;
+    if (more.parts) stage.independent_parts = more.parts;
+    return stage;
+  });
+  return { version: 3, project: data.plan.project, stages };
+}
+
+const LOG = 'history.jsonl';
+function log(projectDir, entry) {
+  fs.appendFileSync(path.join(root(projectDir), LOG), JSON.stringify(entry) + '\n', 'utf8');
+}
+function readLog(projectDir) {
+  let text = '';
+  try { text = fs.readFileSync(path.join(root(projectDir), LOG), 'utf8'); } catch { return []; }
+  return text.split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
+}
+
+module.exports = { VERSION, SINGLE, FOLDERS, LOG, root, isStore, load, write, writeWhole, locked, fullPlan, log, readLog };

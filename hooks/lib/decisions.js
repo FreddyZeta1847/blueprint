@@ -253,9 +253,10 @@ function problem(problems, source, line, id, message) {
 
 /**
  * Parse every decision block in a Markdown text.
+ * `words` adds what only the person reads (More, Important): the converter of store/ wants it.
  * @returns {{ atoms: object[], problems: {source,line,id,message}[] }}
  */
-function parseDecisionBlocks(markdown, { source = '' } = {}) {
+function parseDecisionBlocks(markdown, { source = '', words = false } = {}) {
   const text = String(markdown || '').replace(/^﻿/, '');
   const lines = text.split(LINE_END_RE);
   const atoms = [];
@@ -345,7 +346,7 @@ function parseDecisionBlocks(markdown, { source = '' } = {}) {
     if (facts) atom.facts = facts;
     const stage = value('stage').replace(/`/g, '').trim();
     if (stage) atom.stage = stage;
-    for (const field of ['topic', 'changed', 'title', 'brief']) if (value(field)) atom[field] = value(field);
+    for (const field of ['topic', 'changed', 'title', 'brief', ...(words ? ['more', 'important'] : [])]) if (value(field)) atom[field] = value(field);
     atoms.push(atom);
   }
 
