@@ -43,7 +43,7 @@ const TOOLS = [
       type: 'object', required: ['to'],
       properties: {
         to: text('open | a phase of the stage\'s loop | done | postponed'), stage: STAGE, topic: text('in a discussion: the topic\'s name or number'),
-        outcome: text('with done: how the stage ended, in one or two plain sentences'), reason: text('with postponed: why'),
+        outcome: text('with done: how it ended, in plain words: a stage in one or two sentences, a topic in one of at most 160 characters'), reason: text('with postponed: why'),
         skip: { type: 'object', description: 'an optional phase left out: {id, reason}', properties: { id: { type: 'string' }, reason: { type: 'string' } } },
         ok: { type: 'boolean', description: 'true only when the user has just agreed to it' },
       },

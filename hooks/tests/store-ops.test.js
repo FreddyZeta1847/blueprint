@@ -279,6 +279,23 @@ test('nothing is written, nor read, through a link', () => {
   assert.equal(fs.readFileSync(path.join(other, 'stages', 'site.json'), 'utf8'), before);
 });
 
+test('a topic closes with its sentence, and never with a question that became no decision', () => {
+  const { home, load } = makeStore();
+  save(home, 'area', AREA);
+  move(home, { stage: 'rules', to: 'open' });
+  save(home, 'stage', { id: 'rules', topics: [{ name: 'Loans', questions: [{ id: 'loan-length', question: 'How long?', options: [{ name: 'Three weeks' }] }, { id: 'loan-max', question: 'How many?', options: [{ name: 'Five' }] }] }] });
+  move(home, { stage: 'rules', topic: 'Loans', to: 'convergence' });
+  save(home, 'decision', DECISION);
+  const close = () => move(home, { stage: 'rules', topic: 1, to: 'done', outcome: 'A loan lasts three weeks.' });
+  assert.match(refused(close), /questions with no decision: loan-max/);
+  assert.equal(load().stages.rules.topics[0].questions.length, 2, 'nothing was lost');
+  save(home, 'stage', { id: 'rules', topics: [{ name: 'Loans', questions: [{ id: 'loan-max', remove: true }] }] });
+  close();
+  assert.equal(load().stages.rules.topics[0].text, 'A loan lasts three weeks.');
+  move(home, { stage: 'rules', topic: 2, to: 'postponed', reason: 'later' });
+  assert.equal(load().stages.rules.topics[1].postponed, 'later', 'by number too');
+});
+
 test('a quick task has no plan: its topics are ticked by name', () => {
   const { home, load } = makeStore();
   save(home, 'stage', { id: 'prices', topics: [{ name: 'The first provider', title: 'First' }, { name: 'The second provider' }] });

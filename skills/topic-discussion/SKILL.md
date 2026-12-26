@@ -163,7 +163,8 @@ Never show the recap before the decisions are saved. In the user's language, all
 - **A refusal** says why. A hard decision marked as yours: ask the user in plain words ("This one is hard to
   change later, so I need your clear OK: …"), then save it as theirs; never relabel it to get past. A clash
   with another decision: explain it, let the user decide. A form mistake: fix it.
-- Then the topic: `move done` with its name, its `text` saying how it ended, and in the same turn the next one.
+- Then the topic: `move done` with its name and, in `outcome`, how it ended in one sentence (at most 160
+  characters). A question that became no decision keeps it open. In the same turn, the next topic.
 
 ### 7. Recap (recap phase): show back what was saved, and go on
 

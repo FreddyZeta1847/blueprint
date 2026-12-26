@@ -546,16 +546,28 @@ function openStage(data, short, more) {
   if (!isTopical(short.type) && !short.phase) { short.phase = 'clarify'; stamp(more, 'clarify'); }
 }
 
-function moveTopic(short, more, name, to) {
-  const topic = (more.topics || []).find((t) => t.name === name || t.title === name || String((more.topics || []).indexOf(t) + 1) === String(name));
+function topicOf(short, more, name) {
+  const topic = (more.topics || []).find((t, i) => t.name === name || t.title === name || String(i + 1) === String(name));
   if (!topic) refuse(`«${short.name}» has no topic «${name || ''}». It has: ${quoted((more.topics || []).map((t, i) => `${i + 1}. ${t.name}`), 20)}.`);
+  return topic;
+}
+
+/** A topic closes only when each of its questions became a decision: they are taken away with it. */
+function checkAnswered(data, topic) {
+  const lost = (topic.questions || []).filter((q) => !data.decisions.decisions.some((d) => d.id === q.id)).map((q) => q.id);
+  if (lost.length) refuse(`Not closed: «${topic.name}» has questions with no decision: ${quoted(lost)}. Save each with that id (save decision); a question dropped, or saved under another id, is taken out with questions: [{id, remove: true}].`);
+}
+
+function moveTopic(data, short, more, name, to, outcome) {
+  const topic = topicOf(short, more, name);
+  if (to === 'done') checkAnswered(data, topic);
+  if (outcome) topic.text = outcome;
   const phase = to === 'done' ? phasesOf(short.type).slice(-1)[0].id : to;
   topic.phase = phase;
   stamp(topic, phase);
   topic.done = to === 'done';
   if (topic.done) delete topic.questions;
   if (to === 'done') delete topic.postponed;
-  return topic;
 }
 
 function closeStage(data, short, more, outcome) {
@@ -594,7 +606,7 @@ function move(home, input) {
     if (skip) more.skipped = [...(more.skipped || []).filter((s) => ![].concat(skip).some((k) => k.id === s.id)), ...[].concat(skip)];
     if (to === 'postponed') {
       if (!reason) refuse('Say in "reason" why it is left for later.');
-      if (topic) { const t = (more.topics || []).find((x) => x.name === topic || x.title === topic) || refuse(`«${short.name}» has no topic «${topic}».`); t.postponed = reason; } else { short.status = 'postponed'; more.postponed = reason; }
+      if (topic) topicOf(short, more, topic).postponed = reason; else { short.status = 'postponed'; more.postponed = reason; }
       return [{ write: ['plan.json', `stages/${short.id}.json`], plan: true }];
     }
     if (to === 'done' && !topic) {
@@ -604,7 +616,7 @@ function move(home, input) {
       const opens = short.status !== 'in_progress';
       if (opens) { openStage(all, short, more); told = notesFor(all, short.id); }
       if (to !== 'open') {
-        if (isTopical(short.type)) moveTopic(short, more, topic, to);
+        if (isTopical(short.type)) moveTopic(all, short, more, topic, to, outcome);
         else {
           if (!phasesOf(short.type).some((p) => p.id === to)) refuse(`«${to}» is no phase of ${short.type}: ${phasesOf(short.type).map((p) => p.id).join(', ')}.`);
           if (wasPhase === 'build' && phasesOf(short.type).findIndex((p) => p.id === to) > phasesOf(short.type).findIndex((p) => p.id === 'build')) checkBuilt(all, short, more, home);
