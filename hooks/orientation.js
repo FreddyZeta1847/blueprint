@@ -131,7 +131,7 @@ function confirmedOnes(vaultRoot) {
     for (const a of (body && body.atoms) || []) {
       if (!a || !a.axis) continue;
       const confirmed = a.status === 'ratified' || a.status === 'locked';
-      if ((confirmed && a.reversibility === 'one-way') || a.status === 'locked') items.push(`${a.axis} → ${String(a.choice).slice(0, 60)}`);
+      if ((confirmed && a.reversibility === 'one-way') || a.status === 'locked') items.push(`${asShown(a.axis, 60)} → ${asShown(a.choice, 60)}`);
     }
   }
   return items;
@@ -225,7 +225,7 @@ function workLines(wt, plan) {
   if (!isChild(wt, plan)) return [];
   const { id } = parallelStage(plan);
   if (formatOf(wt.main) === 'json') {
-    const mine = ((files.sound(files.load(wt.main)).plans[id] || {}).letters || []).filter((l) => slug(l.session || '') === wt.name).map((l) => l.id);
+    const mine = ((files.sound(files.load(wt.main)).plans[id] || {}).letters || []).filter((l) => /^[A-Z]{1,2}$/.test(l.id) && slug(l.session || '') === wt.name).map((l) => l.id);
     return mine.length ? [`[Blueprint] Your work: ${mine.join(', ')} of the plan of «${id}». For each: read plan (id: "${id}", part: "${mine[0]}"), then its tasks one by one (part: "${mine[0]}1"): files, names and steps are there. Mark every sub-task as done with \`tick\`; nothing else of blueprint/ is yours to write.`] : [];
   }
   const at = (dir, file) => path.join(dir, 'blueprint', 'plans', file);

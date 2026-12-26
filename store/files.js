@@ -144,6 +144,8 @@ function write(projectDir, rel, value) {
   if (rel === 'plan.json') whole.version = VERSION;
   if (rel === 'decisions.json') for (const name of ['areas', 'decisions']) if (whole[name]) whole[name].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   writeWhole(file, JSON.stringify(whole, null, 2) + '\n');
+  // the findings and the test counts are this computer's: out of git (`wx`: never over one that is there)
+  if (/^(reviews|checks)\//.test(rel)) try { fs.writeFileSync(path.join(path.dirname(file), '.gitignore'), '*\n', { flag: 'wx' }); } catch { /* it is there */ }
   return whole;
 }
 

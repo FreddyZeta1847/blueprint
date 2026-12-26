@@ -242,6 +242,7 @@ test('a review: a new round keeps the one before', () => {
   const finding = { id: 'f1', tool: 'code-review', severity: 'high', text: 'it breaks', status: 'open' };
   assert.match(save(home, 'review', { stage: 'site', tools: ['code-review'], findings: [finding] }).text, /round 1: 1 open/);
   save(home, 'review', { stage: 'site', findings: [{ id: 'f1', status: 'fixed', fix: 'a check' }] });
+  assert.equal(fs.readFileSync(at(home.dir || dir, 'reviews/.gitignore'), 'utf8'), '*\n', 'out of git');
   save(home, 'review', { stage: 'site', new_round: true, tools: ['code-review'], findings: [] });
   const { site } = load().reviews;
   assert.equal(site.round, 2);

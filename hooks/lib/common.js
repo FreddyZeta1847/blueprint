@@ -127,7 +127,8 @@ function slug(name) {
 
 /**
  * The plan, null when absent, or { unreadable: true } when it is not valid JSON. In the JSON format
- * each stage comes with what its own file adds (topics, parts…): the same shape in both.
+ * each stage comes with what its own file adds (topics, parts…): the same shape in both. Its names
+ * end up in messages to Claude, so every text is on one line, without the signs nobody sees.
  */
 function readPlan(projectDir) {
   const text = readText(path.join(blueprintDirOf(projectDir), 'plan.json'));
@@ -135,9 +136,9 @@ function readPlan(projectDir) {
   try {
     const plan = JSON.parse(text);
     if (!plan || typeof plan !== 'object' || !Array.isArray(plan.stages)) return { unreadable: true };
-    if (formatOf(projectDir) !== 'json') return plan;
+    if (formatOf(projectDir) !== 'json') return onOneLine(plan);
     const { load, sound, fullPlan } = require('../../store/files');
-    return fullPlan(sound(load(projectDir)));
+    return onOneLine(fullPlan(sound(load(projectDir))));
   } catch {
     return { unreadable: true };
   }
@@ -172,6 +173,7 @@ function readText(file) {
 
 /** Text of the project as it goes in a message to Claude: one line, without the signs nobody sees. */
 const asShown = (text, max = 400) => String(text === undefined || text === null ? '' : text).replace(/\s+/g, ' ').replace(UNSEEN, '').trim().slice(0, max);
+const onOneLine = (value) => JSON.parse(JSON.stringify(value), (_, v) => (typeof v === 'string' ? asShown(v, Infinity) : v));
 const UNSEEN = /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Cs}\p{Default_Ignorable_Code_Point}]/gu;
 
 function readJson(file, fallback) {
