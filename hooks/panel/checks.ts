@@ -11,14 +11,15 @@
  */
 import { SAFE_ID, findRepo, slug } from './repo'
 import { loadProject } from './project'
-import { keepOut, placeOf } from './places'
+import { keepOut, placeOf, writeHere } from './places'
 import { planOf } from './plan-data'
 import { groupKey, readSteps } from './plan-steps'
 import { parseTestOutput } from './test-output'
 import type { Count, TestOutput } from './test-output'
 import type { StageModel } from './types'
 
-export type GroupResult = Count & { source: 'seen' | 'told'; at: string }
+/** `runs`: a letter with more than one command keeps the counts of each. */
+export type GroupResult = Count & { source: 'seen' | 'told'; at: string; runs?: Record<string, Count & { at: string }> }
 type ChecksFile = { v: 1; stage?: string; groups: Record<string, GroupResult> }
 
 // review too: its findings are fixed in place (3.6.0), and so are the tests they break
@@ -75,8 +76,13 @@ const REDIRECT = /^\d*>>?(?:&\d+)?\S*$|^\d*<\S*$/
  */
 const flagValue = (w: string | undefined) => w !== undefined && !w.startsWith('-') && !/[\\/]|\.\w+$/.test(w)
 
+/** A flag that leaves some of the tests out: such a run is not the letter's, nor everybody's. */
+const NARROWS = /^(?:-[ktgm]|-run|-Dtest|--(?:filter|f?grep|tests?|test-?name-?pattern|test-?path-?pattern|lf|last-failed|only[\w-]*|changed|related))(?:=|$)/i
+const isNarrow = (words: string[]) => words.some((w, i) => NARROWS.test(w) && !/^\d+$/.test(words[i + 1] ?? '')) // «-t 5000» is a time
+
 /** Flags (with their value), and redirections only (a bare `>` takes the next word as its file). */
 function onlyFlags(rest: string[]): boolean {
+  if (isNarrow(rest)) return false
   for (let i = 0; i < rest.length; i++) {
     const w = rest[i]!
     if (/^\d*(?:>>?|<)$/.test(w)) { i++; continue }
@@ -113,15 +119,23 @@ function countOf(run: string, command: string, out: TestOutput): Count | null {
 }
 
 /**
- * The counts of a letter in this run: its test files that ran, added up, or the whole run when it is
- * one of its commands. shortcut: a letter with several commands run one by one keeps the last
- * one's counts, until the counts are kept per command.
+ * A letter's counts after this run: each of its commands keeps its own, so that one never run, or still
+ * red, is not hidden by the last. A run that is of two of them is added once.
  */
-function countFor(runs: string[], command: string, out: TestOutput): Count | null {
-  const counts = [...new Set(runs.map(run => countOf(run, command, out)).filter((c): c is Count => c !== null))]
-  if (counts.length === 0) return null
-  if (counts.includes(out)) return out
-  return { passed: counts.reduce((n, c) => n + c.passed, 0), total: counts.reduce((n, c) => n + c.total, 0), failed: counts.flatMap(c => c.failed) }
+function withRun(runs: string[], command: string, out: TestOutput, at: string, before?: GroupResult): GroupResult {
+  const kept: Record<string, Count & { at: string }> = {}
+  const added = new Set<Count>()
+  for (const run of runs) {
+    const count = countOf(run, command, out)
+    if (!count) { if (before?.runs?.[run]) kept[run] = before.runs[run]!; continue }
+    kept[run] = added.has(count) ? { passed: 0, total: 0, failed: [], at } : { passed: count.passed, total: count.total, failed: count.failed, at }
+    added.add(count)
+  }
+  const each = Object.values(kept)
+  return {
+    passed: each.reduce((n, c) => n + c.passed, 0), total: each.reduce((n, c) => n + c.total, 0), failed: each.flatMap(c => c.failed),
+    source: 'seen', at, ...(runs.length > 1 && { runs: kept }),
+  }
 }
 
 /** The stage this session works on: the parallel one in a child, the current one in the main session. */
@@ -158,24 +172,23 @@ export async function recordRun($: any, command: string, output: string): Promis
   const stage = repo && await stageOf($, repo.main, !!repo.worktree)
   if (!out || !repo || !stage) return {}
   const at = new Date(await $.clock.now()).toISOString()
-  const found: Record<string, GroupResult> = {}
-  for (const letter of readSteps(stage)) {
-    const count = countFor(letter.tests.flatMap(t => t.run ?? []), command, out)
-    if (count) found[groupKey(letter)] = { passed: count.passed, total: count.total, failed: count.failed, source: 'seen', at }
-  }
+  const hit = readSteps(stage).map(l => ({ key: groupKey(l), runs: l.tests.flatMap(t => t.run ?? []) })).filter(l => l.runs.some(run => countOf(run, command, out)))
   const everything = stage.plan?.test_all ? countOf(stage.plan.test_all, command, out) : null
-  if (everything) found[ALL] = { passed: everything.passed, total: everything.total, failed: everything.failed, source: 'seen', at }
-  if (Object.keys(found).length === 0) {
+  if (!hit.length && !everything) {
     // only a known runner's summary is surely a test run: «2 failed attempts» in a git log is not
-    return out.sure ? { note: missNote(stage.id, out) } : {}
+    return out.sure && !isNarrow(bare(command).split(' ')) ? { note: missNote(stage.id, out) } : {}
   }
   const place = await placeOf($, repo.main, stage.id)
   if (!place) return {}
   const path = `${place.testsDir}/${place.testsFile(repo.worktree ?? 'main')}`
   await inTurn(async () => {
     const before: ChecksFile | null = await $.fs.read(path).then(JSON.parse).catch(() => null)
-    await keepOut($, place, place.testsDir)
-    await $.fs.write(path, JSON.stringify({ ...(place.isOld ? {} : { stage: stage.id }), v: 1, groups: { ...(before?.groups ?? {}), ...found } }))
+    // left there by another stage, when the branch changed: not this one's
+    const old = !before?.stage || before.stage === stage.id ? before?.groups ?? {} : {}
+    const found = Object.fromEntries(hit.map(l => [l.key, withRun(l.runs, command, out, at, old[l.key])]))
+    if (everything) found[ALL] = { passed: everything.passed, total: everything.total, failed: everything.failed, source: 'seen', at }
+    await keepOut($, repo.main, place, place.testsDir)
+    await writeHere($, repo.main, path, JSON.stringify({ ...(place.isOld ? {} : { stage: stage.id }), v: 1, groups: { ...old, ...found } }))
   })
   return {}
 }

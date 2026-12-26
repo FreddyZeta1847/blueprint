@@ -27,7 +27,7 @@ const TOOLS = [
   {
     name: 'save', isReadOnly: undefined, isConcurrencySafe: undefined,
     description: 'Adds or changes one thing in Blueprint\'s data, or a list of the same kind (all or nothing). Only the fields given change; null takes one away. It checks everything and says what is wrong. Before writing a kind for the first time: read fields <kind>. '
-      + 'A plan: data {stage, text}, the text in the format of blueprint:implementation-planning. A new decision: kind "decision". One that is there and gets another choice: kind "change", {id, choice, because, and the words that change}; what it was before is kept by itself.',
+      + 'A plan: data {stage, text}, the text in the format of blueprint:implementation-planning. A new decision: kind "decision". One that is there and gets another choice: kind "change", {id, choice, because, by (who decides it now; needed unless it was yours), and the words that change}; what it was before is kept by itself.',
     inputSchema: {
       type: 'object', required: ['kind', 'data'],
       properties: {

@@ -219,7 +219,7 @@ function search(data, words) {
 
 const EXTRA = {
   decision: 'retire (text): why it no longer holds. A choice that changes: kind "change". seen: the code that the list of known decisions gives, beside data, when a new one is saved outside a discussion.',
-  change: 'the id of a decision that is there, its new choice, because (text): why it changes, and the words that change with it (short, more, why, rejected). stage: where it changes, the one in progress if you leave it out. What it was before is kept by itself.',
+  change: 'the id of a decision that is there, its new choice, because (text): why it changes, by: who decides it now (needed unless it was Claude\'s), and the words that change with it (short, more, why, rejected). stage: where it changes, the one in progress if you leave it out. What it was before is kept by itself.',
   stage: 'id, name, type, deadline as in the plan; before / after: the id of the stage to put it next to; remove: true.',
   stages: 'project, and stages: a list of `stage`. When every stage is in it, its order is the new one.',
   plan: 'stage, then text: the plan as text (plain or technical: blueprint:implementation-planning), or the fields. remove: ["A1.2"].',
@@ -229,9 +229,10 @@ const EXTRA = {
   context: 'answers are merged by id: send only the ones that change.',
 };
 
+const { stage: _, ...OF_CHANGE } = KIND.decision; // there, «stage» is where it changes: said in EXTRA
 function readFields({ id, type }) {
   const kind = id || no(`Say of what: ${Object.keys(SAVE).join(', ')}.`);
-  const fields = kind === 'stage' || kind === 'stages' ? STAGE_FIELDS : kind === 'note' ? KIND.stage.notes.of.fields : KIND[kind === 'change' ? 'decision' : kind];
+  const fields = kind === 'stage' || kind === 'stages' ? STAGE_FIELDS : kind === 'note' ? KIND.stage.notes.of.fields : kind === 'change' ? OF_CHANGE : KIND[kind];
   if (!fields) no(`Nothing is called «${kind}»${kind === 'retire' ? ', it is a field: save decision {id, retire: "why"}' : ''}: ${Object.keys(SAVE).join(', ')}.`);
   return [describe(fields, { type }), ...(EXTRA[kind] ? [`+ ${EXTRA[kind]}`] : []), 'A field given replaces the old one, null takes it away. In a list «matched by» a field send only the items that change; {<that field>, remove: true} takes one out. A list «given whole» is replaced.'].join('\n');
 }

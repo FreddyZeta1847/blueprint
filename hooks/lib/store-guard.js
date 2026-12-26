@@ -29,11 +29,11 @@ const HOW = [
   [/^((project\/)?notes\.json|(project\/)?(decisions-)?history\.jsonl)$/, 'nothing: the panel and the tools write it by themselves'],
 ];
 
-/** The project and the file's place in its blueprint/ (the last one: a project may be called so too). */
-function inBlueprint(filePath) {
+/** The project and the file's place in its blueprint/, for each folder called so: a project may be, and a stage too. */
+function placesOf(filePath) {
   const parts = toPosix(path.resolve(filePath)).split('/');
-  const at = parts.slice(0, -1).map((p) => p.toLowerCase()).lastIndexOf('blueprint');
-  return at < 1 ? null : { projectDir: path.resolve(parts.slice(0, at).join('/') + '/'), rel: parts.slice(at + 1).join('/') };
+  const at = parts.slice(0, -1).flatMap((p, i) => (i && p.toLowerCase() === 'blueprint' ? [i] : []));
+  return at.map((i) => ({ projectDir: path.resolve(parts.slice(0, i).join('/') + '/'), rel: parts.slice(i + 1).join('/') }));
 }
 
 /** Windows opens `Plan.JSON`, `plan.json.` and `plan.json::$DATA` as the same file. */
@@ -59,10 +59,11 @@ function realOf(file) {
 
 const storeGuard = (filePath, sessionDir) => refusal(filePath, sessionDir) || refusal(realOf(filePath), realOf(sessionDir));
 
-function refusal(filePath, sessionDir) {
-  const place = inBlueprint(filePath);
-  const rel = place && sameFile(place.rel);
-  const how = place && HOW.find(([file]) => file.test(rel));
+const refusal = (filePath, sessionDir) => placesOf(filePath).map((place) => refusalAt(place, sessionDir)).find(Boolean) || '';
+
+function refusalAt(place, sessionDir) {
+  const rel = sameFile(place.rel);
+  const how = HOW.find(([file]) => file.test(rel));
   if (!how || !isOurs(place.projectDir, sessionDir) || isBroken(place.projectDir, rel)) return '';
   return `[Blueprint] blueprint/${place.rel} is not written by hand: Blueprint's data is JSON, and only its tools write it. Use ${how[1]} — the tools \`read\`, \`save\`, \`move\`, \`tick\` of the server blueprint, or from the shell: ${storeCommand()} help. The fields of a kind: read fields <kind>.`;
 }

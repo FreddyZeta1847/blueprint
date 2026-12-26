@@ -128,7 +128,7 @@ function vaultReason(files, isJson) {
     `This session changed files covered by recorded decisions (${listed}${more}). ` +
     'Check it yourself, without asking the user: did the work change something that was decided — a shared choice, a contract or the architecture? ' +
     'Nothing changed: end your turn without mentioning it. ' +
-    `A two-way decision of yours changed: write the correction ${isJson ? 'with \`save\` (kind decision, with its new choice and "because")' : 'in the decisions folder (foundations/, contracts/ or sections/)'} and say so in one line. ` +
+    `A two-way decision of yours changed: write the correction ${isJson ? 'with \`save\` (kind change, with its new choice and "because")' : 'in the decisions folder (foundations/, contracts/ or sections/)'} and say so in one line. ` +
     'A one-way decision, or one the user took, changed: tell the user what and why, and ask the user before writing it.'
   );
 }

@@ -103,6 +103,8 @@ export type World = {
   toolOut?: Record<string, string>
   /** a Bash / PowerShell command that ends with an error: the text the model reads, by the command */
   toolErr?: Record<string, string>
+  /** what is a link among the files under MAIN */
+  links?: string[]
   /** a prompt the mod submits is refused */
   isDeaf?: boolean
 }
@@ -186,6 +188,7 @@ export function engine(on: any, world: World = {}): Seen {
       if (n === `${MAIN}/.git`) return { value: { kind: 'dir', size: 0, mtimeMs: NOW, isLink: false } }
       throw new Error(`ENOENT ${n}`)
     }
+    if (world.links?.includes(rel(n) ?? '')) return { value: { kind: 'dir', size: 0, mtimeMs: NOW, isLink: true } }
     const c = content(n)
     if (c === undefined) throw new Error(`ENOENT ${n}`)
     return { value: { kind: 'file', size: c.length, mtimeMs: NOW, isLink: false } }

@@ -435,7 +435,9 @@ function readOldJson(dir, data) {
   data.notes = { notes: [], ...take('notes.json') };
   for (const folder of ['reviews', 'checks']) for (const name of markdownUnder(path.join(dir, folder), '', (n) => n.endsWith('.json'))) {
     const value = take(`${folder}/${name}`);
-    if (value) data[folder][name.slice(0, -5)] = folder === 'reviews' ? { findings: [], ...value } : { ...value, groups: byLetter(value.groups) };
+    const stage = name.slice(0, -5).split('--')[0];
+    if (value && !data.plan?.stages.some((s) => s.id === stage)) data.broken.push({ file: `${folder}/${name}`, why: 'its stage is not in the plan', local: true });
+    else if (value) data[folder][name.slice(0, -5)] = folder === 'reviews' ? { findings: [], ...value } : { ...value, groups: byLetter(value.groups) };
   }
 }
 

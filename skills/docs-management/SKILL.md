@@ -36,8 +36,8 @@ A decision is written **once**, in `project/`, with every value it had. A stage'
 them), `full-plan.json`, `reader/` (the page the user opens) and `md/` (`/blueprint:to-md`) are copies: never read
 them as a source.
 
-The folder is committed with the code, so each branch sees its own; a private project ignores it.
-Other folders in there are not Blueprint's.
+The folder is committed with the code; a private project ignores it.
+`archive/` and `sessions/` are its own too; other folders are not.
 
 ## 2. The tools
 
@@ -53,8 +53,7 @@ JSON: `… save decision <<'E'` … `E`.
   must leave and its rules: follow them.
 - **`tick`** marks sub-tasks as done, one at a time, as soon as each is.
 
-A refusal says what is wrong: fix it and save again, never work around it. Too long → write it again
-shorter, don't cut it. `ok: true` only when the user has just said yes to that change.
+A refusal says what is wrong: fix it and save again, never work around it. Too long → rewrite it shorter. `ok: true` only when the user has just said yes to that change.
 Write each thing when you know it; `read missing` says what is still a hole.
 
 ## 3. Where a decision goes
@@ -73,8 +72,9 @@ One place per decision, by what it is **about**, never by the stage or the topic
 - Before the first element, contract or path: `formats/architecture.md`.
 - **Every stage writes the choices it takes**, not only discussions: a quick task, a build forced to
   correct one, a delivery's feedback. A choice that lives only in the chat is lost.
-- **It changes** → `save change`: `id`, the new `choice`, `because`, and the words that change with it. What it was
-  is kept by itself. Never a second decision beside the old one. **It no longer holds** → `retire`.
+- **It changes** → `save change`: `id`, the new `choice`, `because`, `by` (who decides now) and the
+  words that change. What it was is kept by itself: never a second decision beside it. **It no longer holds** →
+  `save decision {id, retire: "why", by}`, nothing else in it.
 - **New, or a change?** Another answer to the same question is a change, also in other words («Cosmos» where it
   was «SQL»). Only who reads can tell, so the tools give you what was decided before: **once, at the opening of a
   discussion**; elsewhere **when you add one**, with a code to send back (`seen`) if it is new. Read it each time.
@@ -90,7 +90,7 @@ One place per decision, by what it is **about**, never by the stage or the topic
 
 `title`, `short` and `more` are what the panel and the page show, for someone who did not follow the
 work, as you would tell a friend who opens the project today: the thing itself and what happens to
-people; no file names, fields, commands, versions, nor words of this project that nobody explained. The same holds for a topic's `text`, a goal and an outcome.
+people; no file names, fields, commands, versions, nor words nobody explained. So too a topic's `text`, a goal, an outcome.
 Not «The stage of origin is not touched: the change writes where and when», but «When a decision changes,
 you still see what was chosen before».
 

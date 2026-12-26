@@ -7,7 +7,10 @@
  *   countsOf(data, stage)  the newest counts of each letter, whoever ran them; ALL is every test together
  *   sharedCommands(plan)   commands that two letters have, or a letter and the one that runs everything
  *   untested(plan)         letters with no command and no reason why
- *   uncounted(plan, counts), red(counts)
+ *   notRun(letter, count, since)   its commands that nobody ran since then
+ *   red(plan, counts)      letters with a test that fails; the ones no longer in the plan do not count
+ *   builtAt(data, stage), isBefore(at, since)      when the build was last entered: what was run
+ *                          before says nothing of the work of after
  */
 const { isRecord } = require('./rules');
 
@@ -23,11 +26,18 @@ function byLetter(groups) {
   return out;
 }
 
+function builtAt(data, stage) {
+  const last = ((data.stages[stage] || {}).phases || []).filter((p) => p.id === 'build').pop();
+  return (last && Date.parse(last.at)) || 0;
+}
+const isBefore = (at, since) => Date.parse(at) < since;
+
 function countsOf(data, stage) {
+  const since = builtAt(data, stage);
   const out = {};
   for (const [name, file] of Object.entries(data.checks)) {
     if (!name.startsWith(`${stage}--`)) continue;
-    for (const [letter, r] of Object.entries(byLetter(file.groups))) if (isRecord(r) && r.total > 0) out[letter] = newer(out[letter], r);
+    for (const [letter, r] of Object.entries(byLetter(file.groups))) if (isRecord(r) && r.total > 0 && !isBefore(r.at, since)) out[letter] = newer(out[letter], r);
   }
   return out;
 }
@@ -43,7 +53,8 @@ function sharedCommands(plan) {
 }
 
 const untested = (plan) => plan.letters.filter((l) => !runsOf(l).length && !l.no_tests).map((l) => l.id);
-const uncounted = (plan, counts) => plan.letters.filter((l) => runsOf(l).length && !counts[l.id]);
-const red = (counts) => Object.keys(counts).filter((l) => counts[l].passed < counts[l].total);
+/** With more commands the panel keeps the counts of each (`runs`); told by hand, they are of all of them. */
+const notRun = (letter, count, since) => runsOf(letter).filter((run) => !count || (isRecord(count.runs) && (!count.runs[run] || isBefore(count.runs[run].at, since))));
+const red = (plan, counts) => [...plan.letters.filter((l) => runsOf(l).length).map((l) => l.id), ALL].filter((l) => counts[l] && counts[l].passed < counts[l].total);
 
-module.exports = { ALL, groupOf, byLetter, countsOf, runsOf, sharedCommands, untested, uncounted, red };
+module.exports = { ALL, groupOf, byLetter, countsOf, runsOf, sharedCommands, untested, notRun, red, builtAt, isBefore };

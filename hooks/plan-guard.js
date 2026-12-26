@@ -88,7 +88,7 @@ function main() {
   const onDisk = readText(abs);
   const there = onDisk === null ? {} : parse(onDisk);
   const projectDir = path.dirname(path.dirname(abs));
-  if (there.error && formatOf(projectDir) === 'json') {
+  if (formatOf(projectDir) === 'json') { // a good one is written only by the tools: this one could not be read
     const wrong = mendProblems(next.value, projectDir, loops);
     return wrong.length ? decide('deny', wrong) : undefined;
   }

@@ -52,7 +52,7 @@ function isOwnCopy(dir) {
 function isOwn(file) {
   for (let at = path.resolve(file); !isLink(at); at = path.dirname(at)) {
     const name = path.basename(at);
-    if (name === 'blueprint') return isOwnCopy(path.dirname(at));
+    if (name === 'blueprint' && !/^(stages|removed)$/.test(path.basename(path.dirname(at)))) return isOwnCopy(path.dirname(at));
     if ((name.startsWith('vault-') && !inBlueprint(at)) || path.dirname(at) === at) return true;
   }
   return false;
@@ -60,6 +60,8 @@ function isOwn(file) {
 
 // a hook reads everything at every turn: no real project is near this
 const MOST = 8 * 1024 * 1024;
+const MOST_STAGES = 500;
+const MOST_IN_ALL = 64 * 1024 * 1024;
 const isHuge = (file) => { const s = fs.statSync(file, { throwIfNoEntry: false }); return Boolean(s && s.size > MOST); };
 
 function textOf(file) {
@@ -68,6 +70,8 @@ function textOf(file) {
 
 const LINKED = 'it is a link, or inside one: only files that are really here are read and written';
 
+const hasHole = (v) => (Array.isArray(v) ? v.some((x) => x === null || hasHole(x)) : isRecord(v) && Object.values(v).some(hasHole));
+
 function readFile(file) {
   if (!isOwn(file)) return { broken: LINKED };
   if (isHuge(file)) return { broken: `it is over ${MOST / 1024 / 1024} MB` };
@@ -75,6 +79,7 @@ function readFile(file) {
   if (text === null) return { missing: true };
   try {
     const value = JSON.parse(text);
+    if (text.includes('null') && hasHole(value)) return { broken: 'a list in it has an empty item (null)' };
     return isRecord(value) ? { value } : { broken: 'it does not hold a JSON object' };
   } catch (e) {
     return { broken: e.message };
@@ -111,17 +116,24 @@ function withLists(rel, value) {
 function load(projectDir) {
   const dir = root(projectDir);
   const data = { projectDir, dir, broken: [], folders: {}, stages: {}, plans: {}, documents: {}, reviews: {}, checks: {} };
+  let size = 0;
   const take = (rel) => {
-    const got = readFile(path.join(dir, rel));
+    const file = path.join(dir, rel);
+    size += (fs.statSync(file, { throwIfNoEntry: false }) || { size: 0 }).size;
+    const got = size > MOST_IN_ALL ? { broken: `the files of blueprint/ are over ${MOST_IN_ALL / 1024 / 1024} MB together` } : readFile(file);
     if (got.broken) data.broken.push({ file: rel, why: got.broken, ...(layout.isLocal(rel) && { local: true }) });
     return got.value && withLists(rel, oneLine(fieldsOf(rel), got.value));
   };
-  layout.takeGlobals(data, Object.fromEntries(layout.GLOBALS.map((rel) => [rel, take(rel)])));
-  const odd = ((data.plan && data.plan.stages) || []).find((s) => isRecord(s) && s.id !== undefined && !(typeof s.id === 'string' && ID.test(s.id)));
+  const globals = Object.fromEntries(layout.GLOBALS.map((rel) => [rel, take(rel)]));
+  data.broken.push(...layout.twinsIn(globals));
+  layout.takeGlobals(data, globals);
+  // before version 4 the conversion mends the ids by itself
+  const odd = ((data.plan && Number(data.plan.version) >= VERSION && data.plan.stages) || []).find((s) => isRecord(s) && s.id !== undefined && !(typeof s.id === 'string' && ID.test(s.id)));
   if (odd) data.broken.push({ file: 'plan.json', why: 'a stage has an "id" that is not made of lowercase words with dashes' });
   for (const at of ['stages', 'stages/removed']) if (!isOwn(path.join(dir, at))) data.broken.push({ file: at, why: LINKED });
   const folders = [...foldersIn(path.join(dir, 'stages')).filter((f) => f !== 'removed'), ...foldersIn(path.join(dir, 'stages', 'removed')).map((f) => `removed/${f}`)];
-  for (const folder of folders) takeFolder(data, folder, take);
+  if (folders.length > MOST_STAGES) data.broken.push({ file: 'stages', why: `there are over ${MOST_STAGES} stages` });
+  else for (const folder of folders) takeFolder(data, folder, take);
   return data;
 }
 
@@ -183,19 +195,35 @@ function placeOf(projectDir, rel) {
   return file;
 }
 
-/** Written beside and moved over, so that nobody ever reads half a file. */
-function writeWhole(projectDir, rel, text) {
-  const file = placeOf(projectDir, rel);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const temp = `${file}.${crypto.randomBytes(6).toString('hex')}.tmp`;
-  fs.writeFileSync(temp, text, { encoding: 'utf8', flag: 'wx' });
+/**
+ * [rel, text] each, a null text takes the file away: all of them or none, since what leaves a file may
+ * be on its way to another one. Each is written beside and moved over, so that nobody reads half a file.
+ */
+function writeAll(projectDir, changes, made = []) {
+  const all = changes.map(([rel, text]) => {
+    const file = placeOf(projectDir, rel);
+    return { rel, text, file, old: fs.existsSync(file) ? fs.readFileSync(file) : null, temp: `${file}.${crypto.randomBytes(6).toString('hex')}.tmp` };
+  });
+  const done = [];
   try {
-    fs.renameSync(temp, file);
-  } catch {
-    // Windows refuses to rename over a file somebody is reading
-    try { fs.writeFileSync(file, text, 'utf8'); } finally { fs.rmSync(temp, { force: true }); }
+    for (const { file, text, temp } of all) if (text !== null) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(temp, text, { encoding: 'utf8', flag: 'wx' }); }
+    for (const one of all) { done.push(one); takePlace(one); }
+  } catch (e) {
+    for (const { file, old } of done) try { if (old) fs.writeFileSync(file, old); else fs.rmSync(file, { force: true }); } catch { /* the one that is held: it was not changed */ }
+    throw e;
+  } finally {
+    for (const { temp } of all) fs.rmSync(temp, { force: true });
   }
+  made.push(...all.filter((one) => one.old === null).map((one) => one.rel));
 }
+
+function takePlace({ file, text, temp }) {
+  if (text === null) return fs.rmSync(file, { force: true });
+  // Windows refuses to rename over a file somebody is reading
+  try { fs.renameSync(temp, file); } catch { fs.writeFileSync(file, text, 'utf8'); }
+}
+
+const writeWhole = (projectDir, rel, text) => writeAll(projectDir, [[rel, text]]);
 
 const written = (value) => JSON.stringify(value, null, 2) + '\n';
 
@@ -205,7 +233,20 @@ function textsOf(data) {
 }
 
 /** Only the files of the folder: an id read from a project never becomes a path elsewhere. */
-const isOurs = (rel) => { const [folder, id, name, ...more] = rel.split('/'); return folder !== 'stages' || (ID.test(id) && /^[\w-]+\.json$/.test(name) && !more.length); };
+const isOurs = (rel) => { const [folder, id, name, ...more] = rel.split('/'); return folder !== 'stages' || (ID.test(id) && /^[\w.-]+\.json$/.test(name) && !more.length); };
+
+/** Where git took a stage away and left only this computer's results: they go with their stage, or go. */
+function clearLeftovers(from, to, id) {
+  try {
+    const names = isOwn(from) && isOwn(to) ? fs.readdirSync(from) : [''];
+    if (!names.every((n) => layout.isLocal(`stages/x/${n}`))) return;
+    for (const n of names) {
+      const isIts = (readFile(path.join(from, n)).value || {}).stage === id && !fs.existsSync(path.join(to, n));
+      if (isIts) fs.renameSync(path.join(from, n), path.join(to, n)); else fs.rmSync(path.join(from, n));
+    }
+    fs.rmdirSync(from);
+  } catch { /* it is not there, or it is held: the next save does it */ }
+}
 
 /**
  * The folders of the stages get today's number and name. One that Windows will not rename (a program
@@ -217,6 +258,7 @@ function placeFolders(dir, data) {
   const ids = Object.keys({ ...now, ...data.stages, ...Object.fromEntries(((data.plan && data.plan.stages) || []).map((s) => [s.id, true])) });
   const want = Object.fromEntries(ids.map((id) => [id, layout.folderOf(data, id)]));
   const at = (folder) => path.join(dir, 'stages', folder);
+  for (const id of Object.keys(now)) if (want[id] !== now[id]) clearLeftovers(at(want[id]), at(now[id]), id);
   let left = Object.keys(now).filter((id) => want[id] !== now[id]);
   for (let count = -1; left.length && left.length !== count;) {
     count = left.length;
@@ -241,19 +283,19 @@ function save(projectDir, data, before = {}, made = []) {
   const unread = new Set(data.broken.map((b) => b.file));
   const isSame = (rel) => (layout.isCopy(rel) ? textOf(path.join(dir, real(rel))) === after[rel] : before[rel] === after[rel]);
   // the list of the stages last: if a write fails, no stage is called done without the rest
-  const rels = Object.keys(after).filter((rel) => !isSame(rel) && !unread.has(real(rel))).sort((a, b) => (a === 'plan.json') - (b === 'plan.json'));
-  const put = (rel, text) => { if (!fs.existsSync(path.join(dir, rel))) made.push(rel); writeWhole(projectDir, rel, text); };
-  if (rels.length) ignoreLocal(projectDir, put);
-  for (const rel of rels) put(real(rel), after[rel]);
+  const rels = Object.keys(after).filter((rel) => !isSame(rel)).sort((a, b) => (a === 'plan.json') - (b === 'plan.json'));
+  const lost = rels.map(real).find((rel) => unread.has(rel));
+  if (lost) throw new Error(`Not saved: blueprint/${lost} cannot be read, and it is not written over. Mend it by hand, or take it away; then again.`);
   // what was in one of them is by now in another one
-  for (const rel of Object.keys(before)) if (!(rel in after)) fs.rmSync(placeOf(projectDir, real(rel)), { force: true });
+  const gone = Object.keys(before).filter((rel) => !(rel in after));
+  writeAll(projectDir, [...(rels.length ? ignoreLocal(projectDir) : []), ...rels.map((rel) => [real(rel), after[rel]]), ...gone.map((rel) => [real(rel), null])], made);
 }
 
 /** Git leaves out this computer's results. A line that is there stays as the person wants it, a `#` before it too. */
-function ignoreLocal(projectDir, put) {
+function ignoreLocal(projectDir) {
   const text = textOf(path.join(root(projectDir), '.gitignore')) || '';
   const lines = layout.LOCAL.filter((l) => !text.includes(l));
-  if (lines.length) put('.gitignore', `${text}${text && !text.endsWith('\n') ? '\n' : ''}${lines.join('\n')}\n`);
+  return lines.length ? [['.gitignore', `${text}${text && !text.endsWith('\n') ? '\n' : ''}${lines.join('\n')}\n`]] : [];
 }
 
 /** In a copy of the folder (a child's worktree) the stage may have another number: the id inside says it. */

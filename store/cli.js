@@ -111,6 +111,8 @@ function convertProject(home) {
   const data = convert(home.dir);
   const bad = data.broken.find((b) => b.file === 'plan.json');
   if (bad) refuse(`Not converted: blueprint/plan.json cannot be read (${bad.why}), and the stages would be lost. Restore it from git, or fix it by hand.`);
+  const taken = data.broken.find((b) => /^(project|stages)(\/|$)/.test(b.file));
+  if (taken) refuse(`Not converted: blueprint/${asShown(taken.file, 200)}, where the new data goes, is there and cannot be used (${asShown(taken.why)}). Move it away first.`);
   if (!data.plan && !data.context && !data.decisions.decisions.length) refuse('There is nothing to convert here.');
   const gone = lost(home.dir, data);
   if (gone.length) data.documents[LEFTOVERS] = leftoversOf(gone, langOf(data));
@@ -138,7 +140,7 @@ function convertProject(home) {
       ...(vault && path.dirname(vault) === path.resolve(home.dir) ? [`${path.basename(vault)}/ stays where it is, and is read no more: propose to the user to put it away.`] : []),
       gone.length ? `Lines the program found no place for (${gone.length}): they are all in the document ${LEFTOVERS}. Save each where it belongs:\n${listed(gone.map((g) => `${g.file}:${g.line} ${asShown(g.text, 160)}`), 40)}` : 'Every line of the old files was found in the new data.',
       ...(data.renamed.length ? [`Two decisions had the same id, and the second has a new one:\n${listed(data.renamed.map(([from, to, about]) => `${from} → ${to} (${about})`), 20)}`] : []),
-      ...(unread.length ? [`Not readable, so only in the archive:\n${listed(unread.map((b) => `${asShown(b.file, 200)} (${asShown(b.why)})`), 20)}`] : []),
+      ...(unread.length ? [`Not carried over, so only in the archive:\n${listed(unread.map((b) => `${asShown(b.file, 200)} (${asShown(b.why)})`), 20)}`] : []),
       ...(others.length ? [`Not text, so not carried over: look whether they hold something to save by hand (which files an element has, old decisions):\n${listed(others, 20)}`] : []),
       ...(holes.length ? [`Still to write: ${holes.length} things (read missing). First give each decision its type, dividing them into areas (behaviour), elements (architecture) and contracts.`] : [])].join('\n') };
   });

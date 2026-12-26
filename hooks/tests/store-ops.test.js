@@ -112,6 +112,12 @@ test('a choice that changes keeps the old one, with its stage, its date and why'
   assert.equal(load().decisions.decisions[0].changes.length, 1);
 });
 
+test('what is said beside «retire» is refused, not dropped in silence', () => {
+  const { home, load } = withDecision();
+  assert.match(refused(() => save(home, 'decision', { id: 'loan-length', retire: 'x', title: 'Loans', about: ['books'] })), /title, about[^]*first/);
+  assert.equal(load().decisions.decisions[0].retired, undefined);
+});
+
 test('a decision is retired, never deleted', () => {
   const { home, load } = withDecision();
   save(home, 'decision', { id: 'loan-length', retire: 'loans are free now' });

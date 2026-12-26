@@ -190,7 +190,7 @@ a turn may go unread.
 - **It was the last topic** → close the stage, open the next one (`blueprint:create-plan` §7) and work on it **before
   you write**: the recap opens the message that ends with that stage's first question or result.
 - **The user says it is not what we agreed**, now or some topics later → that topic goes back to
-  `convergence`: talk it through again, save the decision again, recap again. The other topics
+  `convergence`: talk it through again, `save change` on the decision, recap again. The other topics
   stay where they are. Was the stage already closed? Moving its topic opens it again (with the user's word,
   `ok: true`); leave the stage opened after it until the topic is settled.
 - Never skip the recap: it is how the user sees what was **written**.
@@ -201,8 +201,8 @@ When a later discussion, a build or a delivery needs something from what is alre
 - **Addition** — new decisions that contradict nothing ("add a queue", "add a field to the request"). Light:
   saved straight away and told in the recap; one that is hard to change still needs the user's clear choice.
 - **Revision** — an existing decision changes. A real discussion of that point, with its specialists,
-  decided by whoever owns the area. `save change` on the **same id**: the new choice, `because`, the `topic` of today, the words that
-  change with it. Then tell the user, in plain words, what it was and what it is, and what rests on it. A
+  decided by whoever owns the area. `save change` on the **same id**: the new choice, `because`, `by` (who decides it now), the
+  `topic` of today, the words that change with it. Then tell the user, in plain words, what it was and what it is, and what rests on it. A
   **correction** forced by an implementation (the chosen library cannot do what we need) is a revision too.
 - If it is unclear which of the two it is, ask as a multiple-choice question.
 - If the change is not part of the current plan, propose it as new topics first (re-planning).

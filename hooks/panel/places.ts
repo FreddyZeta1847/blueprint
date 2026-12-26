@@ -36,7 +36,17 @@ export async function notesFile($: any, main: string): Promise<string> {
   return `${main}/blueprint/${(await foldersOf($, main)) ? 'project/' : ''}notes.json`
 }
 
+/** Writes one of these files, unless a link on the way leads elsewhere: a downloaded project may hold some. */
+export async function writeHere($: any, main: string, path: string, text: string): Promise<void> {
+  const parts = path.slice(main.length + 1).split('/')
+  for (let i = 1; i <= parts.length; i++) {
+    const stat = await $.fs.stat(`${main}/${parts.slice(0, i).join('/')}`).catch(() => null)
+    if (stat?.isLink) return
+  }
+  await $.fs.write(path, text)
+}
+
 /** Before a file is written in a folder of an old project: it stays out of git. */
-export async function keepOut($: any, place: StagePlace, dir: string): Promise<void> {
-  if (place.isOld && !(await $.fs.exists(`${dir}/.gitignore`).catch(() => false))) await $.fs.write(`${dir}/.gitignore`, '*\n')
+export async function keepOut($: any, main: string, place: StagePlace, dir: string): Promise<void> {
+  if (place.isOld && !(await $.fs.exists(`${dir}/.gitignore`).catch(() => false))) await writeHere($, main, `${dir}/.gitignore`, '*\n')
 }

@@ -11,7 +11,7 @@ import type { Lang } from './types'
 import { tr } from './text'
 import { SAFE_ID } from './repo'
 import { asShown } from './pieces'
-import { keepOut, placeOf } from './places'
+import { keepOut, placeOf, writeHere } from './places'
 
 export type Finding = { id: string; tool: string; severity: 'high' | 'medium' | 'low'; text: string; /** what the fix does, in plain words */ fix?: string; status: 'open' | 'sent' | 'fixed' }
 /** A past round, as it ended (its findings fixed or still open). */
@@ -83,7 +83,7 @@ async function sendNow($: any, main: string, stageId: string, ids: string[] | 'a
   if (chosen.length === 0) return
   const chosenIds = new Set(chosen.map(f => f.id))
   const at = (await placeOf($, main, stageId))! // it was just read there
-  await keepOut($, at, at.reviewDir)
+  await keepOut($, main, at, at.reviewDir)
   await mark($, main, stageId, chosenIds, 'sent')
   // only what the panel shows of each finding, and an id that is one
   const lines = chosen.map(f => `- [${tr(lang, `sev_${f.severity}`)}] ${asShown(f.text, 600)}${/^[\w.-]{1,40}$/.test(f.id) ? ` (${f.id})` : ''}`).join('\n')
@@ -101,5 +101,5 @@ async function mark($: any, main: string, stageId: string, ids: Set<string>, sta
   if (!Array.isArray(r?.findings)) return // gone or half written meanwhile: never put an empty one in its place
   const findings = r.findings.map((f: any) => (ids.has(String(f?.id ?? '')) ? { ...f, status } : f))
   const at = (await placeOf($, main, stageId))!
-  await $.fs.write(`${at.reviewDir}/${at.reviewFile}`, JSON.stringify({ ...r, findings }, null, 2))
+  await writeHere($, main, `${at.reviewDir}/${at.reviewFile}`, JSON.stringify({ ...r, findings }, null, 2))
 }

@@ -339,7 +339,6 @@ const decisionCopy = {
 
 const decisions = {
   areas: many(area, 'the subjects of the behaviour decisions', { key: 'id' }),
-  decisions: many(decision, 'every decision, once, in order of id', { key: 'id' }),
   dismissed: many({ id: line('the finding'), title: line('in words'), about: list(line('id'), 'what it is about'), date: date('when'), reason: text('why it is no problem') }, 'findings of the checks that the user said are no problem'),
 };
 
@@ -455,7 +454,7 @@ const notes = {
 /** The counts of the tests, written by the panel when Claude runs them, or by `save tests`. */
 const tests = {
   v: { type: 'any', words: '1', auto: true },
-  groups: { type: 'any', words: 'by letter of the plan («A»), and «all» for the command that runs everything: {passed, total, failed: [names], source: seen or told, at}' },
+  groups: { type: 'any', words: 'by letter of the plan («A»), and «all» for the command that runs everything: {passed, total, failed: [names], source: seen or told, at; runs: the same of each command, when a letter has more than one}' },
 };
 
 /** The counts of one letter, as Claude gives them when nobody could read them from the output. */

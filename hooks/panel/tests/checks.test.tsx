@@ -117,11 +117,12 @@ test('a child writes its own file, next to the main session\'s', async ($, on) =
 })
 
 test('a flag with its value after the key counts; a flag followed by another test file does not (review round 1)', async ($, on) => {
-  const seen = engine(on, { ...world('test'), toolOut: { 'npm test -- corsi -k smoke --timeout 20000': TAP(2, 0), 'npm test -- corsi --lf tests/altro.py': TAP(9, 0) } })
+  const seen = engine(on, { ...world('test'), toolOut: { 'npm test -- corsi -k smoke': TAP(1, 0), 'npm test -- corsi --seed smoke --timeout 20000': TAP(2, 0), 'npm test -- corsi --lf tests/altro.py': TAP(9, 0) } })
   await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
   await $.tool.call({ tool: 'Bash', command: 'npm test -- corsi --lf tests/altro.py' })
+  await $.tool.call({ tool: 'Bash', command: 'npm test -- corsi -k smoke' }) // some of its tests are not its tests
   expect(file(seen)).toBe(undefined)
-  await $.tool.call({ tool: 'Bash', command: 'npm test -- corsi -k smoke --timeout 20000' })
+  await $.tool.call({ tool: 'Bash', command: 'npm test -- corsi --seed smoke --timeout 20000' })
   expect(file(seen).A).toMatchObject({ passed: 2, total: 2 })
 })
 
@@ -183,7 +184,36 @@ test('a letter with several test files adds up the ones that ran; one command ru
   await $.tool.call({ tool: 'Bash', command: 'bun test' })
   expect(file(seen).B).toMatchObject({ passed: 2, total: 3, failed: ['ordine'] })
   await $.tool.call({ tool: 'Bash', command: 'npm run tutto' })
-  expect(file(seen).B).toMatchObject({ passed: 9, total: 9 })
+  // each command keeps its own: what the first left red stays so until it is run again
+  expect(file(seen).B).toMatchObject({ passed: 11, total: 12, failed: ['ordine'] })
+  expect(Object.keys(file(seen).B.runs)).toEqual(['chiusure.test.ts', 'test/calendario.test.ts', 'npm run tutto'])
+})
+
+test('the counts of another stage left in the folder are not added to', async ($, on) => {
+  const left = JSON.stringify({ stage: 'altra', v: 1, groups: { Z: { passed: 1, total: 3, failed: [], source: 'seen', at: '2026-11-16T09:00:00.000Z' } } })
+  const seen = engine(on, world('build', { 'blueprint/stages/03-fb/tests.json': left }))
+  await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'npm test -- corsi' })
+  expect(Object.keys(file(seen))).toEqual(['A'])
+})
+
+test('the counts are not written where a link leads', async ($, on) => {
+  const seen = engine(on, { links: ['blueprint/stages'], files: { ...defaultFiles(), 'blueprint/plan.json': JSON.stringify(planned('build', [], [{ ...letter('A', 'Corsi', '', ''), tests: [{ run: 'pytest' }] }])) }, toolOut: { pytest: TAP(2, 0) } })
+  await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'pytest' })
+  expect(seen.writes.filter(w => /tests/.test(w.path))).toEqual([])
+})
+
+test('a letter\'s own command, the one for everything with a filter, is not the count of everything', async ($, on) => {
+  const p = planned('build', [], [{ ...letter('A', 'Corsi', '', ''), tests: [{ run: 'pytest -k corsi' }] }])
+  p.plans.fb!.test_all = 'pytest'
+  const seen = engine(on, { files: { ...defaultFiles(), 'blueprint/plan.json': JSON.stringify(p) }, toolOut: { 'pytest -k corsi': TAP(2, 0), 'pytest -q': TAP(9, 0) } })
+  await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'pytest -k corsi' })
+  expect(file(seen).A).toMatchObject({ passed: 2, total: 2 })
+  expect(file(seen).all).toBeUndefined()
+  await $.tool.call({ tool: 'Bash', command: 'pytest -q' })
+  expect(file(seen).all).toMatchObject({ passed: 9, total: 9 })
 })
 
 test('the command that runs everything counts for no letter; a project still in Markdown keeps its files where they were', async ($, on) => {

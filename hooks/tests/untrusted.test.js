@@ -9,9 +9,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const { execFileSync, spawnSync } = require('child_process');
 const { makeProject, write, read, runHook, touchFuture, cleanup } = require('./helpers');
-const { makeStore, makeOld, PLAN, at } = require('./store.helpers');
+const { makeStore, makeOld, AREA, DECISION, PLAN, at } = require('./store.helpers');
 const { save, move, tick, withChildTicks, childDir } = require('../../store/ops');
 const files = require('../../store/files');
 const { panelData } = require('../../store/panel');
@@ -179,4 +179,33 @@ test('the conversion lists no file of a folder that is a link', () => {
   write(at(dir, 'decisions/sections/LOANS/modules.json'), '{"files":[]}');
   link(other, at(dir, 'decisions/sections/OUT'));
   assert.deepEqual(otherFiles(dir), ['decisions/sections/LOANS/modules.json']);
+});
+
+test('one odd value or one odd name of file does not stop every save', () => {
+  const { dir, home, load } = makeStore();
+  save(home, 'area', AREA);
+  save(home, 'decision', DECISION);
+  const file = at(dir, 'project/behaviour.json');
+  write(file, read(file).replace('"id": "loan-length",', '"id": "loan-length", "stage": "__proto__",'));
+  write(at(dir, 'stages/01-the-rules/tests--a b.json'), '{"v":1,"groups":{}}');
+  save(home, 'area', { id: 'fines', name: 'Fines', words: 'What is paid.' });
+  assert.equal(load().decisions.areas.length, 2);
+  assert.equal({}['behaviour.json'], undefined);
+});
+
+test('a folder with far too many stages, or too much in all, is told and not read whole', () => {
+  const { dir, load } = makeStore();
+  for (let i = 0; i < 501; i++) fs.mkdirSync(at(dir, `stages/x-${i}`));
+  assert.match(load().broken.map((b) => b.why).join(), /over 500 stages/);
+});
+
+test('the conversion stops when the place of the new data is a link', () => {
+  const { dir } = makeOld();
+  const { dir: other } = makeProject({ vault: null });
+  link(other, at(dir, 'project'));
+  const { status, stderr } = spawnSync(process.execPath, [path.join(__dirname, '..', '..', 'store', 'cli.js'), 'convert'], { cwd: dir, encoding: 'utf8' });
+  assert.equal(status, 1);
+  assert.match(stderr, /Not converted: blueprint\/project/);
+  assert.ok(fs.existsSync(at(dir, 'context.md')), 'the old files are where they were');
+  assert.deepEqual(fs.readdirSync(other).filter((f) => f.endsWith('.json')), []);
 });

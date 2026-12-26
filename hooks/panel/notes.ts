@@ -3,7 +3,7 @@
  * Claude reads a stage's notes when it opens it, and marks them read.
  * `$` is the mod's engine interface, always passed as a parameter.
  */
-import { notesFile } from './places'
+import { notesFile, writeHere } from './places'
 
 export type Note = { stage: string; text: string; read: boolean }
 
@@ -22,7 +22,7 @@ async function loadNotes($: any, main: string): Promise<Note[]> {
 }
 
 async function saveNotes($: any, main: string, notes: Note[]): Promise<void> {
-  await $.fs.write(await notesFile($, main), JSON.stringify({ notes }, null, 2) + '\n')
+  await writeHere($, main, await notesFile($, main), JSON.stringify({ notes }, null, 2) + '\n')
 }
 
 /** Appends one unread note for the stage; an empty text adds nothing. Returns whether it wrote. */

@@ -206,3 +206,58 @@ test('an id of plan.json that is no id stops every writing, and is never a place
   write(rel, fs.readFileSync(rel, 'utf8').replace('"id": "prices"', '"id": "../../prices"'));
   assert.match(refused(() => save(home, 'stage', { id: 'demo', goal: 'x' })), /plan\.json cannot be read .*lowercase words/);
 });
+test('a save that cannot finish leaves everything as it was: a decision that goes to another file is not lost', () => {
+  const { home, dir, load } = makeStore();
+  save(home, 'area', AREA);
+  save(home, 'decision', DECISION);
+  const data = load();
+  const before = files.textsOf(data);
+  data.decisions.decisions[0].type = 'architecture';
+  const { renameSync, writeFileSync } = fs;
+  const busy = (to) => { if (/project.architecture\.json$/.test(String(to))) throw Object.assign(new Error('EBUSY: another program holds it'), { code: 'EBUSY' }); };
+  Object.assign(fs, { renameSync: (from, to) => { busy(to); return renameSync(from, to); }, writeFileSync: (to, ...more) => { busy(to); return writeFileSync(to, ...more); } });
+  try { assert.throws(() => files.save(dir, data, before), /EBUSY/); } finally { Object.assign(fs, { renameSync, writeFileSync }); }
+  assert.deepEqual(load().decisions.decisions.map((d) => [d.id, d.type]), [['loan-length', 'behaviour']]);
+  assert.deepEqual(fs.readdirSync(at(dir, 'project')).filter((f) => f.endsWith('.tmp')), [], 'nothing half written is left');
+  files.save(dir, data, before);
+  assert.equal(load().decisions.decisions[0].type, 'architecture');
+});
+
+test('what is not saved is not called saved: the results file cannot be read', () => {
+  const { home, dir } = makeStore();
+  write(at(dir, 'stages/02-the-site/review.json'), '{ broken');
+  assert.match(refused(() => save(home, 'review', { stage: 'site', tools: ['x'], findings: [] })), /02-the-site\/review\.json cannot be read[^]*take it away/);
+});
+
+test('the counts of a worktree with a dot in its name are read, and stop no save', () => {
+  const { home, dir, load } = makeStore();
+  write(at(dir, 'stages/02-the-site/tests--fix-3.5.json'), '{"stage":"site","v":1,"groups":{"A":{"passed":1,"total":1}}}');
+  save(home, 'area', AREA);
+  assert.equal(load().checks['site--fix-3.5'].groups.A.passed, 1);
+});
+
+test('the results of another stage left in a folder are not this one\'s', () => {
+  const { dir, load } = makeStore();
+  write(at(dir, 'stages/02-the-site/tests.json'), '{"stage":"old","v":1,"groups":{"A":{"passed":1,"total":1}}}');
+  write(at(dir, 'stages/02-the-site/review.json'), '{"stage":"old","v":1,"round":1,"findings":[]}');
+  const { checks, reviews } = load();
+  assert.deepEqual([checks, reviews], [{}, {}]);
+});
+
+test('a folder where only results of this computer are left gives way to its stage', () => {
+  const { home, dir, load } = makeStore();
+  write(at(dir, 'stages/02-new-name/tests.json'), '{"stage":"site","v":1,"groups":{"A":{"passed":1,"total":1}}}');
+  save(home, 'stage', { id: 'site', name: 'New name' });
+  assert.deepEqual(fs.readdirSync(at(dir, 'stages')).filter((f) => f.startsWith('02-')), ['02-new-name']);
+  assert.equal(load().checks['site--main'].groups.A.passed, 1, 'they were its own');
+});
+
+test('the same id twice, an empty item, a document with no id: told, never dropped in silence', () => {
+  const told = (put) => { const s = makeStore(); save(s.home, 'area', AREA); save(s.home, 'decision', DECISION); put(s.dir); return s.load().broken.map((b) => `${b.file}: ${b.why}`).join('\n'); };
+  const doc = (id) => JSON.stringify({ stage: 'site', documents: [{ id, title: 'Costs' }] });
+  assert.match(told((dir) => write(at(dir, 'project/architecture.json'), JSON.stringify({ decisions: [{ ...DECISION, type: 'architecture' }] }))), /project\/architecture\.json: the decision «loan-length» is in project\/behaviour\.json too/);
+  assert.match(told((dir) => { write(at(dir, 'stages/01-the-rules/analysis.json'), doc('costs')); write(at(dir, 'stages/02-the-site/analysis.json'), doc('costs')); }), /02-the-site\/analysis\.json: another document has the id «costs»/);
+  assert.match(told((dir) => write(at(dir, 'stages/02-the-site/analysis.json'), '{"documents":[{"title":"x"}]}')), /no "id"/);
+  assert.match(told((dir) => write(at(dir, 'stages/02-the-site/analysis.json'), '{"documents":[],"mine":1}')), /not its own: mine/);
+  assert.match(told((dir) => write(at(dir, 'project/behaviour.json'), '{"decisions":[null]}')), /behaviour\.json: a list in it has an empty item/);
+});

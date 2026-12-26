@@ -144,16 +144,17 @@ blueprint/
 │       ├── technical-plan.json the same letters and tasks, for who writes the code
 │       ├── tests.json          the test counts, letter by letter (this computer only)
 │       ├── review.json         the problems found, round by round (this computer only)
+│       ├── analysis.json       its longer texts
 │       └── behaviour.json, architecture.json, contracts.json
 │                               copies: the decisions this stage took or changed, as it left them
-├── full-plan.json              every stage with all it holds, in one file (made by itself)
+├── full-plan.json              every stage with its plans and decisions, in one file (made by itself, this computer only)
 ├── reader/                     the page (this computer only)
 └── archive/                    the files of before, after a conversion
 ```
 
 - **A file is there only when it is needed**: a discussion has no build plan, a quick task no test counts.
 - **Each thing is written once.** The copies and `full-plan.json` are made again at every save: they are there to be read, never to be written.
-- **Lost?** The page has a «File» section: the same tree, on your project, with what each file is, who writes it and when it appears.
+- **Lost?** The page has a «Files» section: the same tree, on your project, with what each file is, who writes it and when it appears.
 
 Claude never opens these files whole: it asks for the piece it needs («the running stage», «the decisions about payments») and saves one thing at a time. That costs fewer tokens than reading documents, and a wrong field is refused before it is written.
 
@@ -682,7 +683,7 @@ The loops are in `data/loops.json`: which phases a stage goes through and what e
 | `file-watcher` | after a write | the page is made again; in a Markdown project, the decisions are indexed and checked |
 | `step-close` | end of a turn | a draft card, a finished phase, a changed decision: each asked once |
 
-What is always refused, by the tools and by the hooks: a phase skipped, a stage that leaves build with a step still open, tests with a letter not run, a review not written, a trial run with nothing tried;  a finished stage changed without asking you, a hard-to-change decision taken by Claude alone.
+What is always refused: a phase skipped, a stage that leaves build with a step still open, a finished stage changed without asking you, a hard-to-change decision taken by Claude alone. With the JSON data also: a letter whose tests were not run, a review not written, a trial run with nothing tried.
 
 </details>
 

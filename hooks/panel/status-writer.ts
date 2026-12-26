@@ -10,12 +10,13 @@
  * with `*` on the first write. A burst of tool calls gives one write now plus one trailing
  * write ($.clock.after) carrying the latest state.
  */
+import { writeHere } from './places'
 import { findRepo } from './repo'
 
 const MIN_GAP_MS = 2000
 
 type Writer = {
-  target: { dir: string; worktree: string } | null
+  target: { main: string; dir: string; worktree: string } | null
   startedAt: string
   tool: string | null
   since: string | null
@@ -39,7 +40,7 @@ async function decide($: any, cwd: string): Promise<void> {
   const repo = await findRepo($, cwd)
   const hasPlan = !!repo?.worktree && (await $.fs.exists(`${repo.main}/blueprint/plan.json`).catch(() => false))
   if (!repo?.worktree || !hasPlan) return
-  w.target = { dir: `${repo.main}/blueprint/sessions`, worktree: repo.worktree }
+  w.target = { main: repo.main, dir: `${repo.main}/blueprint/sessions`, worktree: repo.worktree }
   w.startedAt = iso((await $.session.usage())?.startedAt ?? (await $.clock.now()))
 }
 
@@ -59,10 +60,10 @@ async function writeStatus($: any): Promise<void> {
     costUsd: usage?.cost?.usd ?? 0,
   }
   if (!w.gitignored) {
-    await $.fs.write(`${target.dir}/.gitignore`, '*\n')
+    await writeHere($, target.main, `${target.dir}/.gitignore`, '*\n')
     w.gitignored = true
   }
-  await $.fs.write(`${target.dir}/${target.worktree}.json`, JSON.stringify(status))
+  await writeHere($, target.main, `${target.dir}/${target.worktree}.json`, JSON.stringify(status))
 }
 
 async function trailingWrite($: any): Promise<void> {

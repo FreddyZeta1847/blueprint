@@ -116,7 +116,7 @@ function eventsOf(d) {
 }
 
 function copiesOf(data) {
-  const out = {};
+  const out = Object.create(null); // by names read from a file, «__proto__» too
   for (const d of data.decisions.decisions) {
     const file = FILE_OF[d.type] || FILE_OF.behaviour;
     for (const [stage, copy] of eventsOf(d)) ((out[stage] = out[stage] || {})[file] = out[stage][file] || []).push(copy);
@@ -157,6 +157,27 @@ function takeGlobals(data, files) {
   takeDocuments(data, files['project/analysis.json']);
 }
 
+/** One decision in two files, as a merge may leave it: which of the two holds, only a person can tell. */
+function twinsIn(files) {
+  const at = new Map();
+  const out = [];
+  for (const rel of DECISION_FILES.map((f) => `project/${f}`)) {
+    for (const { id } of listOf(files[rel], 'decisions').filter(isRecord)) {
+      if (id && at.has(id)) for (const [file, other] of [[rel, at.get(id)], [at.get(id), rel]]) out.push({ file, why: `the decision «${asShown(id, 60)}» is in ${other} too: keep one` });
+      at.set(id, rel);
+    }
+  }
+  return [...out, ...wrongDocuments({}, files['project/analysis.json']).map((why) => ({ file: 'project/analysis.json', why }))];
+}
+
+function wrongDocuments(taken, file) {
+  const ids = listOf(file, 'documents').map((d) => d.id);
+  const twin = ids.find((id, i) => id && (Object.hasOwn(taken, id) || ids.indexOf(id) < i));
+  const odd = Object.keys(without(file || {}, ['stage', 'documents']));
+  return [ids.some((id) => !id) && 'a document in it has no "id"', twin && `another document has the id «${asShown(twin, 60)}»: keep one, or give it another id`,
+    odd.length && `it has fields that are not its own: ${asShown(odd.join(', '), 80)}`].filter(Boolean);
+}
+
 function takeDocuments(data, file, stage) {
   for (const { id, ...doc } of listOf(file, 'documents')) if (id) data.documents[id] = { ...doc, ...(stage && !doc.stage && { stage }) };
 }
@@ -181,8 +202,8 @@ function stageFiles(data, id, copies) {
 }
 
 /** The main session's counts, and those of a session that builds one part. */
-const testsFile = (session) => (session === 'main' ? 'tests.json' : `tests--${session}.json`);
-const sessionOf = (file) => (file === 'tests.json' ? 'main' : (/^tests--(.+)\.json$/.exec(file) || [])[1]);
+const testsFile = (session) => (session === 'main' ? 'tests.json' : `tests--${session.replace(/[^\w.-]+/g, '-')}.json`);
+const sessionOf = (file) => (file === 'tests.json' ? 'main' : (/^tests--([\w.-]+)\.json$/.exec(file) || [])[1]);
 
 function takeStage(data, id, files) {
   const wrong = [];
@@ -192,8 +213,11 @@ function takeStage(data, id, files) {
     data.plans[id] = plan;
     if (lost.length) wrong.push({ file: 'technical-plan.json', why: `it speaks of ${lost.slice(0, 5).map((id) => asShown(id, 20)).join(', ')}${lost.length > 5 ? '…' : ''}, which plan.json does not have` });
   }
-  if (files['review.json']) data.reviews[id] = without(files['review.json'], ['stage']);
-  for (const [file, value] of Object.entries(files)) if (sessionOf(file)) data.checks[`${id}--${sessionOf(file)}`] = without(value, ['stage']);
+  // out of git, they stay in the folder when the stage changes with the branch
+  const isIts = (value) => !value.stage || value.stage === id;
+  if (files['review.json'] && isIts(files['review.json'])) data.reviews[id] = without(files['review.json'], ['stage']);
+  for (const [file, value] of Object.entries(files)) if (sessionOf(file) && isIts(value)) data.checks[`${id}--${sessionOf(file)}`] = without(value, ['stage']);
+  wrong.push(...wrongDocuments(data.documents, files['analysis.json']).map((why) => ({ file: 'analysis.json', why })));
   takeDocuments(data, files['analysis.json'], id);
   return wrong;
 }
@@ -221,4 +245,4 @@ function filesOf(data, shape = (rel, value) => value) {
   return files;
 }
 
-module.exports = { FILE_OF, GLOBALS, LOCAL, FULL, filesOf, folderOf, globalsOf, takeGlobals, takeStage, copiesOf, halvesOf, isCopy, isLocal, testsFile };
+module.exports = { FILE_OF, GLOBALS, LOCAL, FULL, filesOf, folderOf, globalsOf, takeGlobals, twinsIn, takeStage, copiesOf, halvesOf, isCopy, isLocal, testsFile };

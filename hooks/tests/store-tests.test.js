@@ -80,11 +80,11 @@ test('the reason and the command for everything are in the text, both ways', () 
 test('the test phase is not left while a letter with tests has no counts', () => {
   const { home, dir } = testing();
   const said = refused(() => move(home, { to: 'review' }));
-  assert.match(said, /- A: node --test a\.test\.js\n- B: node --test b\.test\.js/);
+  assert.match(said, /- A: «node --test a\.test\.js»\n- B: «node --test b\.test\.js»\n[^]*look at what each does first/);
   assert.match(refused(() => move(home, { to: 'done', outcome: 'It opens.' })), /were not run/);
   save(home, 'tests', count('A'));
   // the panel writes them too, and the session of a part in a file of its own
-  write(at(dir, 'stages/02-the-site/tests--server.json'), JSON.stringify({ v: 1, groups: { 'B. The books': { passed: 1, total: 2, failed: ['reads'], source: 'seen', at: '2026-01-05T10:00:00Z' } } }));
+  write(at(dir, 'stages/02-the-site/tests--server.json'), JSON.stringify({ v: 1, groups: { 'B. The books': { passed: 1, total: 2, failed: ['reads'], source: 'seen', at: new Date().toISOString() } } }));
   assert.match(refused(() => move(home, { to: 'review' })), /tests that fail in B \(1\/2: reads\)[^]*ok: true/);
   assert.match(move(home, { to: 'review', ok: true }).text, /Look first: tests that fail in B\./, 'the user may go on with them');
 });
@@ -106,6 +106,27 @@ test('the review is not left before it is written, nor with a problem half fixed
   review([{ id: 'f1', status: 'open', severity: 'high' }]);
   assert.match(refused(() => move(home, { to: 'first_use' })), /serious problems not fixed: f1[^]*ok: true/);
   move(home, { to: 'first_use', ok: true });
+});
+
+test('a letter added while reviewing is tested before the review is left', () => {
+  const { home, review } = reviewing();
+  review([]);
+  const added = (tests) => save(home, 'plan', { stage: 'site', text: `## Server\n### C. The search\n${tests}\n#### C1. Find\n- [x] C1.1 By title\n` });
+  added('- Test: looked at');
+  assert.match(refused(() => move(home, { to: 'first_use' })), /C has no test of its own/);
+  added('- Test (node --test c.test.js): a title is found');
+  assert.match(refused(() => move(home, { to: 'first_use' })), /- C: «node --test c\.test\.js»/);
+  save(home, 'tests', count('C'));
+  move(home, { to: 'first_use' });
+});
+
+test('a serious problem still open goes in the new round too: it is not lost with the old one', () => {
+  const { home, review } = reviewing();
+  const serious = { ...FOUND, severity: 'high', status: 'open' };
+  review([serious]);
+  assert.match(refused(() => review([], { new_round: true })), /serious[^]*f1/);
+  review([serious], { new_round: true });
+  assert.match(refused(() => move(home, { to: 'first_use' })), /serious problems not fixed: f1/);
 });
 
 test('a new round says first what became of the problems being fixed', () => {
@@ -132,7 +153,7 @@ test('the first use is not left with nothing tried, unless it is skipped with a 
 test('a letter with a reason needs no counts', () => {
   const { home } = testing(PLAN.replace('- Test (node --test b.test.js): a book is read', '- No tests: looked at'));
   save(home, 'tests', count('A'));
-  assert.match(refused(() => save(home, 'tests', count('B'))), /B has no tests: looked at/);
+  assert.match(refused(() => save(home, 'tests', count('B'))), /B has no tests: «looked at»/);
   move(home, { to: 'review' });
 });
 
@@ -203,4 +224,38 @@ test('the panel is told the command for everything and why a letter has no tests
   const { dir } = planned(PLAN.replace('Two pages', '- All tests (npm test)\nTwo pages').replace('- Test (node --test b.test.js): a book is read', '- No tests: looked at'));
   const { site } = panelData(dir).plans;
   assert.deepEqual([site.test_all, site.letters[1].no_tests], ['npm test', 'looked at']);
+});
+test('after a correction the tests and the review of before the build count no more', () => {
+  const { home, dir, review } = reviewing();
+  review([]);
+  move(home, { to: 'first_use' });
+  const early = at(dir, 'stages/02-the-site/stage.json');
+  move(home, { to: 'build' });
+  // the build was entered later than all that: a test does not wait a second
+  write(early, fs.readFileSync(early, 'utf8').replace(/("id": "build",\s*"at": ")[^"]+("\s*}\s*\])/, '$12999-01-01T00:00:00Z$2'));
+  move(home, { to: 'test' });
+  assert.match(refused(() => move(home, { to: 'review' })), /not run since the build began[^]*- A: [^]*- B: /);
+  const late = at(dir, 'stages/02-the-site/tests.json');
+  write(late, fs.readFileSync(late, 'utf8').replace(/"at": "[^"]+"/g, '"at": "2999-01-02T00:00:00Z"'));
+  move(home, { to: 'review' });
+  assert.match(refused(() => move(home, { to: 'first_use' })), /is of before the last build[^]*new_round: true/);
+});
+
+test('the red tests of a letter taken out of the plan stop nothing', () => {
+  const { home } = testing();
+  save(home, 'tests', [count('A'), count('B', 0, 2)]);
+  save(home, 'plan', { stage: 'site', remove: ['B'] }, { ok: true });
+  move(home, { to: 'review' });
+});
+
+test('of a letter with two commands both are run', () => {
+  const { home, dir } = testing(PLAN.replace('- Test (node --test b.test.js): a book is read', '- Test (node --test b.test.js): a book is read\n- Test (node --test c.test.js): a book is written'));
+  save(home, 'tests', count('A'));
+  const at_ = new Date().toISOString();
+  const b = (runs) => write(at(dir, 'stages/02-the-site/tests--b.json'), JSON.stringify({ stage: 'site', v: 1, groups: { B: { passed: 1, total: 1, failed: [], source: 'seen', at: at_, runs } } }));
+  const one = { passed: 1, total: 1, failed: [], at: at_ };
+  b({ 'node --test b.test.js': one });
+  assert.match(refused(() => move(home, { to: 'review' })), /- B: «node --test c\.test\.js»\n/);
+  b({ 'node --test b.test.js': one, 'node --test c.test.js': one });
+  move(home, { to: 'review' });
 });

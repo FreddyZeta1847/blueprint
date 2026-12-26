@@ -47,6 +47,20 @@ test('a data file written by hand is refused, and the reason names the tool', ()
   assert.ok(fs.existsSync(/node "([^"]+)"/.exec(reason)[1]));
 });
 
+test('a list of stages that cannot be read for a wrong id is mended by hand', () => {
+  const { dir } = makeStore();
+  const file = at(dir, 'plan.json');
+  const good = fs.readFileSync(file, 'utf8');
+  write(file, good.replace('"prices"', '"Prices_1"'));
+  assert.match(guard(dir, file, { content: good.replace('"prices"', '"Prices_1"') }), /Prices_1/);
+  assert.equal(guard(dir, file, { content: good }), '');
+});
+
+test('a stage in a folder called «blueprint» is guarded as the others', () => {
+  const { dir } = makeStore();
+  for (const rel of ['stages/blueprint/stage.json', 'stages/removed/blueprint/behaviour.json']) assert.match(guard(dir, at(dir, rel)), /not written by hand/, rel);
+});
+
 test('from a subfolder and from another project it is refused too', () => {
   const { dir } = makeStore();
   assert.match(guard(path.join(dir, 'src'), at(dir, 'plan.json')), /not written by hand/);
@@ -156,7 +170,7 @@ test('the end of a turn: the phase to record, and the parts whose files changed'
   write(path.join(dir, 'src', 'list.js'), 'x');
   const reason = stop(dir);
   assert.match(reason, /record it with `move`; tick what is done with `tick`/);
-  assert.match(reason, /covered by recorded decisions \(`src\/list\.js`\).*with `save` \(kind decision/s);
+  assert.match(reason, /covered by recorded decisions \(`src\/list\.js`\).*with `save` \(kind change/s);
   assert.equal(stop(dir), '');
 });
 

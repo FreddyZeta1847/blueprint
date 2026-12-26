@@ -35,19 +35,20 @@ decisions whole, some at a time (`read decision a,b,c`; their ids: `read decisio
 1. **What the project is made of**: groups, elements (with their files), contracts, the paths that matter.
    Look at the code too, not only at the decisions.
 2. **The areas**, with the names the user would use: 5–12.
-3. **Each decision** in one go, with a list, 20–30 at a time (`save decision`): `type`, `about`, `question`, and its
-   words in their own fields. An old file often had them all in `why`: what was chosen goes in `choice`, what was left
+3. **Each decision** in one go, with a list, 20–30 at a time (`save decision`): `type`, `about`, `question` (only where it has
+   none), and its words in their own fields. An old file often had them all in `why`: what was chosen goes in `choice`, what was left
    out in `rejected`. A title that tells the answer («Everything in SQL») becomes the subject («Database»). Leave `by`
    out, who took it and when stay as they are: **the call that gives the type** is the one that can put its words in
-   order (the choice only with words it had); after, a new word is a change like any other.
+   order (the choice only with words it had, and none of them lost); after, a new word is a change like any other.
    One entry with many decisions in it: the first keeps the id, each other one is new, with the `stage`, `date`
-   and `by` it had.
+   and `by` it had. The new ones go apart from the old ones, one call for each stage: the first time the call is
+   refused with the list of what is decided and a code, `seen`, to send back.
 4. **Two that answer the same question**: show both to the user, in plain words, and ask which one holds. The
    **older** keeps its id. The newer one holds → `save change` on the older: the newer's choice and words, `because`, and the
-   newer's `stage` and `date`. Then the newer goes: `save decision {id, retire: "it is in «…» now", stage}`. Only a sentence of
+   newer's `by`, `stage` and `date`. Then the newer goes: `save decision {id, retire: "it is in «…» now", by, stage}`. Only a sentence of
    one is out of date → correct that sentence, with their yes.
 5. **What is no decision**: a fact worth keeping → the `facts` of the decision it goes with, or a `document`; a reminder or a measure of that day
-   → `retire`, saying what it was.
+   → `retire`, saying what it was: first its `type` and `about`, like the others, then, in another call, `{id, retire, by}`.
 6. An area made by the conversion only to hold them («Decisions of the project») goes when it is empty:
    `save area {id, remove: true}`.
 

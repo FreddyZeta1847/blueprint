@@ -6,7 +6,8 @@
   (in `integrate` push it too). First finish the sub-task in hand.
 - **Bigger, but still what was agreed**: no asking. From `first_use` and `integrate` back to `build`; in
   `test` and `review`, built there. It is the plan's next letter (`Correction: <what>` as title), with its words, `Test
-  (…)`, `Done when`, tasks and sub-tasks; then the usual round.
+  (…)`, `Done when`, tasks and sub-tasks; then the usual round
+  (after a new `build`, the tests and the review of before count no more).
 - **It changes what was agreed** (a new feature, a decision, the data): before → after, and wait (§6).
 - A question, or an idea for later, moves nothing.
 

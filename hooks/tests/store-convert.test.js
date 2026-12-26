@@ -242,3 +242,12 @@ test('a decision taken by Claude and waiting for the user\'s word is Claude\'s, 
   const by = (id) => decisions.find((d) => d.id === id).by;
   assert.deepEqual([by('a-list-of-700-words'), by('the-list-in-a-file')], ['claude', 'user']);
 });
+test('an odd id of a stage is mended by the conversion, and results with no stage are told', () => {
+  const { dir } = makeOld();
+  const file = at(dir, 'plan.json');
+  write(file, fs.readFileSync(file, 'utf8').replace('"id":"rules"', '"id":"Rules_1"'));
+  write(at(dir, 'reviews/gone.json'), '{"v":1,"round":1,"findings":[]}');
+  const { status, stdout, stderr } = spawnSync(process.execPath, [path.join(__dirname, '..', '..', 'store', 'cli.js'), 'convert'], { cwd: dir, encoding: 'utf8' });
+  assert.equal(status, 0, stderr);
+  assert.match(stdout, /only in the archive:\n- reviews\/gone\.json \(its stage is not in the plan\)/);
+});
