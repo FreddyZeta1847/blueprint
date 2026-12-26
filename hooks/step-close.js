@@ -5,6 +5,8 @@
  * changed (`git status`; blueprint/, the legacy vault, docs, Markdown, lock files and tool folders
  * are ignored) and may block the stop with up to two reminders, each ONCE per stage and phase
  * (3.10.0; with no stage running, the second one once per set of changed files):
+ * Since 4.0.0 the data is JSON (store/): the reminders are the same, with the tools to use; the parts
+ * with decisions are the elements of the architecture, by the paths in their `where`.
  *   1. plan (v3): blueprint/plan.json has an `in_progress` stage → "if a phase of stage «X» is
  *      finished, record it in blueprint/plan.json (the plan-guard checks the order); tick the
  *      topics that are done";
@@ -33,9 +35,10 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { readStdinJson, projectDirOf, findVaultRoot, readPlan, relInside, readJson, writeJson } = require('./lib/common');
+const { readStdinJson, projectDirOf, findVaultRoot, formatOf, readPlan, relInside, readJson, writeJson } = require('./lib/common');
 const { isIgnoredSourcePath } = require('./lib/ignore');
 const vault = require('./lib/vault');
+const store = require('../store/files');
 const { readCard, openList } = require('./lib/card');
 const os = require('os');
 
@@ -92,6 +95,14 @@ function filesWithDecisions(vaultRoot, files) {
   });
 }
 
+/** The same in the JSON format: the elements say where their files are; until none does, any file counts. */
+function filesOfElements(projectDir, files) {
+  const { architecture, decisions } = store.sound(store.load(projectDir));
+  if (!decisions.decisions.length) return [];
+  const places = architecture.elements.flatMap((e) => e.where || []).map((p) => p.replace(/^\.\//, '').replace(/\/+$/, ''));
+  return places.length ? files.filter((f) => places.some((p) => f === p || f.startsWith(`${p}/`))) : files;
+}
+
 function activeStages(plan) {
   if (!plan || plan.unreadable) return [];
   return plan.stages.filter((s) => s && typeof s === 'object' && s.status === 'in_progress');
@@ -105,8 +116,9 @@ function alreadyAsked(stateFile, hash) {
   return false;
 }
 
-function planReason(stages) {
-  return `If a phase of stage ${stages.map((s) => `«${s.name || s.id}»`).join(', ')} is finished, record it in blueprint/plan.json (the plan-guard checks the order); tick the topics that are done.`;
+function planReason(stages, isJson) {
+  const how = isJson ? 'record it with `move`; tick what is done with `tick`.' : 'record it in blueprint/plan.json (the plan-guard checks the order); tick the topics that are done.';
+  return `If a phase of stage ${stages.map((s) => `«${s.name || s.id}»`).join(', ')} is finished, ${how}`;
 }
 
 /** Where the running stages are: id and phase (a discussion has no phase of its own: once is enough). */
@@ -114,14 +126,14 @@ function placeOf(stages) {
   return stages.map((s) => `${s.id}:${s.phase || ''}`).join('|');
 }
 
-function vaultReason(files) {
+function vaultReason(files, isJson) {
   const listed = files.slice(0, MAX_LISTED).map((f) => `\`${f}\``).join(', ');
   const more = files.length > MAX_LISTED ? ` and ${files.length - MAX_LISTED} more` : '';
   return (
     `This session changed files covered by recorded decisions (${listed}${more}). ` +
     'Check it yourself, without asking the user: did the work change something that was decided — a shared choice, a contract or the architecture? ' +
     'Nothing changed: end your turn without mentioning it. ' +
-    'A two-way decision of yours changed: write the correction in the decisions folder (foundations/, contracts/ or sections/) and say so in one line. ' +
+    `A two-way decision of yours changed: write the correction ${isJson ? 'with \`save\` (kind decision, with its new choice and "because")' : 'in the decisions folder (foundations/, contracts/ or sections/)'} and say so in one line. ` +
     'A one-way decision, or one the user took, changed: tell the user what and why, and ask the user before writing it.'
   );
 }
@@ -173,7 +185,7 @@ function draftCardReminder(projectDir, vaultRoot, input = {}) {
   if (alreadyAsked(stateFileFor(projectDir, vaultRoot), hash)) return false;
   const open = openList(card);
   const reason =
-    '[Blueprint] Before you finish: get-context is not finished — blueprint/context.md is still a draft' +
+    `[Blueprint] Before you finish: get-context is not finished — blueprint/${card.file} is still a draft` +
     `${open ? ` (open points: ${open})` : ''}. If you just came back from Discovery, a search or another detour, ` +
     'go back to `blueprint:get-context` now: fill the points the results answer, ask what is still missing, then draw the conclusions and ask for the confirmation. ' +
     "If you are already waiting for the user's answer, just end your turn. This reminder appears only once for this version of the card.";
@@ -181,7 +193,14 @@ function draftCardReminder(projectDir, vaultRoot, input = {}) {
   return true;
 }
 
-/** True when Claude wrote blueprint/plan.json after the user's last message (skill texts and tool results are not one). */
+/** Moved with the tool, from the shell, or (Markdown projects) by writing the file. */
+function movesPlan({ name = '', input = {} }) {
+  const { kind, command, file_path: file } = input || {};
+  return name === 'mcp__blueprint__move' || (name === 'mcp__blueprint__save' && /^stages?$/.test(kind))
+    || /store[\\/]cli\.js["']?\s+(?:move|save\s+stages?)\b/.test(command || '') || /blueprint[\\/]plan\.json$/.test(file || '');
+}
+
+/** True when Claude changed the plan after the user's last message (skill texts and tool results are not one). */
 function planWrittenThisTurn(input) {
   try {
     for (const line of fs.readFileSync(input.transcript_path, 'utf8').trimEnd().split('\n').reverse()) {
@@ -190,7 +209,7 @@ function planWrittenThisTurn(input) {
       const content = entry && entry.message && entry.message.content;
       const blocks = Array.isArray(content) ? content.filter(Boolean) : [];
       if (entry.type === 'user' && !entry.isMeta && !blocks.some((b) => b.type === 'tool_result')) return false;
-      if (blocks.some((b) => b.type === 'tool_use' && /blueprint[\\/]plan\.json$/.test((b.input && b.input.file_path) || ''))) return true;
+      if (blocks.some((b) => b.type === 'tool_use' && movesPlan(b))) return true;
     }
   } catch { /* unreadable transcript: not known */ }
   return false;
@@ -223,20 +242,21 @@ function main() {
   if (draftCardReminder(projectDir, vaultRoot, input)) return;
   const plan = readPlan(projectDir);
   const stages = activeStages(plan);
+  const isJson = formatOf(projectDir) === 'json';
   if (!vaultRoot && !plan) return;
   if (endsWithQuestion(lastAssistantText(input))) return; // waiting for the user: nothing is remembered, it can come later
   if (openedNotStarted(projectDir, vaultRoot, plan, input)) return;
 
   const changed = changedFiles(projectDir);
   if (!changed || !changed.files.length) return;
-  const covered = vaultRoot ? filesWithDecisions(vaultRoot, changed.files) : [];
+  const covered = isJson ? filesOfElements(projectDir, changed.files) : vaultRoot ? filesWithDecisions(vaultRoot, changed.files) : [];
   if (!stages.length && !covered.length) return;
 
   const stateFile = vaultRoot ? path.join(vaultRoot, '_index', 'step-close.json') : path.join(changed.gitDir, 'blueprint-step-close.json');
   const isNew = (key) => !alreadyAsked(stateFile, crypto.createHash('sha1').update(key).digest('hex'));
   const parts = [
-    stages.length && isNew(`plan:${placeOf(stages)}`) ? planReason(stages) : null,
-    covered.length && isNew(`vault:${stages.length ? placeOf(stages) : covered.join('\n')}`) ? vaultReason(covered) : null,
+    stages.length && isNew(`plan:${placeOf(stages)}`) ? planReason(stages, isJson) : null,
+    covered.length && isNew(`vault:${stages.length ? placeOf(stages) : covered.join('\n')}`) ? vaultReason(covered, isJson) : null,
   ].filter(Boolean);
   if (!parts.length) return;
   const reason = `[Blueprint] Before you finish: ${parts.join(' ')} This reminder appears only once ${stages.length ? 'per phase' : 'for this set of changes'}.`;

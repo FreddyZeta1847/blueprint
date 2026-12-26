@@ -29,7 +29,7 @@ function readStdinJson() {
 }
 
 // what makes a `blueprint/` folder Blueprint's: a project may just be called so
-const SIGNS = ['plan.json', 'context.md', 'decisions.md', 'decisions'];
+const SIGNS = ['plan.json', 'context.json', 'decisions.json', 'architecture.json', 'context.md', 'decisions.md', 'decisions'];
 const isProject = (dir) => SIGNS.some((sign) => fs.existsSync(path.join(dir, 'blueprint', sign)));
 
 /**
@@ -66,6 +66,18 @@ function findVaultRoot(projectDir) {
     return null;
   }
 }
+
+/**
+ * How the project keeps its data: 'json' (since 4.0.0, written only by the tools of store/),
+ * 'markdown' (before it, until it is converted), or '' when there is nothing yet.
+ */
+function formatOf(projectDir) {
+  if (require('../../store/files').isStore(projectDir)) return 'json';
+  return isProject(projectDir) || findVaultRoot(projectDir) ? 'markdown' : '';
+}
+
+/** The command line of the data tools, for where the tools themselves are not there. */
+const storeCommand = () => `node "${toPosix(path.join(__dirname, '..', '..', 'store', 'cli.js'))}"`;
 
 /** Claude Code's own folder in this person's home. */
 function configDir() {
@@ -113,13 +125,19 @@ function slug(name) {
     .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
-/** blueprint/plan.json parsed, null when absent, or { unreadable: true } when it is not valid JSON. */
+/**
+ * The plan, null when absent, or { unreadable: true } when it is not valid JSON. In the JSON format
+ * each stage comes with what its own file adds (topics, parts…): the same shape in both.
+ */
 function readPlan(projectDir) {
   const text = readText(path.join(blueprintDirOf(projectDir), 'plan.json'));
   if (text === null) return null;
   try {
     const plan = JSON.parse(text);
-    return plan && typeof plan === 'object' && Array.isArray(plan.stages) ? plan : { unreadable: true };
+    if (!plan || typeof plan !== 'object' || !Array.isArray(plan.stages)) return { unreadable: true };
+    if (formatOf(projectDir) !== 'json') return plan;
+    const { load, fullPlan } = require('../../store/files');
+    return fullPlan(load(projectDir));
   } catch {
     return { unreadable: true };
   }
@@ -201,6 +219,8 @@ module.exports = {
   readStdinJson,
   projectDirOf,
   findVaultRoot,
+  formatOf,
+  storeCommand,
   configDir,
   blueprintDirOf,
   worktreeOf,

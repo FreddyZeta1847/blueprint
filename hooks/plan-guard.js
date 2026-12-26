@@ -10,6 +10,9 @@
  * (3.7.1, hooks/lib/build-gate.js): no stage leaves `build` with an open box in its plain plan or
  * with a child's ticks not carried over.
  *
+ * Since 4.0.0 the data is JSON written by Blueprint's tools, which hold these same rules: there, and in a
+ * project with no data yet, a write by hand of any data file is denied (hooks/lib/store-guard.js).
+ *
  * Output (stdout, PreToolUse JSON): permissionDecision "deny" with the broken rules and how to
  * fix them; or "ask" when only a done stage would change (the user may have asked for it);
  * nothing when the plan is fine. Bad input, a missing loops.json or any crash → exit 0 silently.
@@ -18,10 +21,11 @@
  */
 
 const path = require('path');
-const { readStdinJson, toPosix, readText } = require('./lib/common');
+const { readStdinJson, projectDirOf, toPosix, readText } = require('./lib/common');
 const { contentAfter } = require('./lib/edits');
 const { loadLoops, validatePlan } = require('./lib/plan');
 const { gateProblems } = require('./lib/build-gate');
+const { storeGuard } = require('./lib/store-guard');
 
 const MAX_LISTED = 4;
 
@@ -29,13 +33,16 @@ function isPlanFile(filePath) {
   return toPosix(path.resolve(filePath)).toLowerCase().endsWith('/blueprint/plan.json');
 }
 
-function decide(permissionDecision, lines) {
-  const shown = lines.slice(0, MAX_LISTED);
-  if (lines.length > MAX_LISTED) shown.push(`(+${lines.length - MAX_LISTED} more)`);
-  const permissionDecisionReason = ['[Blueprint] plan-guard — blueprint/plan.json:', ...shown.map((l) => `- ${l}`)].join('\n');
+function answer(permissionDecision, permissionDecisionReason) {
   process.stdout.write(JSON.stringify({
     hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision, permissionDecisionReason },
   }));
+}
+
+function decide(permissionDecision, lines) {
+  const shown = lines.slice(0, MAX_LISTED);
+  if (lines.length > MAX_LISTED) shown.push(`(+${lines.length - MAX_LISTED} more)`);
+  answer(permissionDecision, ['[Blueprint] plan-guard — blueprint/plan.json:', ...shown.map((l) => `- ${l}`)].join('\n'));
 }
 
 function parse(text) {
@@ -49,6 +56,8 @@ function parse(text) {
 function main() {
   const input = readStdinJson();
   if (!input || !input.tool_input || typeof input.tool_input.file_path !== 'string') return;
+  const refused = storeGuard(input.tool_input.file_path, projectDirOf(input));
+  if (refused) return answer('deny', refused);
   if (!isPlanFile(input.tool_input.file_path)) return;
   const loops = loadLoops();
   if (!loops) return;

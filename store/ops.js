@@ -639,6 +639,8 @@ function moved(data, short, topic, to, told) {
   }
   lines.push(`${short.id} «${short.name}»${topic ? ` · ${topic}` : ''}: ${short.status === 'postponed' ? 'left for later' : to === 'open' ? 'opened' : phase}.`);
   if (told.length) lines.push(`The user wrote for this stage: ${told.map((t) => `«${t}»`).join(' ')}`);
+  const bare = (more.topics || []).filter((t) => !t.text).map((t) => `«${t.title || t.name}»`);
+  if (bare.length && !topic) lines.push(`Topics with no sentence: ${quoted(bare)}. Give each a "text", in plain words, for someone who did not follow the work (save stage); nothing to ask the user.`);
   const spec = phasesOf(short.type).find((p) => p.id === phase);
   if (spec) lines.push(`This phase leaves: ${spec.produces}.${spec.user ? ' The user takes part in it.' : ''}`);
   const fill = (FILL[short.type] || {})[phase];

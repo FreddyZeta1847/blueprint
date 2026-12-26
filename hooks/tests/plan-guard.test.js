@@ -4,7 +4,8 @@
  * never a phase name, independent parts among them), phases moving in order (optional ones
  * skipped only with a reason, back only to `back_to`), `done` only after the last mandatory phase, done stages
  * asked about, no stage born done, the Edit/MultiEdit result computed from the file on disk,
- * other files ignored and bad input failing open. Each test runs the real hook script.
+ * other files ignored and bad input failing open. The project is one in Markdown, as before 4.0.0 (the
+ * JSON one is in json-format.test.js). Each test runs the real hook script.
  *
  * Run: node --test hooks/tests/*.test.js
  */
@@ -27,6 +28,7 @@ const disc = (topics, extra = {}) => ({ id: 'foundations', name: 'Foundations', 
 function setup(onDisk) {
   const { dir } = makeProject({ vault: null });
   const file = path.join(dir, 'blueprint', 'plan.json');
+  write(path.join(dir, 'blueprint', 'context.md'), '# Context\n');
   if (onDisk) write(file, JSON.stringify(onDisk, null, 2));
   return { dir, file };
 }
