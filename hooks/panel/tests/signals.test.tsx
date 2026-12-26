@@ -12,15 +12,15 @@ const RED = JSON.stringify({ v: 1, groups: { 'A. Corsi': { passed: 2, total: 3, 
 const OPEN = JSON.stringify({ v: 1, round: 1, foundAt: AT, findings: [{ id: 'f1', tool: 't', severity: 'low', text: 'x', status: 'open' }, { id: 'f2', tool: 't', severity: 'low', text: 'y', status: 'open' }] })
 
 test('red tests and open problems while building: a press opens the phase that shows them', async ($, on) => {
-  const { ui, has } = await openPane($, on, { files: { 'blueprint/checks/fb--main.json': RED, 'blueprint/reviews/fb.json': OPEN } })
+  const { ui, has } = await openPane($, on, holding(withStage({}, {}, twoParts()), { 'blueprint/stages/03-fb/tests.json': RED, 'blueprint/stages/03-fb/review.json': OPEN }))
   expect(await has(/^✕ 1 prova non passa in «A\. Corsi»$/, /^! 2 problemi da correggere$/)).toEqual([true, true])
-  await ui.press({ key: 'signal:fb:test:A. Corsi' })
+  await ui.press({ key: 'signal:fb:test:A' })
   expect(await has(/^test · da fare$/)).toEqual([true])
   await ui.unmount()
 })
 
 test('a press opens the stage when it was shut', async ($, on) => {
-  const { ui, has } = await openPane($, on, { files: { 'blueprint/reviews/fb.json': OPEN } })
+  const { ui, has } = await openPane($, on, { files: { 'blueprint/stages/03-fb/review.json': OPEN } })
   await ui.press({ key: 'stage:fb' })
   await ui.press({ key: 'signal:fb:review' })
   expect(await has(/^revisione · da fare$/)).toEqual([true])
@@ -31,7 +31,7 @@ test('nothing wrong, or the phase in progress says it itself: no signal', async 
   const { seen, ui } = await openPane($, on)
   expect(await ui.find({ key: 'signals' })).toBeUndefined()
   seen.files['blueprint/plan.json'] = planJson({ phase: 'review' })
-  seen.files['blueprint/reviews/fb.json'] = OPEN
+  seen.files['blueprint/stages/03-fb/review.json'] = OPEN
   await seen.clock.advance(5000)
   expect(await ui.find({ key: 'signals' })).toBeUndefined()
   await ui.unmount()
@@ -40,7 +40,7 @@ test('nothing wrong, or the phase in progress says it itself: no signal', async 
 test('a later stage in review still signals while an earlier one waits for the user (review round 6)', async ($, on) => {
   const p = project('integrate')
   p.plan!.stages[3] = { id: 'sec', name: 'Controllo', type: 'implementation', status: 'in_progress', phase: 'build' }
-  const { ui, has } = await openPane($, on, holding(JSON.stringify(p), { 'blueprint/reviews/sec.json': OPEN }))
+  const { ui, has } = await openPane($, on, holding(JSON.stringify(p), { 'blueprint/stages/04-sec/review.json': OPEN }))
   expect(await has(/^! 2 problemi da correggere$/)).toEqual([true])
   await ui.unmount()
 })
@@ -54,8 +54,8 @@ test('a child stopped for more than ten minutes, seen from another phase', async
   await ui.unmount()
 })
 
-test('a red count of a letter the plan has renamed is no signal', async ($, on) => {
-  const { ui } = await openPane($, on, holding(withStage({}, { parts: ['Area admin', 'Area clienti'] }, twoParts()), { 'blueprint/checks/fb--main.json': RED.replace('A. Corsi', 'A. Lezioni') }))
+test('a red count of a letter the plan no longer has is no signal', async ($, on) => {
+  const { ui } = await openPane($, on, holding(withStage({}, { parts: ['Area admin', 'Area clienti'] }, twoParts()), { 'blueprint/stages/03-fb/tests.json': RED.replace('A. Corsi', 'Z. Lezioni') }))
   expect(await ui.find({ key: 'signals' })).toBeUndefined()
   await ui.unmount()
 })

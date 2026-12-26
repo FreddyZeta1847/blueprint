@@ -30,7 +30,7 @@ test('autoOpen off: the command is there, the pane does not open by itself', { o
 })
 
 test('no plan: no pane by itself, no status line', async ($, on) => {
-  const seen = engine(on, { files: { 'blueprint/plan.json': undefined, 'blueprint/notes.json': undefined } })
+  const seen = engine(on, { files: { 'blueprint/plan.json': undefined, 'blueprint/project/notes.json': undefined } })
   await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
   expect(seen.opened).toEqual([])
   expect(seen.status.filter(Boolean)).toEqual([])
@@ -85,10 +85,10 @@ test('a view that cannot be drawn says why, and the tabs still work; notes out o
   expect(await ui.find({ text: /^Le tappe e le loro fasi$/ })).toBeDefined()
   await ui.press({ key: 'tab:piano' })
   seen.files['blueprint/plan.json'] = planJson()
-  seen.files['blueprint/notes.json'] = '{"notes":[null,{"stage":"fb","text":3},{"stage":"fb","text":"Buona"}]}'
+  seen.files['blueprint/project/notes.json'] = '{"notes":[null,{"stage":"fb","text":3},{"stage":"fb","text":"Buona"}]}'
   await seen.clock.advance(5000)
   expect(await ui.find({ text: /^• Buona$/ })).toBeDefined()
   await ui.press({ key: 'note-del:fb:2' })
-  expect(JSON.parse(seen.files['blueprint/notes.json']!).notes.length).toBe(2)
+  expect(JSON.parse(seen.files['blueprint/project/notes.json']!).notes.length).toBe(2)
   await ui.unmount()
 })

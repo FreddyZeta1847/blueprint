@@ -17,7 +17,7 @@ export type StepSection = {
   tasks: TaskNode[]
   /** the steps of every task, in order */
   steps: TreeStep[]
-  tests: Test[]; doneWhen: string[]
+  tests: Test[]; noTests?: string; doneWhen: string[]
 }
 
 /** A node's state from its children's: in progress or stopped if one is, done if all are, else to do. */
@@ -30,8 +30,10 @@ export function nodeState(states: PhaseState[]): PhaseState {
 export const isLive = (state: PhaseState) => state === 'running' || state === 'stopped'
 export const labelOf = (s: { id?: string; text?: string; title?: string }) => [s.id, s.text ?? s.title].filter(Boolean).join(' ')
 
-/** The name a letter's test counts are kept under: «A. Title». */
-export const groupKey = (s: { id?: string; title: string }) => (s.id ? `${s.id}. ${s.title}` : s.title)
+/** What a letter's test counts are kept under: «A», or its title in an old plan with no names. */
+export const groupKey = (s: { id?: string; title: string }) => s.id || s.title
+/** A letter as it is shown: «A. Title». */
+export const letterName = (s: { id?: string; title: string }) => (s.id ? `${s.id}. ${s.title}` : s.title)
 
 /** Nothing is being built before the build phase: the plan is still being written or approved. */
 const BEFORE_BUILD = new Set(['plan'])
@@ -66,7 +68,7 @@ function toSections(s: Session, live: PhaseState | null): StepSection[] {
   })
   return s.letters.map(l => {
     const tasks = (l.tasks ?? []).map(t => ({ id: t.id, title: t.title, expl: t.words, steps: (t.steps ?? []).map(node) }))
-    return { name: s.name, role: s.role, id: l.id, title: l.title, expl: l.words, tasks, steps: tasks.flatMap(t => t.steps), tests: l.tests ?? [], doneWhen: l.done_when ?? [] }
+    return { name: s.name, role: s.role, id: l.id, title: l.title, expl: l.words, tasks, steps: tasks.flatMap(t => t.steps), tests: l.tests ?? [], ...(l.no_tests ? { noTests: l.no_tests } : {}), doneWhen: l.done_when ?? [] }
   })
 }
 

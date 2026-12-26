@@ -5,7 +5,7 @@
  *
  *   panelData(projectDir) → { context, plan, stages, plans, decisions, architecture, contracts, loops,
  *                             children: { <stage id>: { <part>: [ids ticked in its own copy] } },
- *                             folders: { <stage id>: its folder in stages/ }, for a project in JSON
+ *                             folders: { <stage id>: its folder in stages/ }, null for a project still in Markdown
  *                             broken: [files that cannot be read] }
  *
  * A part is in `children` once its session has a worktree. Used by `node store/cli.js panel`, which
@@ -45,7 +45,7 @@ function panelData(projectDir) {
     ...only(data, ['context', 'plan', 'stages', 'decisions', 'architecture', 'contracts']),
     plans: Object.fromEntries(Object.entries(data.plans).map(([id, p]) => [id, plainPlan(p)])),
     loops: loops.types,
-    folders: data.converted ? {} : data.folders,
+    folders: data.converted ? null : data.folders,
     children: childrenOf(projectDir, data.stages, open),
     broken: data.broken.map((b) => b.file),
   };

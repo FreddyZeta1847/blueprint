@@ -25,11 +25,11 @@ const withPast = (round: number, past: number[], clean: number[] = []) => {
 }
 
 async function open($: any, on: any, text: string) {
-  const seen = engine(on, { files: { ...defaultFiles(), 'blueprint/plan.json': planJson({ phase: 'review' }), 'blueprint/reviews/fb.json': text } })
+  const seen = engine(on, { files: { ...defaultFiles(), 'blueprint/plan.json': planJson({ phase: 'review' }), 'blueprint/stages/03-fb/review.json': text } })
   await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
   return seen
 }
-const saved = (seen: any) => JSON.parse(seen.files['blueprint/reviews/fb.json']).findings.map((f: any) => f.status)
+const saved = (seen: any) => JSON.parse(seen.files['blueprint/stages/03-fb/review.json']).findings.map((f: any) => f.status)
 
 const STUCK = /^Restano 2 problemi: decidi tu$/
 
@@ -106,7 +106,7 @@ test('a correction does not inherit the stage\'s old rounds: after a clean round
   const ui = await $.ui.mount(PANE('desktop'))
   expect(await ui.find({ text: STUCK })).toBeUndefined()
   expect(await ui.find({ key: 'fix:fb:f1' })).toBeDefined()
-  seen.files['blueprint/reviews/fb.json'] = withPast(5, [1, 2, 3, 4], [2])
+  seen.files['blueprint/stages/03-fb/review.json'] = withPast(5, [1, 2, 3, 4], [2])
   await seen.clock.advance(5000)
   expect(await ui.find({ text: STUCK })).toBeDefined()
   expect(await ui.find({ text: /^giro 5$/ })).toBeDefined() // past the third there is no «di massimo 3»
@@ -163,12 +163,12 @@ test('a file written by hand, with things out of place, still draws; the user\'s
   const ui = await $.ui.mount(PANE('desktop'))
   expect(await ui.find({ text: /^2 problemi da correggere$/ })).toBeDefined()
   await ui.press({ key: 'fix:fb:f1' })
-  expect(JSON.parse(seen.files['blueprint/reviews/fb.json']!)).toEqual({ ...r, findings: [{ ...r.findings[0], status: 'sent' }, ...r.findings.slice(1)] })
+  expect(JSON.parse(seen.files['blueprint/stages/03-fb/review.json']!)).toEqual({ ...r, findings: [{ ...r.findings[0], status: 'sent' }, ...r.findings.slice(1)] })
   await ui.unmount()
 })
 
 test('a message that does not leave: the problem is open again, with its button, and a line says so', async ($, on) => {
-  const seen = engine(on, { isDeaf: true, files: { ...defaultFiles(), 'blueprint/plan.json': planJson({ phase: 'review' }), 'blueprint/reviews/fb.json': reviews() } })
+  const seen = engine(on, { isDeaf: true, files: { ...defaultFiles(), 'blueprint/plan.json': planJson({ phase: 'review' }), 'blueprint/stages/03-fb/review.json': reviews() } })
   await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
   const ui = await $.ui.mount(PANE('desktop'))
   await ui.press({ key: 'fix-all:fb' })

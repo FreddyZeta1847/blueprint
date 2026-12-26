@@ -13,9 +13,9 @@ const testing = (files: Record<string, string> = {}) => holding(withStage({ phas
 
 test('red tests: how many, which, the red letter first; the newest result wins; «*» for a told number', async ($, on) => {
   const files = {
-    'blueprint/checks/fb--main.json': counts({ 'A. Corsi': r(14, 14, '09:50') }),
+    'blueprint/stages/03-fb/tests.json': counts({ 'A. Corsi': r(14, 14, '09:50') }),
     // a child ran its letters earlier: its older A loses to the main session's
-    'blueprint/checks/fb--area-clienti.json': counts({ 'A. Corsi': r(3, 14, '08:00'), 'C. Calendario': r(3, 4, '08:10', { source: 'told', failed: ['il lunedì manca'] }) }),
+    'blueprint/stages/03-fb/tests--area-clienti.json': counts({ 'A. Corsi': r(3, 14, '08:00'), 'C. Calendario': r(3, 4, '08:10', { source: 'told', failed: ['il lunedì manca'] }) }),
   }
   const { ui: first } = await openPane($, on, testing(files))
   await first.unmount()
@@ -32,7 +32,7 @@ test('red tests: how many, which, the red letter first; the newest result wins; 
 })
 
 test('all green, in one line', async ($, on) => {
-  const { ui, has } = await openPane($, on, testing({ 'blueprint/checks/fb--main.json': counts({ 'A. Corsi': r(14, 14, '09:50') }) }))
+  const { ui, has } = await openPane($, on, testing({ 'blueprint/stages/03-fb/tests.json': counts({ 'A. Corsi': r(14, 14, '09:50') }) }))
   expect(await has(/^Tutte le 14 prove passano$/, /non passa/)).toEqual([true, false])
   await ui.unmount()
 })
@@ -46,13 +46,29 @@ test('no result yet: the tests are running, every letter not tried', async ($, o
 
 test('a count of a letter the plan no longer has is still shown; a hand-written file with a missing field too', async ($, on) => {
   const bad = counts({ 'Z. Vecchia': { passed: 2, total: 3, source: 'told', at: '2026-11-16T09:00:00.000Z' }, 'A. Corsi': { passed: 'tanti' } })
-  const { ui, has } = await openPane($, on, testing({ 'blueprint/checks/fb--main.json': bad }))
-  expect(await has(/Z\. Vecchia$/, /^2 di 3 \*$/, /^Non passa: \?$/)).toEqual([true, true, true])
+  const { ui, has } = await openPane($, on, testing({ 'blueprint/stages/03-fb/tests.json': bad }))
+  expect(await has(/(^|\s)Z$/, /^2 di 3 \*$/, /^Non passa: \?$/)).toEqual([true, true, true])
   await ui.unmount()
 })
 
 test('a run with no test in it is not a green one', async ($, on) => {
-  const { ui, has } = await openPane($, on, testing({ 'blueprint/checks/fb--main.json': counts({ 'A. Corsi': r(0, 0, '09:50'), 'C. Calendario': r(4, 4, '09:50') }) }))
+  const { ui, has } = await openPane($, on, testing({ 'blueprint/stages/03-fb/tests.json': counts({ 'A. Corsi': r(0, 0, '09:50'), 'C. Calendario': r(4, 4, '09:50') }) }))
   expect(await has(/^La prova passa$|^Tutte le 4 prove passano$/, /^0 di 0/, /^– A\. Corsi$|A\. Corsi$/)).toEqual([true, false, true])
+  await ui.unmount()
+})
+
+test('every test together is one row, and the first line; a letter with no test says why', async ($, on) => {
+  const plan = twoParts()
+  plan.letters[2]!.no_tests = 'È un’unione: la provano gli altri.'
+  const files = { 'blueprint/stages/03-fb/tests.json': counts({ A: r(14, 14, '09:50'), C: r(4, 4, '09:50'), all: r(512, 512, '09:55') }) }
+  const { ui, has } = await openPane($, on, holding(withStage({ phase: 'test' }, {}, plan), files))
+  expect(await has(/^Tutte le 512 prove passano$/, /Tutte le prove insieme$/, /^512 di 512$/, /^È un’unione: la provano gli altri\.$/, /^3 parti$/)).toEqual([true, true, true, true, true])
+  await ui.unmount()
+})
+
+test('a red letter is said even when every test together was green before', async ($, on) => {
+  const files = { 'blueprint/stages/03-fb/tests.json': counts({ A: r(13, 14, '09:58', { failed: ['x'] }), all: r(512, 512, '09:55') }) }
+  const { ui, has } = await openPane($, on, testing(files))
+  expect(await has(/^Una prova su 14 non passa$/)).toEqual([true])
   await ui.unmount()
 })

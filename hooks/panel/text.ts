@@ -47,7 +47,7 @@ const IT = {
   testsRedOne: 'Una prova su {m} non passa', testsRed: '{n} prove su {m} non passano', testsFixingOne: 'Claude la sta correggendo.',
   testsFixing: 'Claude le sta correggendo.', testsLast: 'Ultimo giro: {t}.', testsByPart: 'Parte per parte', failing: 'Non passa: {names}',
   failingMany: 'Non passano: {names}', untried: 'non provato', notHeld: 'non è riuscito', untriedSub: 'Nessuna prova automatica: si controlla nella prova d’uso.',
-  notRunYet: 'Le sue prove non sono ancora partite.',
+  notRunYet: 'Le sue prove non sono ancora partite.', allTests: 'Tutte le prove insieme',
   testToldNote: '* numero scritto da Claude: Blueprint non ha saputo leggere l’uscita del comando.',
   // the review
   reviewRunning: 'Claude sta cercando problemi', reviewRunningSub: 'Quelli che trova compaiono qui, e li corregge da solo.',
@@ -61,7 +61,7 @@ const IT = {
   roundOf: 'Giro {n} di massimo {m}', reviewFixAll: 'Correggi tutto ora', reviewFix: 'Correggi', reviewSent: 'in correzione', sev_high: 'grave',
   sev_medium: 'medio', sev_low: 'lieve', foundBy: 'Trovato da {tool}', alreadyFixed: 'Già corretti', howFound: 'Come sono stati trovati',
   nothing: 'niente',
-  fixPrompt: 'Correggi questi problemi trovati dalla revisione (blueprint/reviews/{stage}.json, giro {r}). Poi rilancia i test e segnali `fixed`; prima del terzo giro rilancia anche gli strumenti di revisione e scrivi il giro successivo nello stesso file, dal terzo in poi vai avanti con la tappa:\n{list}',
+  fixPrompt: 'Correggi questi problemi trovati dalla revisione ({where}, giro {r}). Poi rilancia i test e segnali `fixed` lì; prima del terzo giro rilancia anche gli strumenti di revisione e scrivi lì il giro successivo, dal terzo in poi vai avanti con la tappa:\n{list}',
   // first use and publishing
   useNow: 'Claude lo sta usando come faresti tu', useSub: '{n} controlli su {m} riusciti. Se uno fallisce, si torna a costruire.',
   useDone: '{n} controlli d’uso su {m} riusciti', useNone: 'Per questa tappa non sono rimasti i controlli fatti.',
@@ -183,7 +183,7 @@ const EN: Record<TextKey, string> = {
   testsRedOne: 'One test of {m} fails', testsRed: '{n} tests of {m} fail', testsFixingOne: 'Claude is fixing it.',
   testsFixing: 'Claude is fixing them.', testsLast: 'Last run: {t}.', testsByPart: 'Part by part', failing: 'Fails: {names}',
   failingMany: 'Fail: {names}', untried: 'not tried', notHeld: 'it did not hold', untriedSub: 'No automatic test: it is checked in the trial run.',
-  notRunYet: 'Its tests have not run yet.', testToldNote: '* a number Claude wrote: Blueprint could not read the command’s output.',
+  notRunYet: 'Its tests have not run yet.', allTests: 'Every test together', testToldNote: '* a number Claude wrote: Blueprint could not read the command’s output.',
   // the review
   reviewRunning: 'Claude is looking for problems', reviewRunningSub: 'The ones it finds show here, and it fixes them by itself.',
   reviewNotYet: 'The review starts after the tests.', reviewNoList: 'No list of the problems found was kept for this stage.',
@@ -196,7 +196,7 @@ const EN: Record<TextKey, string> = {
   roundOf: 'Round {n} of at most {m}', reviewFixAll: 'Fix all now', reviewFix: 'Fix', reviewSent: 'being fixed', sev_high: 'serious',
   sev_medium: 'medium', sev_low: 'minor', foundBy: 'Found by {tool}', alreadyFixed: 'Already fixed', howFound: 'How they were found',
   nothing: 'nothing',
-  fixPrompt: 'Fix these problems found by the review (blueprint/reviews/{stage}.json, round {r}). Then run the tests again and mark them `fixed`; before the third round also run the review tools again and write the next round in the same file, from the third on go on with the stage:\n{list}',
+  fixPrompt: 'Fix these problems found by the review ({where}, round {r}). Then run the tests again and mark them `fixed` there; before the third round also run the review tools again and write the next round there, from the third on go on with the stage:\n{list}',
   // first use and publishing
   useNow: 'Claude is using it as you would', useSub: '{n} of {m} checks held. If one fails, it goes back to building.',
   useDone: '{n} of {m} trial checks held', useNone: 'The checks made for this stage were not kept.', skippedWhy: 'Skipped: {why}', viewFailed: 'This view cannot be shown: {why}', useTodo: 'What Claude will check',

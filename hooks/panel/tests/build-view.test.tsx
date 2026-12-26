@@ -83,7 +83,7 @@ test('publishing: how to try it, what changes, the checks in one line, the pull 
     checks: [{ what: 'Si apre', outcome: 'ok' }], pull_request: 'https://github.com/x/y/pull/1',
   }
   const counts = JSON.stringify({ v: 1, groups: { 'A. Lettore': { passed: 24, total: 24, failed: [], source: 'seen', at: '2026-11-16T09:00:00.000Z' } } })
-  const { ui, has } = await openPane($, on, at('integrate', more, oneSession(), { 'blueprint/checks/fb--main.json': counts }))
+  const { ui, has } = await openPane($, on, at('integrate', more, oneSession(), { 'blueprint/stages/03-fb/tests.json': counts }))
   expect(await has(/^Provalo, poi scrivi «tutto ok, pubblica»$/, /^Scrivi npm start$/, /^Prenota una lezione$/, /Prenoti dal telefono$/, /^24 prove passate · 1 controllo d’uso riuscito$/)).toEqual([true, true, true, true, true])
   expect((await ui.find({ type: 'Link' }))?.props?.href).toBe('https://github.com/x/y/pull/1')
   await ui.unmount()

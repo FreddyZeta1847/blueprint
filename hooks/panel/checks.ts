@@ -2,15 +2,16 @@
  * Test results per letter of the build plan (a «group»). When a session
  * runs a Bash or PowerShell command while its implementation stage is in the build, test or review phase,
  * and the command belongs to a group (it is one of the letter's test commands), the output is
- * read and the group's counts are written. Each session writes its own file,
- * blueprint/checks/<stage id>--<worktree or «main»>.json, so two children never overwrite each
- * other; the reader keeps, per group, the most recent result. In the test phase the main session
+ * read and the group's counts are written, under the letter's name («A»); those of the command that
+ * runs everything (the plan's `test_all`) under «all». Each session writes its own file in the stage's
+ * folder, tests.json or tests--<worktree>.json (places.ts), so two children never overwrite each other; the reader keeps, per group, the most recent result. In the test phase the main session
  * re-runs everything after the merge, so its results are the newest and take the children's place.
- * A file Claude writes itself (source «told») stands for output the reader could not read.
+ * A count Claude gives itself (`save tests`, source «told») stands for output the reader could not read.
  * A command that ends with an error is read too (outputOf): red tests make most runners exit so.
  */
 import { SAFE_ID, findRepo, slug } from './repo'
 import { loadProject } from './project'
+import { keepOut, placeOf } from './places'
 import { planOf } from './plan-data'
 import { groupKey, readSteps } from './plan-steps'
 import { parseTestOutput } from './test-output'
@@ -18,22 +19,27 @@ import type { Count, TestOutput } from './test-output'
 import type { StageModel } from './types'
 
 export type GroupResult = Count & { source: 'seen' | 'told'; at: string }
-type ChecksFile = { v: 1; groups: Record<string, GroupResult> }
+type ChecksFile = { v: 1; stage?: string; groups: Record<string, GroupResult> }
 
 // review too: its findings are fixed in place (3.6.0), and so are the tests they break
 const RECORDED_PHASES = new Set(['build', 'test', 'review'])
 const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/
 
-const dir = (main: string) => `${main}/blueprint/checks`
+/** The command that runs every test together: its counts are of no letter. */
+export const ALL = 'all'
+/** The letter a count is of; before 4.0.0 it was kept under «A. Title». */
+const groupOf = (name: string) => /^([A-Z]{1,2})\.\s/.exec(name)?.[1] ?? name
 
 /** Every session's results for a stage, newest per group. */
 export async function readChecks($: any, main: string, stageId: string): Promise<Record<string, GroupResult>> {
-  const entries: { name: string; kind: string }[] = await $.fs.list(dir(main)).catch(() => [])
+  const at = await placeOf($, main, stageId).catch(() => null)
+  const entries: { name: string; kind: string }[] = at ? await $.fs.list(at.testsDir).catch(() => []) : []
   const out: Record<string, GroupResult> = {}
   for (const entry of entries) {
-    if (entry.kind !== 'file' || !entry.name.startsWith(`${stageId}--`) || !entry.name.endsWith('.json')) continue
-    const file: ChecksFile | null = await $.fs.read(`${dir(main)}/${entry.name}`).then(JSON.parse).catch(() => null)
-    for (const [group, raw] of Object.entries(file?.groups ?? {})) {
+    if (entry.kind !== 'file' || !at!.isTests(entry.name)) continue
+    const file: ChecksFile | null = await $.fs.read(`${at!.testsDir}/${entry.name}`).then(JSON.parse).catch(() => null)
+    for (const [name, raw] of Object.entries(file?.groups ?? {})) {
+      const group = groupOf(name)
       // a file Claude wrote by hand may miss a field: never let it break the view
       if (typeof raw?.passed !== 'number' || typeof raw?.total !== 'number') continue
       const r: GroupResult = { ...raw, failed: Array.isArray(raw.failed) ? raw.failed : [], at: String(raw.at ?? '') }
@@ -41,6 +47,20 @@ export async function readChecks($: any, main: string, stageId: string): Promise
     }
   }
   return out
+}
+
+/**
+ * The stage's tests as one count: the command that runs them all, when it was run and no letter is
+ * red; else the letters added up (one test may be in both: they are never added together).
+ */
+export function wholeOf(results: Record<string, GroupResult>): Count & { at: string } {
+  const { [ALL]: all, ...letters } = results
+  const each = Object.values(letters)
+  const sum = {
+    passed: each.reduce((n, r) => n + r.passed, 0), total: each.reduce((n, r) => n + r.total, 0),
+    failed: each.flatMap(r => r.failed), at: each.map(r => r.at).sort().pop() ?? '',
+  }
+  return all && all.total > 0 && sum.passed === sum.total ? all : sum
 }
 
 /** A command as typed, without rtk's prefix and with single spaces. */
@@ -125,7 +145,7 @@ async function stageOf($: any, main: string, child: boolean): Promise<StageModel
 
 /** What Claude reads when a test run counted for no group. */
 export const missNote = (stageId: string, out: Count) =>
-  `[Blueprint] This command printed a test summary (${out.passed} of ${out.total} passed) but it is not the test command of any letter of the plan of «${stageId}», so the panel did not count it. Run a letter's command as the plan writes it (a launcher before it, flags, pipes and redirections after it are fine), or correct the command in the plan.`
+  `[Blueprint] This command printed a test summary (${out.passed} of ${out.total} passed) but it is not the test command of any letter of the plan of «${stageId}», so the panel did not count it. Run a letter's command as the plan writes it (a launcher before it, flags, pipes and redirections after it are fine), or correct the command in the plan (the one that runs everything is the plan's own: «- All tests (command)»).`
 
 /**
  * Records a command's test counts. Says what happened, so the hook can tell Claude when a test run
@@ -143,15 +163,19 @@ export async function recordRun($: any, command: string, output: string): Promis
     const count = countFor(letter.tests.flatMap(t => t.run ?? []), command, out)
     if (count) found[groupKey(letter)] = { passed: count.passed, total: count.total, failed: count.failed, source: 'seen', at }
   }
+  const everything = stage.plan?.test_all ? countOf(stage.plan.test_all, command, out) : null
+  if (everything) found[ALL] = { passed: everything.passed, total: everything.total, failed: everything.failed, source: 'seen', at }
   if (Object.keys(found).length === 0) {
     // only a known runner's summary is surely a test run: «2 failed attempts» in a git log is not
     return out.sure ? { note: missNote(stage.id, out) } : {}
   }
-  const path = `${dir(repo.main)}/${stage.id}--${repo.worktree ?? 'main'}.json`
+  const place = await placeOf($, repo.main, stage.id)
+  if (!place) return {}
+  const path = `${place.testsDir}/${place.testsFile(repo.worktree ?? 'main')}`
   await inTurn(async () => {
     const before: ChecksFile | null = await $.fs.read(path).then(JSON.parse).catch(() => null)
-    if (!(await $.fs.exists(`${dir(repo.main)}/.gitignore`).catch(() => false))) await $.fs.write(`${dir(repo.main)}/.gitignore`, '*\n')
-    await $.fs.write(path, JSON.stringify({ v: 1, groups: { ...(before?.groups ?? {}), ...found } }))
+    await keepOut($, place, place.testsDir)
+    await $.fs.write(path, JSON.stringify({ ...(place.isOld ? {} : { stage: stage.id }), v: 1, groups: { ...(before?.groups ?? {}), ...found } }))
   })
   return {}
 }

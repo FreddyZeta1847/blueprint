@@ -7,8 +7,8 @@
 import type { PlanModel, StageModel, ViewCtx } from './types'
 import { C, GLYPH } from './marks'
 import { many, tr } from './text'
-import { readChecks } from './checks'
-import { groupKey, readSteps } from './plan-steps'
+import { ALL, readChecks } from './checks'
+import { groupKey, letterName, readSteps } from './plan-steps'
 import { openOnes, readReviews } from './reviews'
 import { readSessions } from './sessions-data'
 import { duration } from './sessions-view'
@@ -21,9 +21,9 @@ const STUCK_MS = 10 * 60_000
 async function signalsOf($: any, ctx: ViewCtx, plan: PlanModel, stage: StageModel): Promise<Signal[]> {
   const out: Signal[] = []
   const add = (key: string, isWrong: boolean, text: string, phase: string) => out.push({ key, isWrong, text, stageId: stage.id, phase })
-  const letters = new Set(readSteps(stage).map(groupKey)) // a count of a letter with another name now is old
+  const names = new Map([...readSteps(stage).map(s => [groupKey(s), letterName(s)] as const), [ALL, tr(ctx.lang, 'allTests')] as const])
   for (const [group, r] of Object.entries(await readChecks($, ctx.main, stage.id)))
-    if (r.passed < r.total && (letters.size === 0 || letters.has(group))) add(`test:${group}`, true, many(ctx.lang, 'failedIn', r.total - r.passed, { group }), 'test')
+    if (r.passed < r.total && (names.size === 1 || names.has(group))) add(`test:${group}`, true, many(ctx.lang, 'failedIn', r.total - r.passed, { group: names.get(group) ?? group }), 'test') // a count of a letter the plan no longer has is old
   const reviews = await readReviews($, ctx.main, stage.id)
   const open = reviews ? openOnes(reviews).length : 0
   if (open > 0) add('review', false, many(ctx.lang, 'toFix', open), 'review')

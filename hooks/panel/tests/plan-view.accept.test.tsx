@@ -171,7 +171,7 @@ test('English labels when the language setting is English', async ($, on) => {
   await ui.unmount()
 })
 
-const saved = (seen: { writes: { path: string; text: string }[] }) => seen.writes.filter(w => w.path === `${MAIN}/blueprint/notes.json`)
+const saved = (seen: { writes: { path: string; text: string }[] }) => seen.writes.filter(w => w.path === `${MAIN}/blueprint/project/notes.json`)
 const savedNotes = (seen: Parameters<typeof saved>[0]) => JSON.parse(saved(seen).pop()!.text).notes
 
 test('a note typed in the open stage is saved and shown at once; an empty one is not', async ($, on) => {
@@ -201,12 +201,12 @@ test('✕ deletes a note at once; nothing is written when the note, or its stage
   const { seen, ui, has } = await openPane($, on)
   // each time the panel still shows the note as it was before the file changed
   for (const other of [{ stage: 'fb', text: 'Un altro testo' }, { stage: 'db', text: 'Un altro testo' }]) {
-    seen.files['blueprint/notes.json'] = JSON.stringify({ notes: [{ ...other, read: true }] })
+    seen.files['blueprint/project/notes.json'] = JSON.stringify({ notes: [{ ...other, read: true }] })
     await ui.press({ key: 'note-del:fb:0' })
   }
   expect(saved(seen)).toEqual([])
   expect(seen.toasts).toContain('la nota è cambiata nel frattempo: niente è stato toccato')
-  seen.files['blueprint/notes.json'] = NOTES
+  seen.files['blueprint/project/notes.json'] = NOTES
   await seen.clock.advance(5000)
   await ui.press({ key: 'note-del:fb:0' })
   expect(savedNotes(seen)).toEqual([])
@@ -215,7 +215,7 @@ test('✕ deletes a note at once; nothing is written when the note, or its stage
 })
 
 test('without notes.json the first note creates it', async ($, on) => {
-  const { seen, ui } = await openPane($, on, { files: { 'blueprint/notes.json': undefined } })
+  const { seen, ui } = await openPane($, on, { files: { 'blueprint/project/notes.json': undefined } })
   await ui.input({ key: 'note:fb', text: 'Prima nota' })
   expect(savedNotes(seen)).toEqual([{ stage: 'fb', text: 'Prima nota', read: false }])
   await ui.unmount()

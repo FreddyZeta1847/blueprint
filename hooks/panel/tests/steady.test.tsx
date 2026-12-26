@@ -40,7 +40,7 @@ test('nothing changed: the refresh does not redraw; a changed plan does', async 
 test('a file shown by an open stage changes: the refresh redraws', async ($, on) => {
   const seen = await start($, on)
   const ui = await $.ui.mount(PANE('desktop'))
-  seen.files['blueprint/notes.json'] = JSON.stringify({ notes: [{ stage: 'fb', text: 'Una nota nuova', read: false }] })
+  seen.files['blueprint/project/notes.json'] = JSON.stringify({ notes: [{ stage: 'fb', text: 'Una nota nuova', read: false }] })
   await seen.clock.advance(5000)
   expect(await ui.find({ text: /Una nota nuova/ })).toBeDefined()
   await ui.unmount()
@@ -87,8 +87,8 @@ test('the same holds in every phase of a stage, with its plan, its counts and it
   const at = '2026-11-16T09:00:00.000Z'
   const seen = await start($, on, {
     'blueprint/plan.json': withStage({ phase: 'test' }, { parts: ['Area admin', 'Area clienti'] }, twoParts()),
-    'blueprint/checks/fb--main.json': JSON.stringify({ v: 1, groups: { 'A. Corsi': { passed: 2, total: 3, failed: ['x'], source: 'seen', at } } }),
-    'blueprint/reviews/fb.json': JSON.stringify({ v: 1, round: 1, foundAt: at, findings: [{ id: 'f1', tool: 't', severity: 'low', text: 'Un problema', status: 'open' }] }),
+    'blueprint/stages/03-fb/tests.json': JSON.stringify({ v: 1, groups: { 'A. Corsi': { passed: 2, total: 3, failed: ['x'], source: 'seen', at } } }),
+    'blueprint/stages/03-fb/review.json': JSON.stringify({ v: 1, round: 1, foundAt: at, findings: [{ id: 'f1', tool: 't', severity: 'low', text: 'Un problema', status: 'open' }] }),
   })
   const ui = await $.ui.mount(PANE('desktop'))
   for (let i = 0; i < 2; i++) await ui.press({ key: 'phase-prev:fb' })

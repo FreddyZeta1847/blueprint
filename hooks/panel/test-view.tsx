@@ -8,18 +8,17 @@ import type { StageModel, ViewCtx } from './types'
 import { C, type Mark } from './marks'
 import { Dim, Meter, Notice, Result, Row, Section } from './pieces'
 import { many, momentOf, tr } from './text'
-import { groupKey, readSteps } from './plan-steps'
-import { readChecks, type GroupResult } from './checks'
+import { groupKey, letterName, readSteps } from './plan-steps'
+import { ALL, readChecks, wholeOf, type GroupResult } from './checks'
 
-type Group = { name: string; covers: string; hasTest: boolean; r?: GroupResult }
+type Group = { name: string; covers: string; hasTest: boolean; why?: string; r?: GroupResult }
 
-/** The plan's letters with their counts, then the counts of letters the plan no longer names. No test run is no result. */
-function groupsOf(stage: StageModel, all: Record<string, GroupResult>): Group[] {
-  const results = Object.fromEntries(Object.entries(all).filter(([, r]) => r.total > 0))
+/** The plan's letters with their counts, then the counts of letters the plan no longer names. */
+function groupsOf(stage: StageModel, results: Record<string, GroupResult>): Group[] {
   const letters = readSteps(stage).map(s => ({
-    name: groupKey(s), covers: s.tests.map(t => t.covers).filter(Boolean).join(' · '), hasTest: s.tests.some(t => t.run), r: results[groupKey(s)],
+    name: letterName(s), why: s.noTests, covers: s.tests.map(t => t.covers).filter(Boolean).join(' · '), hasTest: s.tests.some(t => t.run), r: results[groupKey(s)],
   }))
-  const named = new Set(letters.map(l => l.name))
+  const named = new Set([ALL, ...readSteps(stage).map(groupKey)])
   return [...letters, ...Object.entries(results).filter(([name]) => !named.has(name)).map(([name, r]) => ({ name, covers: '', hasTest: true, r }))]
 }
 
@@ -33,7 +32,7 @@ function GroupRow(ctx: ViewCtx, g: Group) {
   const count = g.r ? `${say('ofAll', { n: g.r.passed, m: g.r.total })}${g.r.source === 'told' ? ' *' : ''}` : say('untried')
   const color = !g.r ? C.muted : isGreen(g.r) ? C.ink : C.coral
   const words = g.r && !isGreen(g.r) ? say(g.r.failed.length > 1 ? 'failingMany' : 'failing', { names: g.r.failed.join(' · ') || '?' })
-    : g.r || g.covers ? g.covers : say(g.hasTest ? 'notRunYet' : 'untriedSub')
+    : g.r || g.covers ? g.covers : g.why ?? say(g.hasTest ? 'notRunYet' : 'untriedSub')
   return Row(ctx, markOf(g), g.name, words, { right: <Text color={color}>{count}</Text> })
 }
 
@@ -46,16 +45,17 @@ function Head(ctx: ViewCtx, passed: number, total: number, at: string, isNow: bo
 }
 
 export async function TestResults($: any, ctx: ViewCtx, stage: StageModel, isNow: boolean) {
-  const groups = groupsOf(stage, await readChecks($, ctx.main, stage.id))
-  const ran = groups.flatMap(g => (g.r ? [g.r] : []))
-  const passed = ran.reduce((n, r) => n + r.passed, 0)
-  const total = ran.reduce((n, r) => n + r.total, 0)
-  const head = total > 0 ? Head(ctx, passed, total, ran.map(r => r.at).sort().pop()!, isNow)
+  // no test run is no result
+  const results = Object.fromEntries(Object.entries(await readChecks($, ctx.main, stage.id)).filter(([, r]) => r.total > 0))
+  const groups = groupsOf(stage, results)
+  const { passed, total, at } = wholeOf(results)
+  const all = results[ALL] && { name: tr(ctx.lang, 'allTests'), covers: '', hasTest: true, r: results[ALL] }
+  const head = total > 0 ? Head(ctx, passed, total, at, isNow)
     : isNow ? Notice(ctx, 'claude', tr(ctx.lang, 'testsRunning'), tr(ctx.lang, 'testsNotYet')) : Dim(ctx, tr(ctx.lang, stage.status === 'done' ? 'testsNoCount' : 'testsNotYet'))
   return [
     head,
     Meter(ctx, passed, total, passed === total ? C.green : C.coral),
-    total > 0 || isNow ? Section(ctx, tr(ctx.lang, 'testsByPart'), many(ctx.lang, 'part', groups.length), [...groups].sort((a, b) => ORDER[markOf(a)]! - ORDER[markOf(b)]!).map(g => GroupRow(ctx, g))) : null,
-    ran.some(r => r.source === 'told') ? Dim(ctx, tr(ctx.lang, 'testToldNote')) : null,
+    total > 0 || isNow ? Section(ctx, tr(ctx.lang, 'testsByPart'), many(ctx.lang, 'part', groups.length), [...groups].sort((a, b) => ORDER[markOf(a)]! - ORDER[markOf(b)]!).concat(all ? [all] : []).map(g => GroupRow(ctx, g))) : null,
+    Object.values(results).some(r => r.source === 'told') ? Dim(ctx, tr(ctx.lang, 'testToldNote')) : null,
   ]
 }

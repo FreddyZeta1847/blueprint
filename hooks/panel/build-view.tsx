@@ -15,7 +15,7 @@ import { WorkTree } from './tree-view'
 import { openReader } from './reader-button'
 import { readSessions, type SessionRow } from './sessions-data'
 import { duration } from './sessions-view'
-import { readChecks } from './checks'
+import { readChecks, wholeOf } from './checks'
 import { allFindings, readReviews } from './reviews'
 import { activity } from './activity'
 import { slug } from './repo'
@@ -144,7 +144,7 @@ export function FirstUsePhase(ctx: ViewCtx, stage: StageModel, isNow: boolean) {
 
 /** «49 prove passate · 3 problemi corretti · 4 controlli d'uso riusciti» */
 async function checksLine($: any, ctx: ViewCtx, stage: StageModel): Promise<string> {
-  const passed = Object.values(await readChecks($, ctx.main, stage.id)).reduce((n, r) => n + r.passed, 0)
+  const { passed } = wholeOf(await readChecks($, ctx.main, stage.id))
   const reviews = await readReviews($, ctx.main, stage.id)
   const fixed = reviews ? allFindings(reviews).filter(f => f.status === 'fixed').length : 0
   const used = (stage.more.checks ?? []).filter(c => c.outcome === 'ok').length

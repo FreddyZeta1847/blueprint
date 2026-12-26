@@ -1,7 +1,7 @@
 /*
  * The review's findings (groups E and F of stage «Test e revisione»). The main session runs the
  * review tools chosen at the stage's opening, writes what they found to
- * blueprint/reviews/<stage id>.json (format below) and fixes it at once: the findings are written
+ * review.json in the stage's folder (format below; places.ts says where) and fixes it at once: the findings are written
  * `sent` (being fixed), then `fixed`. Since 3.9.0 nothing waits for a press or a countdown. Only a
  * finding left `open` is the user's: a serious one of the third and last round. For those the panel
  * has «Correggi» / «Correggi tutto», which send them to Claude with $.prompt.submit (a turn of its
@@ -11,6 +11,7 @@ import type { Lang } from './types'
 import { tr } from './text'
 import { SAFE_ID } from './repo'
 import { asShown } from './pieces'
+import { keepOut, placeOf } from './places'
 
 export type Finding = { id: string; tool: string; severity: 'high' | 'medium' | 'low'; text: string; /** what the fix does, in plain words */ fix?: string; status: 'open' | 'sent' | 'fixed' }
 /** A past round, as it ended (its findings fixed or still open). */
@@ -28,9 +29,6 @@ export function allFindings(r: Reviews): (Finding & { round: number })[] {
 
 export const MAX_ROUNDS = 3
 
-const dir = (main: string) => `${main}/blueprint/reviews`
-const file = (main: string, stageId: string) => `${dir(main)}/${stageId}.json`
-
 // The file may be written by hand: what is not of its kind is left out, or would stop the drawing.
 const list = (v: unknown): any[] => (Array.isArray(v) ? v : [])
 const isText = (v: unknown): v is string => typeof v === 'string'
@@ -42,8 +40,11 @@ const soundRound = (r: any): PastRound => ({
   ...r, round: Number(r.round) || 1, tools: list(r.tools).filter(isText), findings: list(r.findings).filter(f => isText(f?.text)).map(sound),
 })
 
-function readFile($: any, main: string, stageId: string): Promise<any> {
-  return $.fs.read(file(main, stageId)).then(JSON.parse).catch(() => null)
+async function readFile($: any, main: string, stageId: string): Promise<any> {
+  try {
+    const at = await placeOf($, main, stageId)
+    return at && JSON.parse(await $.fs.read(`${at.reviewDir}/${at.reviewFile}`))
+  } catch { return null }
 }
 
 export async function readReviews($: any, main: string, stageId: string): Promise<Reviews | null> {
@@ -81,12 +82,13 @@ async function sendNow($: any, main: string, stageId: string, ids: string[] | 'a
   const chosen = openOnes(r).filter(f => ids === 'all' || ids.includes(f.id))
   if (chosen.length === 0) return
   const chosenIds = new Set(chosen.map(f => f.id))
-  if (!(await $.fs.exists(`${dir(main)}/.gitignore`).catch(() => false))) await $.fs.write(`${dir(main)}/.gitignore`, '*\n')
+  const at = (await placeOf($, main, stageId))! // it was just read there
+  await keepOut($, at, at.reviewDir)
   await mark($, main, stageId, chosenIds, 'sent')
   // only what the panel shows of each finding, and an id that is one
   const lines = chosen.map(f => `- [${tr(lang, `sev_${f.severity}`)}] ${asShown(f.text, 600)}${/^[\w.-]{1,40}$/.test(f.id) ? ` (${f.id})` : ''}`).join('\n')
   try {
-    await $.prompt.submit({ text: tr(lang, 'fixPrompt', { stage: stageId, r: r.round, list: lines }) })
+    await $.prompt.submit({ text: tr(lang, 'fixPrompt', { where: at.reviewIn, r: r.round, list: lines }) })
   } catch {
     await mark($, main, stageId, chosenIds, 'open') // Claude never got it: the button comes back
     await $.ui.toast(tr(lang, 'notSent'))
@@ -98,5 +100,6 @@ async function mark($: any, main: string, stageId: string, ids: Set<string>, sta
   const r = await readFile($, main, stageId)
   if (!Array.isArray(r?.findings)) return // gone or half written meanwhile: never put an empty one in its place
   const findings = r.findings.map((f: any) => (ids.has(String(f?.id ?? '')) ? { ...f, status } : f))
-  await $.fs.write(file(main, stageId), JSON.stringify({ ...r, findings }, null, 2))
+  const at = (await placeOf($, main, stageId))!
+  await $.fs.write(`${at.reviewDir}/${at.reviewFile}`, JSON.stringify({ ...r, findings }, null, 2))
 }

@@ -42,6 +42,7 @@ export function project(phase = 'build'): Project {
       { id: 'salone', type: 'behaviour', about: 'grafica', title: 'Salone chiaro', short: 'Sfondo bianco e legno.', more: 'Scelta guardando tre disegni.', important: true, hard: true, by: 'user', date: '2026-11-07', stage: 'fb' },
     ] },
     loops: LOOP_TYPES, children: {}, broken: [],
+    folders: { repo: '01-repo', db: '02-db', fb: '03-fb', sec: '04-sec', end: '05-end' },
   }
 }
 
@@ -128,7 +129,7 @@ export type Seen = {
 
 export function defaultFiles(): Record<string, string | undefined> {
   return {
-    'blueprint/plan.json': planJson(), 'blueprint/notes.json': NOTES,
+    'blueprint/plan.json': planJson(), 'blueprint/project/notes.json': NOTES,
   }
 }
 

@@ -1,28 +1,28 @@
 /*
- * The user's notes for the stages: blueprint/notes.json `{ "notes": [{ stage, text, read }] }`.
+ * The user's notes for the stages: blueprint/project/notes.json `{ "notes": [{ stage, text, read }] }`.
  * Claude reads a stage's notes when it opens it, and marks them read.
  * `$` is the mod's engine interface, always passed as a parameter.
  */
-export type Note = { stage: string; text: string; read: boolean }
+import { notesFile } from './places'
 
-const notesPath = (main: string) => `${main}/blueprint/notes.json`
+export type Note = { stage: string; text: string; read: boolean }
 
 /** All notes; a missing or unreadable file gives none. */
 export async function readNotes($: any, main: string): Promise<Note[]> {
   try {
-    const raw = JSON.parse(await $.fs.read(notesPath(main)))
+    const raw = JSON.parse(await $.fs.read(await notesFile($, main)))
     return Array.isArray(raw?.notes) ? raw.notes : []
   } catch { return [] }
 }
 
 /** The notes to change; a file that exists but does not parse throws: never overwrite the user's notes. */
 async function loadNotes($: any, main: string): Promise<Note[]> {
-  const existing: string | null = await $.fs.read(notesPath(main)).catch(() => null)
+  const existing: string | null = await $.fs.read(await notesFile($, main)).catch(() => null)
   return existing === null ? [] : (JSON.parse(existing).notes ?? [])
 }
 
 async function saveNotes($: any, main: string, notes: Note[]): Promise<void> {
-  await $.fs.write(notesPath(main), JSON.stringify({ notes }, null, 2) + '\n')
+  await $.fs.write(await notesFile($, main), JSON.stringify({ notes }, null, 2) + '\n')
 }
 
 /** Appends one unread note for the stage; an empty text adds nothing. Returns whether it wrote. */

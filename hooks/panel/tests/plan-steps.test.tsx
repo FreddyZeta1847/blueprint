@@ -4,7 +4,7 @@
  * Run: claude plugin test .   (from the repository root)
  */
 import { expect, test } from 'claude-code/testing'
-import { groupKey, nodeState, readSteps, sessionsOf } from '../plan-steps'
+import { letterName, nodeState, readSteps, sessionsOf } from '../plan-steps'
 import { planOf } from '../plan-data'
 import { project, twoParts } from './harness'
 import type { BuildPlan } from '../project'
@@ -31,7 +31,7 @@ test('nodeState: in progress or stopped if one child is, done if all are, else t
 test('each letter belongs to the session the plan names: a part, or the main one', async () => {
   const sections = readSteps(stage())
   expect(sections.map(s => [s.id, s.role, s.name])).toEqual([['A', 'child', 'Area admin'], ['C', 'child', 'Area clienti'], ['M', 'mother', '']])
-  expect(sections.map(groupKey)).toEqual(['A. Corsi', 'C. Calendario', 'M. Unione'])
+  expect(sections.map(letterName)).toEqual(['A. Corsi', 'C. Calendario', 'M. Unione'])
   expect(sessionsOf(sections).map(s => [s.name, s.steps.length])).toEqual([['Area admin', 2], ['Area clienti', 1], ['', 1]])
   // one session: no part, whatever the letters say
   expect(readSteps(stage({ parts: [] })).map(s => s.role)).toEqual(['single', 'single', 'single'])

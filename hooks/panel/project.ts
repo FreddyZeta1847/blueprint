@@ -8,8 +8,9 @@
 export type Test = { run?: string; covers?: string }
 export type Step = { id?: string; title: string; words?: string; done?: boolean }
 export type Task = { id?: string; title?: string; words?: string; steps?: Step[] }
-export type Letter = { id?: string; title: string; words?: string; session?: string; tests?: Test[]; done_when?: string[]; tasks?: Task[] }
-export type BuildPlan = { letters: Letter[] }
+export type Letter = { id?: string; title: string; words?: string; session?: string; tests?: Test[]; no_tests?: string; done_when?: string[]; tasks?: Task[] }
+/** `test_all`: the command that runs every test together; its counts are of no letter. */
+export type BuildPlan = { letters: Letter[]; test_all?: string }
 
 export type Option = { name: string; words?: string; pros?: string; cons?: string }
 export type Question = { id: string; question: string; options?: Option[]; recommended?: string; why?: string; risks?: string; chosen?: string }
@@ -48,12 +49,15 @@ export type Project = {
   loops: Loops
   /** per stage, the parts whose session has its worktree, each with the steps it ticked in its own copy */
   children: Record<string, Record<string, string[]>>
+  /** the folder of each stage in blueprint/stages/; null for a project still in Markdown */
+  folders: Record<string, string> | null
   broken: string[]
 }
 
 /** Folders of blueprint/ that are not data, and those the panel reads by itself or never shows. */
 const NOT_DATA = ['archive', 'reader', 'md', 'sessions']
 const ASIDE = new Set([...NOT_DATA, 'checks', 'reviews', 'documents'])
+const ASIDE_FILE = /^(?:review|tests(?:--.+)?|analysis|full-plan)\.json$/
 /** With a file that cannot be read every folder is looked at: the line that says so goes when the file is mended. */
 const NOT_DATA_ONLY = new Set(NOT_DATA)
 /** After a failure the engine is asked again when a file changes, or after this long. */
@@ -69,6 +73,7 @@ async function print($: any, dir: string, aside = ASIDE, depth = 0): Promise<str
   const lines = await Promise.all((await list($, dir)).map(async e => {
     if (e.isLink) return ''
     if (e.kind === 'dir') return depth > 5 || aside.has(e.name) ? '' : print($, `${dir}/${e.name}`, aside, depth + 1)
+    if (aside === ASIDE && ASIDE_FILE.test(e.name)) return ''
     return /\.(?:json|md)$/.test(e.name) ? `${dir}/${e.name} ${e.size} ${e.mtimeMs}` : ''
   }))
   return lines.filter(Boolean).join('\n')
@@ -79,7 +84,9 @@ async function printChildren($: any, main: string): Promise<string> {
   const root = `${main}/.claude/worktrees`
   const each = (await list($, root)).filter(e => e.kind === 'dir').map(async e => {
     const isThere = (await list($, `${root}/${e.name}`)).length > 0
-    return isThere ? `${e.name}\n${await print($, `${root}/${e.name}/blueprint/plans`)}` : ''
+    if (!isThere) return ''
+    const plans = await Promise.all(['stages', 'plans'].map(f => print($, `${root}/${e.name}/blueprint/${f}`))) // «plans» before 4.0.0
+    return [e.name, ...plans].join('\n')
   })
   return (await Promise.all(each)).filter(Boolean).join('\n')
 }
@@ -116,4 +123,10 @@ export async function loadProject($: any, main: string): Promise<Project | null>
     mine.failedAt ??= at
     throw e
   }
+}
+
+/** The folder of each stage, or null in a project still in Markdown. The data just read are used: nothing is asked again. */
+export async function foldersOf($: any, main: string): Promise<Record<string, string> | null> {
+  const data = seen?.main === main ? await seen.data : await loadProject($, main)
+  return data?.folders ?? null
 }

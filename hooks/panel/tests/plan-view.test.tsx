@@ -33,7 +33,7 @@ test('plain: the marks the panel cannot draw are gone, the words stay', async ()
 })
 
 test('addNote: empty text writes nothing; a notes.json that does not parse is never overwritten', async () => {
-  const path = `${MAIN}/blueprint/notes.json`
+  const path = `${MAIN}/blueprint/project/notes.json`
   const files: Record<string, string> = { [path]: '{ broken' }
   const $f: any = { fs: { read: async (p: string) => files[p], write: async (p: string, text: string) => { files[p] = text } } }
   expect(await addNote($f, MAIN, 'fb', '  ')).toBe(false)
