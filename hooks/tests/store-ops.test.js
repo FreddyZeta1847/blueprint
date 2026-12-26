@@ -103,10 +103,10 @@ test('a choice that changes keeps the old one, with its stage, its date and why'
   const { home, load } = withDecision();
   move(home, { stage: 'rules', to: 'open' });
   assert.match(refused(() => save(home, 'decision', { id: 'loan-length', choice: 'A month' })), /Say why in "because"/);
-  save(home, 'decision', { id: 'loan-length', choice: 'A month', why: 'Books are long.', because: 'readers asked' });
+  save(home, 'decision', { id: 'loan-length', choice: 'A month', short: 'A loan lasts a month.', why: 'Books are long.', because: 'readers asked' });
   const [d] = load().decisions.decisions;
   assert.equal(d.choice, 'A month');
-  assert.deepEqual({ ...d.changes[0], date: 'x', before_date: 'x' }, { stage: 'rules', date: 'x', by: 'claude', before: 'Three weeks', before_by: 'claude', before_date: 'x', before_why: DECISION.why, why: 'readers asked' });
+  assert.deepEqual({ ...d.changes[0], date: 'x', before_date: 'x' }, { stage: 'rules', date: 'x', by: 'claude', before: 'Three weeks', before_by: 'claude', before_date: 'x', before_why: DECISION.why, before_words: DECISION.short, why: 'readers asked' });
   save(home, 'decision', { id: 'loan-length', title: 'How long' });
   assert.equal(load().decisions.decisions[0].changes.length, 1);
 });

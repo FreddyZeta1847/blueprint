@@ -285,6 +285,7 @@ const decision = {
     before_by: one(DECIDERS, 'who had chosen it'),
     before_date: date('when it had been chosen'),
     before_why: text('why it had been chosen'),
+    before_words: text('how it was told in plain words'),
     why: text('why it changed'),
   }, 'every time the choice changed, oldest first', auto),
   depends_on: list(ref('decision', 'a decision'), 'decisions it rests on'),

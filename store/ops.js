@@ -325,6 +325,7 @@ function checkWho(old, given, what) {
 
 // what a decision says besides its choice: other words may turn it into another one
 const SAYS = ['question', 'title', 'type', 'about', 'short', 'more', 'why', 'rejected', 'change_cost', 'facts'];
+const SAID = ['title', 'short', 'more']; // its plain words: a change keeps those too
 /** What of it is said in another way; a field that was empty is only filled. */
 const reworded = (old, whole) => SAYS.filter((f) => !isEmpty(old[f]) && !same(JSON.stringify(old[f]), JSON.stringify(whole[f] ?? '')));
 const saying = (d, names) => names.map((f) => `${f}: ${typeof d[f] === 'string' ? d[f] : JSON.stringify(d[f] ?? '')}`).join('\n');
@@ -355,7 +356,8 @@ function saveDecision(data, input, opts) {
   if (isChange) {
     checkWho(old, given, 'changes its choice');
     if (!because) refuse(`Not saved: the choice of «${given.id}» changes. Say why in "because"; the old one is kept by itself.`);
-    whole.changes = [...(old.changes || []), { ...(stage && { stage }), date: today(), by: whole.by, before: old.choice, ...(old.by && { before_by: old.by }), ...(old.date && { before_date: old.date }), ...(!same(old.why, whole.why) && !isEmpty(old.why) && { before_why: old.why }), why: because }];
+    const told = SAID.filter((f) => !isEmpty(old[f]) && !same(old[f], whole[f] ?? '')).map((f) => (f === 'title' ? `«${old[f]}».` : old[f])).join(' ');
+    whole.changes = [...(old.changes || []), { ...(stage && { stage }), date: today(), by: whole.by, before: old.choice, ...(old.by && { before_by: old.by }), ...(old.date && { before_date: old.date }), ...(!same(old.why, whole.why) && !isEmpty(old.why) && { before_why: old.why }), ...(told && { before_words: told }), why: because }];
     whole.date = given.date || today();
     delete whole.retired;
   }

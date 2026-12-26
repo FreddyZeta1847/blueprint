@@ -158,7 +158,7 @@ function namesOnlyNear(dir, from) {
   const files = ['config', 'config.worktree'].map((f) => path.join(dir, f)).filter((f) => fs.existsSync(f)).map(readText);
   if (files.includes(null)) return false; // there, and not to be read
   const settings = files.join('\n').replace(/\\\r?\n|"/g, '');
-  return !/\[\s*include|=\s*(?:[:%]\([^)]*\))?\s*[\\/]{2}/i.test(settings);
+  return !/\[\s*include|=\s*(?:[:%]\([^)]*\)\s*)*[\\/]{2}/i.test(settings);
 }
 
 /**

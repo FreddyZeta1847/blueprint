@@ -18,7 +18,7 @@ function changesHtml(d) {
   if (!changedOf(d)) return '';
   const next = (i) => (d.changes[i + 1] ? d.changes[i + 1].before : d.choice);
   const one = (c, i) => `<li><small>${[day(c.date), c.stage && stageLink(c.stage)].filter(Boolean).join(' · ')}</small>${rows([
-    [w('chBefore'), c.before && `${inline(c.before)}${c.before_by || c.before_date ? `<small>${esc(comma([c.before_by && low(L(c.before_by)), day(c.before_date)]))}</small>` : ''}`], [w('chBeforeWhy'), c.before_why && inline(c.before_why)],
+    [w('chBefore'), c.before && `${inline(c.before)}${c.before_by || c.before_date ? `<small>${esc(comma([c.before_by && low(L(c.before_by)), day(c.before_date)]))}</small>` : ''}`], [L('before_words'), c.before_words && inline(c.before_words)], [w('chBeforeWhy'), c.before_why && inline(c.before_why)],
     [w('chAfter'), inline(next(i))], [w('chWhy'), c.why && inline(c.why)],
   ])}</li>`;
   return `<ol class="story">${d.changes.map(one).join('')}</ol>`;
