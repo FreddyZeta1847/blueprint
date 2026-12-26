@@ -260,7 +260,8 @@ test('nothing is written, nor read, through a link', () => {
     else { fs.writeFileSync(theirs, '{}'); try { fs.symlinkSync(theirs, mine, 'file'); } catch { continue; } }
   }
   const before = fs.readFileSync(path.join(other, 'stages', 'site.json'), 'utf8');
-  assert.match(refused(() => save(home, 'stage', { id: 'site', goal: 'Changed' })), /link/);
+  refused(() => save(home, 'stage', { id: 'site', goal: 'Changed' }));
+  assert.throws(() => files.write(dir, 'stages/site.json', { goal: 'Changed' }), /link/);
   assert.equal(fs.readFileSync(path.join(other, 'stages', 'site.json'), 'utf8'), before);
 });
 
