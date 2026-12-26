@@ -35,12 +35,13 @@
 
 const fs = require('fs');
 const path = require('path');
-const { readStdinJson, projectDirOf, findVaultRoot, formatOf, storeCommand, blueprintDirOf, worktreeOf, slug, readPlan, relInside, readText, readJson, toPosix } = require('./lib/common');
+const { readStdinJson, projectDirOf, findVaultRoot, formatOf, storeCommand, blueprintDirOf, worktreeOf, slug, readPlan, relInside, readText, readJson, asShown, toPosix } = require('./lib/common');
 const { loadLoops, currentStage } = require('./lib/plan');
 const { readCard, openList } = require('./lib/card');
 const { lettersOf } = require('./lib/parts');
 const { deliver, ROOM } = require('./lib/phase-rules');
 const files = require('../store/files');
+const { ID } = require('../store/rules');
 
 const BUDGET = 1500;
 const LOAD_SKILL = 'Load `blueprint:using-blueprint` before any Blueprint step.';
@@ -119,8 +120,8 @@ function resumeHint(vaultRoot, vaultName) {
 /** The decisions that are hard to change, the important ones first, in the JSON format. */
 function hardOnes(projectDir) {
   const { decisions } = files.sound(files.load(projectDir)).decisions;
-  return decisions.filter((d) => d.hard && !d.retired).sort((a, b) => Number(Boolean(b.important)) - Number(Boolean(a.important)))
-    .map((d) => `${d.id} → ${String(d.short || d.choice).slice(0, 90)}`);
+  return decisions.filter((d) => ID.test(d.id) && d.hard && !d.retired).sort((a, b) => Number(Boolean(b.important)) - Number(Boolean(a.important)))
+    .map((d) => `${d.id.slice(0, 60)} → ${asShown(d.short || d.choice, 90)}`);
 }
 
 function confirmedOnes(vaultRoot) {
@@ -224,7 +225,7 @@ function workLines(wt, plan) {
   if (!isChild(wt, plan)) return [];
   const { id } = parallelStage(plan);
   if (formatOf(wt.main) === 'json') {
-    const mine = ((files.load(wt.main).plans[id] || {}).letters || []).filter((l) => slug(l.session || '') === wt.name).map((l) => l.id);
+    const mine = ((files.sound(files.load(wt.main)).plans[id] || {}).letters || []).filter((l) => slug(l.session || '') === wt.name).map((l) => l.id);
     return mine.length ? [`[Blueprint] Your work: ${mine.join(', ')} of the plan of «${id}». For each: read plan (id: "${id}", part: "${mine[0]}"), then its tasks one by one (part: "${mine[0]}1"): files, names and steps are there. Mark every sub-task as done with \`tick\`; nothing else of blueprint/ is yours to write.`] : [];
   }
   const at = (dir, file) => path.join(dir, 'blueprint', 'plans', file);
@@ -291,7 +292,8 @@ try {
   const start = (input && input.cwd) || projectDir;
   const away = orientation && path.relative(path.resolve(start), projectDir) !== '' ? `[Blueprint] This session is in a subfolder: the project's blueprint/ is ${toPosix(projectDir)}/blueprint/.` : '';
   try { rules = phaseRules(input, projectDir, ROOM - orientation.length - away.length - 2); } catch { /* never fail the session */ }
-  const additionalContext = [orientation, away, ...rules].filter(Boolean).join('\n');
+  // a name of the project may hold signs nobody sees: they never reach Claude
+  const additionalContext = [orientation, away, ...rules].filter(Boolean).join('\n').replace(/[^\P{C}\n]|[\u2028\u2029]/gu, '');
   if (additionalContext) {
     process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));
   }

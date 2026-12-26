@@ -136,8 +136,8 @@ function readPlan(projectDir) {
     const plan = JSON.parse(text);
     if (!plan || typeof plan !== 'object' || !Array.isArray(plan.stages)) return { unreadable: true };
     if (formatOf(projectDir) !== 'json') return plan;
-    const { load, fullPlan } = require('../../store/files');
-    return fullPlan(load(projectDir));
+    const { load, sound, fullPlan } = require('../../store/files');
+    return fullPlan(sound(load(projectDir)));
   } catch {
     return { unreadable: true };
   }
@@ -158,13 +158,21 @@ function relInside(root, abs) {
   return toPosix(rel);
 }
 
+/** A project's data is never read through a link: a downloaded project may point one anywhere. */
+const isData = (file) => toPosix(path.dirname(path.resolve(file))).split('/').some((p) => p === 'blueprint' || p.startsWith('vault-'));
+
 function readText(file) {
+  if (isData(file)) return require('../../store/files').textOf(file);
   try {
     return fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
   } catch {
     return null;
   }
 }
+
+/** Text of the project as it goes in a message to Claude: one line, without the signs nobody sees. */
+const asShown = (text, max = 400) => String(text === undefined || text === null ? '' : text).replace(/\s+/g, ' ').replace(UNSEEN, '').trim().slice(0, max);
+const UNSEEN = /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Cs}\p{Default_Ignorable_Code_Point}]/gu;
 
 function readJson(file, fallback) {
   const text = readText(file);
@@ -229,6 +237,7 @@ module.exports = {
   toPosix,
   relInside,
   readText,
+  asShown,
   readJson,
   writeJson,
   auditWho,

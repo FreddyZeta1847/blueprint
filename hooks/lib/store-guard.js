@@ -34,6 +34,9 @@ function inBlueprint(filePath) {
   return at < 1 ? null : { projectDir: path.resolve(parts.slice(0, at).join('/') + '/'), rel: parts.slice(at + 1).join('/') };
 }
 
+/** Windows opens `Plan.JSON`, `plan.json.` and `plan.json::$DATA` as the same file. */
+const sameFile = (rel) => rel.toLowerCase().replace(/::\$data$/, '').replace(/[. ]+(?=\/|$)/g, '');
+
 function isBroken(projectDir, rel) {
   return require('../../store/files').load(projectDir).broken.some((b) => b.file === rel);
 }
@@ -46,8 +49,9 @@ function isOurs(projectDir, sessionDir) {
 
 function storeGuard(filePath, sessionDir) {
   const place = inBlueprint(filePath);
-  const how = place && HOW.find(([file]) => file.test(place.rel));
-  if (!how || !isOurs(place.projectDir, sessionDir) || isBroken(place.projectDir, place.rel)) return '';
+  const rel = place && sameFile(place.rel);
+  const how = place && HOW.find(([file]) => file.test(rel));
+  if (!how || !isOurs(place.projectDir, sessionDir) || isBroken(place.projectDir, rel)) return '';
   return `[Blueprint] blueprint/${place.rel} is not written by hand: Blueprint's data is JSON, and only its tools write it. Use ${how[1]} — the tools \`read\`, \`save\`, \`move\`, \`tick\` of the server blueprint, or from the shell: ${storeCommand()} help. The fields of a kind: read fields <kind>.`;
 }
 

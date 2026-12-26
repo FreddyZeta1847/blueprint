@@ -106,7 +106,8 @@ function fitted(name, spec, value, wrong) {
   if (typeof value !== 'string' && typeof value !== 'number') return no('must be text');
   if (spec.type === 'date' || spec.type === 'time') return wrongValue(spec, value) ? no(wrongValue(spec, value)) : value;
   const text = String(SPELLINGS[value] || value);
-  return spec.type === 'enum' && !spec.values.includes(text) ? no(`must be one of ${spec.values.join(', ')}`) : text;
+  if (spec.type === 'enum' && !spec.values.includes(text)) return no(`must be one of ${spec.values.join(', ')}`);
+  return spec.type === 'text' ? text : text.replace(/\s+/g, ' '); // only a text has more than one line
 }
 
 function fitting(fields, value) {

@@ -13,7 +13,7 @@
  */
 
 const path = require('path');
-const { readText, readJson, blueprintDirOf } = require('./common');
+const { readText, formatOf, blueprintDirOf } = require('./common');
 
 const CONFIRMED = /^\s*(Confirmed|Confermat[ao])\s*:/im;
 const POINT = /^\s*-\s*\*\*([a-z0-9][a-z0-9_-]*)\*\*\s*·\s*(open|aperto|aperta)\b/gim;
@@ -24,10 +24,13 @@ function readCard(projectDir) {
 }
 
 function jsonCard(projectDir) {
-  const card = readJson(path.join(blueprintDirOf(projectDir), 'context.json'), null);
-  if (!card || typeof card !== 'object') return null;
-  const answers = Array.isArray(card.answers) ? card.answers : [];
-  return { file: 'context.json', text: JSON.stringify(card), confirmed: Boolean(card.confirmed), open: answers.filter((a) => a && a.source === 'open').map((a) => a.id) };
+  if (formatOf(projectDir) !== 'json') return null;
+  const { load, sound } = require('../../store/files');
+  const { ID } = require('../../store/rules');
+  const card = sound(load(projectDir)).context;
+  if (!card) return null;
+  const open = (card.answers || []).filter((a) => ID.test(a.id) && a.source === 'open').map((a) => a.id.slice(0, 60));
+  return { file: 'context.json', text: JSON.stringify(card), confirmed: Boolean(card.confirmed), open };
 }
 
 function markdownCard(projectDir) {
