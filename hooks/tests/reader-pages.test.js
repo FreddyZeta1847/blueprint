@@ -115,6 +115,11 @@ test('a decision tells what it is about, what was left out, and how it changed',
 
 test('no text of the data ever becomes code', () => {
   const { dir } = full((s) => `${s} <img src>`);
+  // the dates too: the tools refuse such values, a file changed by hand holds them
+  for (const file of ['decisions.json', 'stages/site.json', 'plan.json', 'context.json', 'architecture.json']) {
+    const own = at(dir, file);
+    write(own, read(own).replace(/"\d{4}-\d{2}-\d{2}[^"]*"/g, '"<img src>"'));
+  }
   for (const [address, html] of walk(pagesOf(dir))) assert.ok(!html.includes('<img'), address);
 });
 

@@ -25,10 +25,11 @@ const many = (n, key) => { const [one, more] = w(key).split('|'); return `${n} $
 const L = (key) => { const s = Object.hasOwn(DATA.labels, key) ? DATA.labels[key] : String(key).replace(/[_-]+/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); };
 const low = (s) => (/^\p{Lu}{2}|^Claude/u.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
 
+/** A date as people read it; what is no date gives nothing, so the answer needs no escaping. */
 function day(iso, options = { day: 'numeric', month: 'short', year: 'numeric' }) {
   if (!iso) return '';
   const d = new Date(iso.length === 10 ? `${iso}T12:00` : iso);
-  return isNaN(d) ? iso : d.toLocaleDateString(DATA.lang, options);
+  return isNaN(d) ? '' : d.toLocaleDateString(DATA.lang, options);
 }
 
 // ---------------------------------------------------------------- finding things

@@ -6,6 +6,7 @@
  *                         architecture, contracts, documents, reviews, checks, notes, broken }
  *   sound(data)           the same, for who only shows it: every value is of the type the schema says;
  *                         what was not is left out and told in `broken`
+ *   textOf(file)          the text of a file under blueprint/, or null: links are never followed
  *   write(projectDir, rel, value)   one file, fields in the schema's order, whole or not at all
  *   locked(projectDir, work)        two sessions never write at the same moment
  *   fullPlan(data)        the plan as the rules of hooks/lib/plan.js read it: each stage with what
@@ -31,11 +32,23 @@ const EMPTY = {
 
 const root = (projectDir) => path.join(projectDir, 'blueprint');
 
+const isLink = (p) => { const s = fs.lstatSync(p, { throwIfNoEntry: false }); return Boolean(s && s.isSymbolicLink()); };
+
+/** Up to blueprint/, nothing is a link: a downloaded project may hold some to files elsewhere, or on the network. */
+function isOwn(file) {
+  for (let at = file; path.basename(at) !== 'blueprint' && path.dirname(at) !== at; at = path.dirname(at)) if (isLink(at)) return false;
+  return true;
+}
+
+function textOf(file) {
+  try { return isOwn(file) ? fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '') : null; } catch { return null; }
+}
+
 function readFile(file) {
-  let text;
-  try { text = fs.readFileSync(file, 'utf8'); } catch { return { missing: true }; }
+  const text = textOf(file);
+  if (text === null) return { missing: true };
   try {
-    const value = JSON.parse(text.replace(/^\uFEFF/, ''));
+    const value = JSON.parse(text);
     return isRecord(value) ? { value } : { broken: 'it does not hold a JSON object' };
   } catch (e) {
     return { broken: e.message };
@@ -48,7 +61,7 @@ function isStore(projectDir) {
   return ['context.json', 'decisions.json', 'architecture.json'].some((f) => fs.existsSync(path.join(root(projectDir), f)));
 }
 
-const jsonIn = (dir) => { try { return fs.readdirSync(dir).filter((n) => n.endsWith('.json')).sort(); } catch { return []; } };
+const jsonIn = (dir) => { try { return !isOwn(dir) ? [] : fs.readdirSync(dir).filter((n) => n.endsWith('.json')).sort(); } catch { return []; } };
 
 function load(projectDir) {
   const dir = root(projectDir);
@@ -161,9 +174,7 @@ function log(projectDir, entry) {
   fs.appendFileSync(path.join(root(projectDir), LOG), JSON.stringify(entry) + '\n', 'utf8');
 }
 function readLog(projectDir) {
-  let text = '';
-  try { text = fs.readFileSync(path.join(root(projectDir), LOG), 'utf8'); } catch { return []; }
-  return text.split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
+  return (textOf(path.join(root(projectDir), LOG)) || '').split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
 }
 
-module.exports = { VERSION, SINGLE, FOLDERS, LOG, root, isStore, load, sound, write, writeWhole, locked, fullPlan, log, readLog };
+module.exports = { VERSION, SINGLE, FOLDERS, LOG, root, isStore, load, sound, textOf, write, writeWhole, locked, fullPlan, log, readLog };

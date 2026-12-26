@@ -24,7 +24,7 @@ const files = require('./files');
 
 /** Hundreds of blanks in a row say nothing, and would keep the patterns below busy for minutes. */
 const calm = (text) => text.replace(/\s{200,}/g, (run) => (run.includes('\n') ? '\n\n' : ' '));
-const read = (file) => { try { return calm(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')); } catch { return ''; } };
+const read = (file) => calm((files.textOf(file) || '').replace(/\r\n?/g, '\n'));
 const json = (file) => { try { return JSON.parse(read(file)); } catch { return null; } };
 const DATE = /\d{4}-\d{2}-\d{2}/;
 const some = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== '' && !(Array.isArray(v) && !v.length)));

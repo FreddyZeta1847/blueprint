@@ -393,6 +393,19 @@ test('more files than anyone has: the first two thousand, the nearest to the top
   assert.deepEqual(names.slice(0, 3).sort(), ['context.md', 'decisions.md', 'plan.json']);
 });
 
+test('what is a link inside blueprint/ is never read: a file, a folder, in both formats', (t) => {
+  const { dir: other } = makeProject({ vault: null });
+  write(path.join(other, 'plans', 'site.json'), '{"goal":"SEGRETO"}');
+  write(path.join(other, 'site.md'), '# SEGRETO\n\n### A. SEGRETO\n- [ ] A1.1 SEGRETO');
+  write(path.join(other, 'blocks.md'), '### x — SEGRETO\n- **Choice:** SEGRETO\n- **Reversibility:** two-way\n- **Decided by:** user (2026-01-01)\n- **Why:** SEGRETO\n- **Stage:** site');
+  for (const version of [3, 4]) {
+    const dir = project({ 'plan.json': JSON.stringify({ version, project: 'P', stages: [{ id: 'site', name: 'Site', type: 'implementation', status: 'todo' }] }) });
+    for (const [name, to] of [['plans', version === 4 ? path.join(other, 'plans') : other], ['decisions', other]]) fs.symlinkSync(to, path.join(dir, 'blueprint', name), LINK);
+    try { for (const name of ['decisions.md', 'context.json', 'decisions.json', 'history.jsonl']) fs.symlinkSync(path.join(other, 'blocks.md'), path.join(dir, 'blueprint', name), 'file'); } catch (e) { t.diagnostic(`file links not tried: ${e.code}`); }
+    assert.ok(!read(buildPage(dir).file).includes('SEGRETO'), `version ${version}`);
+  }
+});
+
 test('folders without end are not walked without end', (t) => {
   const dir = project({ 'context.md': '# C' });
   const top = path.join(dir, 'blueprint');
