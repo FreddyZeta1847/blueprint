@@ -156,7 +156,7 @@ test('F: no parallel stage — the mother alone, no children, and no sessions li
   expect(await ui.find({ text: /^tappa 1 di 1 · Solo$/ })).toBeDefined()
   expect(await ui.find({ text: /^madre$/ })).toBeDefined()
   expect(await ui.find({ text: /questa sessione · in attesa/ })).toBeDefined()
-  expect(await ui.find({ text: /Totale tappa: .* · 1 sessioni/ })).toBeDefined()
+  expect(await ui.find({ text: /Totale tappa: .* · sessioni: 1/ })).toBeDefined()
   expect(await ui.find({ text: /Area admin|Area clienti/ })).toBeUndefined()
   await ui.unmount()
   expect(seen.agentRuns).toBe(0)
