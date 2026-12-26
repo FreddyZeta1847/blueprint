@@ -203,6 +203,13 @@ test('an address that is not there says so, whatever it is made of', () => {
   for (const address of ['stages/none', 'decision/none', 'architecture/none', 'documents/none', 'stages/constructor', 'decision/__proto__']) assert.ok(draw(address).includes(wordsOf('en').lost), address);
 });
 
+test('the longer texts have one name for who reads, the one of their file: analysis, never document', () => {
+  const said = (value) => (typeof value === 'string' ? [value] : Object.values(value || {}).flatMap(said));
+  const texts = said([wordsOf('it'), wordsOf('en'), labels.IT, labels.EN, require('../../data/files.json').files.map(({ it, en }) => [it, en])]);
+  assert.deepEqual(texts.filter((t) => /\bdocument(?:s|o|i)?\b/i.test(t)), []);
+  assert.deepEqual([labels.IT.documents, labels.EN.documents], ['Analisi', 'Analysis']);
+});
+
 test('the two languages have the same words, and the pages ask for no other', () => {
   const [it, en] = [wordsOf('it'), wordsOf('en')];
   assert.deepEqual(Object.keys(it).sort(), Object.keys(en).sort());

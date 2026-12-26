@@ -4,12 +4,12 @@
   {
    "path": "project/",
    "it": {
-    "what": "Quello che vale per tutto il progetto: il contesto, le decisioni, l’architettura, i contratti, le note e i documenti.",
+    "what": "Quello che vale per tutto il progetto: il contesto, le decisioni, l’architettura, i contratti, le note e le analisi.",
     "who": "Claude, con i suoi strumenti.",
     "when": "Con il contesto, prima ancora del piano."
    },
    "en": {
-    "what": "What holds for the whole project: the context, the decisions, the architecture, the contracts, the notes and the documents.",
+    "what": "What holds for the whole project: the context, the decisions, the architecture, the contracts, the notes and the analyses.",
     "who": "Claude, with its tools.",
     "when": "With the context, before there is a plan."
    }
@@ -235,14 +235,14 @@
    "path": "project/analysis.json",
    "page": "documents",
    "it": {
-    "what": "I documenti che riguardano tutto il progetto: ricerche, confronti, misure.",
+    "what": "Le analisi che riguardano tutto il progetto: ricerche, confronti, misure.",
     "who": "Claude, con i suoi strumenti.",
-    "when": "Con il primo documento che non è di una tappa sola."
+    "when": "Con la prima analisi che non è di una tappa sola."
    },
    "en": {
-    "what": "The documents about the whole project: research, comparisons, measures.",
+    "what": "The analyses about the whole project: research, comparisons, measures.",
     "who": "Claude, with its tools.",
-    "when": "With the first document that is not of one stage only."
+    "when": "With the first analysis that is not of one stage only."
    }
   },
   {
@@ -391,14 +391,14 @@
    "path": "stages/*/analysis.json",
    "page": "documents",
    "it": {
-    "what": "I documenti nati in questa tappa: ricerche, confronti, misure.",
+    "what": "Le analisi nate in questa tappa: ricerche, confronti, misure.",
     "who": "Claude, con i suoi strumenti.",
-    "when": "Con il primo documento della tappa."
+    "when": "Con la prima analisi della tappa."
    },
    "en": {
-    "what": "The documents born in this stage: research, comparisons, measures.",
+    "what": "The analyses born in this stage: research, comparisons, measures.",
     "who": "Claude, with its tools.",
-    "when": "With the first document of the stage."
+    "when": "With the first analysis of the stage."
    }
   }
  ]
