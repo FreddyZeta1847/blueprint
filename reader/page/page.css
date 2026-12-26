@@ -357,7 +357,7 @@ option{color:#12294f}
 .doc h1{font-size:1.75rem}
 .rows>div,.story .rows>div{grid-template-columns:minmax(0,1fr)}
 .numbers>div{grid-template-columns:minmax(0,1fr) auto}
-.fold>summary{flex-wrap:nowrap}.fold.dec>summary>em{display:none}
+.fold>summary{flex-wrap:nowrap}.fold.dec>summary>em{display:none}.fold.dec>summary>.chev{margin-left:auto}
 .letter .inside{padding-left:0}
 .strip{gap:2px}.strip a{pointer-events:none}
 .field{grid-template-columns:minmax(0,1fr)}
