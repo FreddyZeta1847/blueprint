@@ -145,15 +145,18 @@ function isNear(file, from, links = 20) {
   return true;
 }
 
-/** The places git's own files name in a folder; an `include` may name others still, so it is not trusted. */
+/**
+ * Whether a folder of git's names only places on this computer. Few are told apart, to be sure: any
+ * setting that begins with two slashes, any `include`, any list of other objects is enough to say no.
+ * shortcut: links deeper than the first two levels are not looked for; Claude Code runs git here by itself anyway.
+ */
 function namesOnlyNear(dir, from) {
-  const files = ['config', 'config.worktree', 'commondir', 'objects/info/alternates'].map((f) => path.join(dir, f));
-  if (!files.every((f) => isNear(f, from))) return false;
-  const [config, worktree, ...lists] = files.map((f) => readText(f) || '');
-  const settings = `${config}\n${worktree}`.replace(/"/g, '');
-  if (/\[\s*include/i.test(settings)) return false;
-  const named = [...settings.matchAll(/(?:worktree|attributesfile|excludesfile)\s*=([^\n]*)/gi)].map((m) => m[1].replace(/\\\\/g, '\\'));
-  return [...named, ...lists.join('\n').split('\n')].map((p) => p.trim()).filter(Boolean).every((p) => isNear(path.resolve(dir, p), from));
+  const inside = (d) => { try { return fs.readdirSync(d).map((n) => path.join(d, n)); } catch { return []; } };
+  if (!isNear(dir, from) || !inside(dir).every((f) => isNear(f, from))) return false;
+  if (![...inside(path.join(dir, 'info')), path.join(dir, 'objects', 'info', 'alternates'), path.join(dir, 'objects', 'pack')].every((f) => isNear(f, from))) return false;
+  if ((readText(path.join(dir, 'objects', 'info', 'alternates')) || '').trim()) return false;
+  const settings = ['config', 'config.worktree'].map((f) => readText(path.join(dir, f)) || '').join('\n').replace(/\\\r?\n|"/g, '');
+  return !/\[\s*include|=\s*(?::\([^)]*\))?\s*[\\/]{2}/i.test(settings);
 }
 
 /**

@@ -58,7 +58,7 @@ test('git is not run where the project sends its data to another computer', { sk
     write(path.join(dir, 'inside', 'commondir'), '//elsewhere/share/x\n');
     assert.throws(() => runGit(dir, ['status']), /another computer/, says);
   }
-  for (const says of ['[core]\n\tworktree = //elsewhere/share/x', '[core] attributesFile = "//elsewhere/share/x"', '[include]\n\tpath = more', '[core]\n\texcludesfile = \\\\\\\\elsewhere\\\\share\\\\x']) {
+  for (const says of ['[core]\n\tworktree = //elsewhere/share/x', '[core] attributesFile = "//elsewhere/share/x"', '[include]\n\tpath = more', '[mailmap]\n\tfile = :(optional)//elsewhere/share/x', '[core]\n\tworktree = \\\n//elsewhere/share/x', '[core]\n\texcludesfile = \\\\\\\\elsewhere\\\\share\\\\x']) {
     const { dir } = makeProject({ git: true });
     runGit(dir, ['status']);
     fs.appendFileSync(path.join(dir, '.git', 'config'), `${says}\n`);
