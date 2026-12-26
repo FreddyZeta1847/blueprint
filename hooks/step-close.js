@@ -34,20 +34,16 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { readStdinJson, projectDirOf, findVaultRoot, formatOf, readPlan, relInside, readJson, writeJson, asShown, runGit, hasOwnFilter } = require('./lib/common');
+const { readStdinJson, projectDirOf, findVaultRoot, formatOf, readPlan, relInside, readJson, writeJson, asShown, runGit, noFilters, tempFile } = require('./lib/common');
 const { isIgnoredSourcePath } = require('./lib/ignore');
 const vault = require('./lib/vault');
 const store = require('../store/files');
 const { readCard, openList } = require('./lib/card');
-const os = require('os');
 
 const MAX_REMEMBERED = 50;
 const MAX_LISTED = 5;
 
-/**
- * { files, gitDir }: project-relative POSIX paths of every changed source file, or null without git.
- * shortcut: null too when the project's own settings name a filter; to be read when a real project needs it.
- */
+/** { files, gitDir }: project-relative POSIX paths of every changed source file, or null without git. */
 function changedFiles(projectDir) {
   let top;
   let out;
@@ -55,8 +51,7 @@ function changedFiles(projectDir) {
   try {
     top = runGit(projectDir, ['rev-parse', '--show-toplevel']).trim();
     gitDir = runGit(projectDir, ['rev-parse', '--absolute-git-dir']).trim();
-    if (hasOwnFilter(top)) return null;
-    out = runGit(top, ['status', '--porcelain=v1', '-z', '-uall', '--ignore-submodules=all']); // a submodule has settings of its own
+    out = runGit(top, ['status', '--porcelain=v1', '-z', '-uall', '--ignore-submodules=all'], noFilters(top)); // a submodule has settings of its own
   } catch {
     return null;   // not a git repository, or git missing
   }
@@ -142,10 +137,10 @@ function vaultReason(files, isJson) {
 function stateFileFor(projectDir, vaultRoot) {
   if (vaultRoot) return path.join(vaultRoot, '_index', 'step-close.json');
   try {
-    return path.join(git(['rev-parse', '--absolute-git-dir'], projectDir).trim(), 'blueprint-step-close.json');
+    return path.join(runGit(projectDir, ['rev-parse', '--absolute-git-dir']).trim(), 'blueprint-step-close.json');
   } catch {
     const id = crypto.createHash('sha1').update(path.resolve(projectDir)).digest('hex').slice(0, 12);
-    return path.join(os.tmpdir(), `blueprint-step-close-${id}.json`);
+    return tempFile(`step-close-${id}.json`);
   }
 }
 

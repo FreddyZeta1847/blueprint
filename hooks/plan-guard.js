@@ -25,7 +25,7 @@ const { readStdinJson, projectDirOf, toPosix, readText, isNear, formatOf } = req
 const { contentAfter } = require('./lib/edits');
 const { loadLoops, validatePlan } = require('./lib/plan');
 const { gateProblems } = require('./lib/build-gate');
-const { storeGuard } = require('./lib/store-guard');
+const { storeGuard, namesData } = require('./lib/store-guard');
 const { problems, isRecord } = require('../store/rules');
 const { load } = require('../store/files');
 const { FILES } = require('../store/schema');
@@ -69,7 +69,10 @@ function mendProblems(plan, projectDir, loops) {
 function main() {
   const input = readStdinJson();
   if (!input || !input.tool_input || typeof input.tool_input.file_path !== 'string') return;
-  if (!isNear(input.tool_input.file_path, projectDirOf(input))) return;
+  if (!isNear(input.tool_input.file_path, projectDirOf(input))) {
+    // nothing is looked at there, not even to know whose file it is
+    return namesData(input.tool_input.file_path) ? answer('deny', '[Blueprint] This file of Blueprint is on another computer, or behind a link that may lead to one: its rules cannot be checked from here. Use the path of the project this session is in, or a session started in that project.') : undefined;
+  }
   const refused = storeGuard(input.tool_input.file_path, projectDirOf(input));
   if (refused) return answer('deny', refused);
   if (!isPlanFile(input.tool_input.file_path)) return;

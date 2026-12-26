@@ -434,7 +434,7 @@ const FILES = {
 const KIND = {
   context, stage, plan: buildPlan, letter: buildPlan.letters.of.fields, task: buildPlan.letters.of.fields.tasks.of.fields,
   decision, area, element, group: architecture.groups.of.fields, architecture, contract, message, path: contracts.paths.of.fields, step,
-  document, review, question: QUESTIONS.of.fields, stages: plan.stages.of.fields, history,
+  document, review, question: QUESTIONS.of.fields, stages: plan.stages.of.fields,
 };
 
-module.exports = { FILES, KIND, FILL, KINDS };
+module.exports = { FILES, KIND, FILL, KINDS, STATUSES, HISTORY: history };

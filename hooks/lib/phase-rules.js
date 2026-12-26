@@ -17,11 +17,10 @@
  * What was told is remembered in the temp folder, one file per session and project; without a
  * session id, or when it cannot be read, the rules are told again: twice is better than never.
  */
-const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const fs = require('fs');
-const { readPlan, readText, readJson, writeJson, toPosix, worktreeOf, slug, formatOf, asShown } = require('./common');
+const { readPlan, readText, readJson, writeJson, tempFile, toPosix, worktreeOf, slug, formatOf, asShown } = require('./common');
 const { loadLoops } = require('./plan');
 
 const SKILLS = path.join(__dirname, '..', '..', 'skills');
@@ -58,11 +57,12 @@ function rulesOf(stage, child) {
 
 function memoryFile(session, dir) {
   const key = crypto.createHash('sha1').update(`${session} ${path.resolve(dir)}`).digest('hex').slice(0, 16);
-  return path.join(os.tmpdir(), `blueprint-phase-${key}.json`);
+  return tempFile(`phase-${key}.json`);
 }
 
 function recall(session, dir) {
-  const told = session ? readJson(memoryFile(session, dir), {}) : {};
+  let told = {};
+  try { if (session) told = readJson(memoryFile(session, dir), {}); } catch { /* told again */ }
   return told && typeof told === 'object' && !Array.isArray(told) ? told : {};
 }
 

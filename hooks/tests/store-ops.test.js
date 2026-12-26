@@ -11,6 +11,8 @@ const { makeProject, cleanup, write } = require('./helpers');
 const { ANSWERS, makeStore, refused, at, AREA, DECISION, PLAN, TECHNICAL } = require('./store.helpers');
 const { save, move, tick, homeOf, childCopy } = require('../../store/ops');
 const files = require('../../store/files');
+const { problems } = require('../../store/rules');
+const { HISTORY } = require('../../store/schema');
 
 test.after(cleanup);
 
@@ -254,6 +256,7 @@ test('the words of a decision that is the user\'s, or hard to change, do not cha
   save(home, 'decision', { id: DECISION.id, change_cost: 'every date already given' }); // it was empty
   save(home, 'decision', { id: DECISION.id, short: 'It lasts three weeks, then a reminder.', by: 'user' });
   assert.equal(load().decisions.decisions[0].choice, DECISION.choice);
+  for (const entry of files.readLog(dir)) assert.deepEqual(problems(HISTORY, entry), []);
   const last = files.readLog(dir).pop();
   assert.equal(last.what, 'reworded');
   assert.match(last.before, /A loan lasts three weeks/);
@@ -319,6 +322,25 @@ test('a topic closes with its sentence, and never with a question that became no
   assert.equal(load().stages.rules.topics[0].text, 'A loan lasts three weeks.');
   move(home, { stage: 'rules', topic: 2, to: 'postponed', reason: 'later' });
   assert.equal(load().stages.rules.topics[1].postponed, 'later', 'by number too');
+});
+
+test('a topic of a closed discussion is opened again with the user\'s yes, and its stage with it', () => {
+  const { home, load } = makeStore();
+  move(home, { stage: 'rules', to: 'open' });
+  for (const topic of [1, 2]) { move(home, { stage: 'rules', topic, to: 'convergence' }); move(home, { stage: 'rules', topic, to: 'done', outcome: 'Settled.' }); }
+  move(home, { stage: 'rules', to: 'done', outcome: 'The rules are written.' });
+  assert.equal(load().plan.stages[0].status, 'done');
+  assert.match(refused(() => move(home, { stage: 'rules', topic: 'Loans', to: 'convergence' })), /ok: true/);
+  move(home, { stage: 'rules', topic: 'Loans', to: 'convergence', ok: true });
+  const { plan, stages } = load();
+  assert.equal(plan.stages[0].status, 'in_progress');
+  assert.deepEqual(stages.rules.topics.map((t) => Boolean(t.done)), [false, true]);
+});
+
+test('with two stages in progress the tools ask which one', () => {
+  const { home } = makeStore();
+  for (const stage of ['prices', 'demo']) move(home, { stage, to: 'open' });
+  assert.match(refused(() => move(home, { to: 'do' })), /Say which stage: .*prices.*demo|Say which stage: .*demo.*prices/);
 });
 
 test('a quick task has no plan: its topics are ticked by name', () => {

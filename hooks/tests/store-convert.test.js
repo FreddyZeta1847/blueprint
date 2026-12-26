@@ -10,7 +10,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { cleanup, write } = require('./helpers');
+const { makeProject, cleanup, write } = require('./helpers');
 const { makeStore, makeOld, refused, at, AREA, DECISION, PLAN } = require('./store.helpers');
 const { convert } = require('../../store/convert');
 const { lost } = require('../../store/proof');
@@ -76,6 +76,27 @@ test('the command converts, keeps the old files, and refuses a second time', () 
   assert.ok(fs.existsSync(at(dir, 'archive/before-json/plan.json')));
   assert.equal(fs.existsSync(at(dir, 'context.md')), false);
   assert.match(cli(dir, ['convert']).stderr, /already keeps its data in JSON/);
+});
+
+test('a conversion that cannot finish leaves everything as it was', () => {
+  const { dir } = makeOld();
+  const { dir: other } = makeProject({ vault: null });
+  fs.symlinkSync(other, at(dir, 'stages'), process.platform === 'win32' ? 'junction' : 'dir'); // nothing is written through a link: it stops half way
+  const tree = () => fs.readdirSync(path.join(dir, 'blueprint'), { recursive: true }).map(String).sort();
+  const before = tree();
+  const failed = cli(dir, ['convert']);
+  assert.equal(failed.status, 1, failed.stdout);
+  assert.deepEqual(tree(), before);
+  assert.deepEqual(fs.readdirSync(other), []);
+  assert.equal(files.isStore(dir), false);
+});
+
+test('two decisions with the same id are both kept, and it is said', () => {
+  const { dir } = makeOld();
+  const loans = fs.readFileSync(at(dir, 'decisions/sections/LOANS/LOANS.md'), 'utf8');
+  write(at(dir, 'decisions/sections/FINES/FINES.md'), loans.replaceAll('LOANS', 'FINES').replace('Three weeks', 'Four weeks'));
+  assert.match(cli(dir, ['convert']).stdout, /same id[^]*loan-length → loan-length-2/);
+  assert.deepEqual(files.load(dir).decisions.decisions.map((d) => d.id).filter((id) => /^loan/.test(id)).sort(), ['loan-length', 'loan-length-2']);
 });
 
 test('a project still in Markdown is read by nobody by mistake: the tools say what to do', () => {

@@ -23,7 +23,7 @@ const { FILES } = require('./schema');
 const { ordered, fitting, oneLine, isRecord, ID } = require('./rules');
 
 const VERSION = 4;
-const FOLDERS = { stages: 'stages', plans: 'plans', documents: 'documents', reviews: 'reviews', checks: 'checks' };
+const FOLDERS = ['stages', 'plans', 'documents', 'reviews', 'checks'];
 const SINGLE = { context: 'context.json', plan: 'plan.json', decisions: 'decisions.json', architecture: 'architecture.json', contracts: 'contracts.json', notes: 'notes.json' };
 const EMPTY = {
   decisions: () => ({ areas: [], decisions: [], dismissed: [] }),
@@ -110,11 +110,11 @@ function load(projectDir) {
     const value = take(rel, null);
     data[name] = value && empty ? { ...empty, ...value } : value || empty;
   }
-  for (const [name, folder] of Object.entries(FOLDERS)) {
-    data[name] = {};
+  for (const folder of FOLDERS) {
+    data[folder] = {};
     for (const file of jsonIn(path.join(dir, folder))) {
       const value = take(`${folder}/${file}`, null);
-      if (value) data[name][file.slice(0, -5)] = value;
+      if (value) data[folder][file.slice(0, -5)] = value;
     }
   }
   return data;
@@ -168,7 +168,7 @@ function writeWhole(projectDir, rel, text) {
 function isOurs(rel) {
   const [folder, name, ...more] = rel.split('/');
   if (name === undefined) return Object.values(SINGLE).includes(folder);
-  return !more.length && Object.hasOwn(FOLDERS, folder) && name.endsWith('.json') && ID.test(name.slice(0, -5));
+  return !more.length && FOLDERS.includes(folder) && name.endsWith('.json') && ID.test(name.slice(0, -5));
 }
 
 function write(projectDir, rel, value) {

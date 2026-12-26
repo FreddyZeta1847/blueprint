@@ -14,7 +14,8 @@ formats/old/, for a project not converted yet.
 -->
 
 A project's data is JSON in `blueprint/`. **Only Blueprint's tools read and write it**: never open
-those files, never write them with Write, Edit or the shell (a hook refuses it). The **main session is
+those files, never write them with Write, Edit or the shell (a hook refuses the first two). One
+exception, for a test runner Blueprint cannot read: `formats/checks.md`. The **main session is
 the only writer**; agents may read, and a session that builds one part only ticks.
 
 ## 1. What there is
@@ -75,8 +76,9 @@ themselves; they never decide its place.
 - **It changes** → save the same id with the new `choice`, its words and `because`: the old choice is
   kept by itself. Never a second decision beside the old one. **It no longer holds** → `retire`.
 - **Who decided** (`by`): `user` or `rule` (a binding rule of the project) count as decided. `claude`:
-  yours, only when easy to change; a hard one is refused until the user has chosen. `discovery` and
-  `inherited`: found in the code, waiting to be confirmed.
+  yours, only when easy to change; a hard one is refused until the user has chosen, and so is a change of its
+  choice or of its words: with their yes, `by: "user"`. `discovery` and `inherited`: found in the code,
+  waiting to be confirmed.
 - **Hard to change** needs what was left out and why (`rejected`).
 - **No decision**: a fact, a limit found, a risk accepted, something to verify → a `note` on the thing
   it is about. A longer text → a `document`.

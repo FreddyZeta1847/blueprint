@@ -67,11 +67,17 @@ function archive(dir, rels) {
       moved.push([from, to]);
     } catch (e) {
       putBack();
-      dropEmpty(path.join(dir, ARCHIVE));
+      dropArchive(dir);
       refuse(`Not converted, and nothing has changed: blueprint/${rel} cannot be moved (${e.code}). A program has it open: close it, then convert again.`);
     }
   }
   return putBack;
+}
+
+/** Takes away the folders made for the old files, when the conversion goes back. */
+function dropArchive(dir) {
+  dropEmpty(path.join(dir, ARCHIVE));
+  try { fs.rmdirSync(path.join(dir, path.dirname(ARCHIVE))); } catch { /* it holds something */ }
 }
 
 /** The empty folders left by a conversion that went back; one that holds something stays. */
@@ -101,7 +107,7 @@ function convertProject(home) {
     try { writeAll(home.dir, data, written); } catch (e) {
       written.forEach((rel) => fs.rmSync(path.join(dir, rel), { force: true }));
       putBack();
-      dropEmpty(path.join(dir, ARCHIVE));
+      dropArchive(dir);
       throw e;
     }
     const holes = missing(data);

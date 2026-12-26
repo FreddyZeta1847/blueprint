@@ -14,6 +14,7 @@ const { execFileSync } = require('child_process');
 const { makeProject, makeWorktree, write, runHook, contextOf, cleanup } = require('./helpers');
 const { ANSWERS, makeStore, makeOld, at, AREA, DECISION, PLAN } = require('./store.helpers');
 const { save, move, tick, homeOf } = require('../../store/ops');
+const { worktreeOf } = require('../lib/common');
 
 test.after(cleanup);
 
@@ -125,6 +126,14 @@ function building() {
   for (const to of ['open', 'plan', 'build']) move(made.home, { stage: 'site', to });
   return made;
 }
+
+test('a worktree that says it belongs to another computer is no child session', () => {
+  const { dir } = makeProject({ vault: null });
+  write(path.join(dir, '.git'), 'gitdir: //elsewhere/share/.git/worktrees/x\n');
+  const t = Date.now();
+  assert.equal(worktreeOf(dir), null);
+  assert.ok(Date.now() - t < 500, 'it was asked for');
+});
 
 test('a session that builds one part gets its letters and the tools; the main one the rules of the phase', () => {
   const { dir } = building();

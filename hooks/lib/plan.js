@@ -31,12 +31,12 @@
 
 const path = require('path');
 const { readJson } = require('./common');
+const { STATUSES } = require('../../store/schema');
 
 const LOOPS_FILE = path.join(__dirname, '..', '..', 'data', 'loops.json');
 /** Implementation plans written before 3.6.0, when `integrate` was optional and `first_use` the
  * last mandatory phase: a stage done then stays valid — only these two cases, only while done. */
 const BEFORE_360 = { type: 'implementation', donePhase: 'first_use', skipped: 'integrate' };
-const STATUSES = ['todo', 'in_progress', 'done', 'postponed'];
 const ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -293,4 +293,4 @@ function validatePlan(next, previous, loops) {
   return { deny, ask };
 }
 
-module.exports = { loadLoops, currentStage, validatePlan, STATUSES };
+module.exports = { loadLoops, currentStage, validatePlan };

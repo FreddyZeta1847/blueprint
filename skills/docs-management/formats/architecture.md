@@ -56,6 +56,6 @@ exists for, and for what must not go wrong (a payment refused); 2–6 for a proj
         { "name": "class", "example": "yoga-2026-05-04-1830", "words": "which class" },
         { "name": "member", "example": 4821, "words": "who books" } ],
       "if_lost": "The app says so and keeps the button active: nothing is booked." },
-    { "name": "The answer", "format": "JSON",
+    { "name": "The answer", "when": "right after, within a second", "channel": "HTTP 200", "format": "JSON",
       "fields": [ { "name": "result", "example": "full", "words": "booked, full or closed" } ] } ] } }
 ```

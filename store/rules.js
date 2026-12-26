@@ -20,6 +20,7 @@ const TIME = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{
 const SHAPES = { letter: /^[A-Z]{1,2}$/, task: /^[A-Z]{1,2}\d+$/, step: /^[A-Z]{1,2}\d+\.\d+$/ };
 // one spelling in the files, both accepted from outside
 const SPELLINGS = { behavior: 'behaviour' };
+const spelled = (value) => SPELLINGS[value] || value;
 
 const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isEmpty = (v) => v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length) || (isRecord(v) && !Object.keys(v).length);
@@ -35,7 +36,7 @@ function wrongValue(spec, value) {
     case 'time': return isText && TIME.test(value) ? '' : 'must be a time, like 2026-12-26T21:30:00Z';
     case 'id': return isText && ID.test(value) ? '' : 'must be lowercase words with dashes, like db-engine';
     case 'ref': return isText && value.trim() ? '' : `must be the id of a ${spec.to}`;
-    case 'enum': return spec.values.includes(SPELLINGS[value] || value) ? '' : `must be one of ${spec.values.join(', ')}`;
+    case 'enum': return spec.values.includes(spelled(value)) ? '' : `must be one of ${spec.values.join(', ')}`;
     case 'letter': case 'task': case 'step': return isText && SHAPES[spec.type].test(value) ? '' : `must be like ${{ letter: 'A', task: 'A1', step: 'A1.1' }[spec.type]}`;
     default: return '';
   }
@@ -82,7 +83,7 @@ function problems(fields, value, opts = {}) {
 function orderedValue(spec, value) {
   if (spec.type === 'record') return ordered(spec.fields, value);
   if (spec.type === 'list' && Array.isArray(value)) return value.map((item) => orderedValue(spec.of, item));
-  if (spec.type === 'enum') return SPELLINGS[value] || value;
+  if (spec.type === 'enum') return spelled(value);
   return typeof value === 'string' ? value.replace(/\r\n?/g, '\n').trim() : value;
 }
 
@@ -119,7 +120,7 @@ function fitted(name, spec, value, wrong) {
   if (spec.type === 'version' || spec.type === 'any') return value;
   if (typeof value !== 'string' && typeof value !== 'number') return no('must be text');
   if (spec.type === 'date' || spec.type === 'time') return wrongValue(spec, value) ? no(wrongValue(spec, value)) : value;
-  const text = String(SPELLINGS[value] || value);
+  const text = String(spelled(value));
   if (spec.type === 'enum' && !spec.values.includes(text)) return no(`must be one of ${spec.values.join(', ')}`);
   return spec.type === 'text' ? text : text.replace(/\s+/g, ' '); // only a text has more than one line
 }
@@ -155,4 +156,4 @@ function describe(fields, { type, depth = 0 } = {}) {
   }).join('\n');
 }
 
-module.exports = { problems, ordered, fitting, oneLine, describe, isEmpty, isRecord, ID };
+module.exports = { spelled, problems, ordered, fitting, oneLine, describe, isEmpty, isRecord, ID };

@@ -17,7 +17,7 @@ const files = require('../../store/files');
 const { panelData } = require('../../store/panel');
 const { otherFiles } = require('../../store/convert');
 const { childPlans } = require('../../reader/project');
-const { isNear, auditWho } = require('../lib/common');
+const { isNear, auditWho, writeJson } = require('../lib/common');
 
 test.after(cleanup);
 
@@ -33,6 +33,7 @@ test('no program named by the project\'s git settings or hooks runs', () => {
   const run = (name) => `sh '${posix(trap(name))}'`;
   git('config', 'core.fsmonitor', run('monitor'));
   git('config', 'filter.mine.clean', `${run('filter')} keep`);
+  git('config', 'filter.mine.required', 'true');
   write(path.join(dir, '.git', 'info', 'attributes'), '*.txt filter=mine\n');
   fs.copyFileSync(trap('hook'), path.join(dir, '.git', 'hooks', 'post-index-change'));
   fs.chmodSync(path.join(dir, '.git', 'hooks', 'post-index-change'), 0o755);
@@ -49,6 +50,32 @@ test('no program named by the project\'s git settings or hooks runs', () => {
   }
 });
 
+test('a missing piece of the history is not asked of the project\'s own remote', () => {
+  const { dir } = makeProject({ git: true });
+  const git = (...args) => execFileSync('git', args, { cwd: dir, stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8' }).trim();
+  const ran = path.join(dir, '..', `${path.basename(dir)}-remote`);
+  const trap = write(path.join(dir, '.git', 'remote.sh'), `echo ran > '${posix(ran)}'\n`);
+  const head = git('rev-parse', 'HEAD');
+  for (const [key, value] of [['core.repositoryformatversion', '1'], ['extensions.partialClone', 'origin'], ['remote.origin.url', `ext::sh ${posix(trap)}`], ['remote.origin.promisor', 'true'], ['protocol.ext.allow', 'always'], ['user.name', '']]) git('config', key, value);
+  fs.rmSync(path.join(dir, '.git', 'objects', head.slice(0, 2), head.slice(2)), { force: true });
+  try {
+    auditWho(dir);
+    assert.equal(fs.existsSync(ran), false);
+    try { git('log', '-1'); } catch { /* it finds nothing, after having asked */ }
+    assert.equal(fs.existsSync(ran), true, 'the trap is real');
+  } finally {
+    fs.rmSync(ran, { force: true });
+  }
+});
+
+test('what the end of a step remembers is never written through a link', () => {
+  const { dir } = makeProject({ vault: null });
+  const theirs = write(path.join(dir, 'theirs.json'), 'as it was');
+  try { fs.symlinkSync(theirs, path.join(dir, 'mine.json'), 'file'); } catch (e) { if (e.code === 'EPERM') return; throw e; }
+  writeJson(path.join(dir, 'mine.json'), { asked: [] });
+  assert.equal(read(theirs), 'as it was');
+});
+
 test('the reminder at the end of a step still works, the settings of the person included', () => {
   const { dir } = makeProject({ git: true });
   write(path.join(dir, 'blueprint', 'plan.json'), JSON.stringify({ version: 4, project: 'P', stages: [{ id: 'a', name: 'A', type: 'quick_task', status: 'in_progress', phase: 'do' }] }));
@@ -56,6 +83,7 @@ test('the reminder at the end of a step still works, the settings of the person 
   const global = write(path.join(dir, '..', path.basename(dir), '.git', 'global'), '[filter "lfs"]\n\tclean = cat\n\tprocess = \n');
   const res = runHook('step-close.js', { session_id: 's', hook_event_name: 'Stop', stop_hook_active: false, cwd: dir, transcript_path: path.join(dir, 't.jsonl') }, { env: { GIT_CONFIG_GLOBAL: global } });
   assert.match((res.json || {}).reason || '', /src\/app\.js|phase/);
+  assert.ok(fs.existsSync(path.join(dir, '.git', 'blueprint-step-close.json')), 'asked once: it is remembered with the project');
 });
 
 test('a file on another computer is not looked at, nor through a link', () => {
@@ -73,6 +101,15 @@ test('a file on another computer is not looked at, nor through a link', () => {
   const t = Date.now();
   assert.equal(isNear(path.join(dir, 'far', 'blueprint', 'plan.json'), dir), false);
   assert.ok(Date.now() - t < 500, 'it was asked for');
+});
+
+test('a data file named through another computer is refused, without being looked at', { skip: process.platform !== 'win32' }, () => {
+  const { dir } = makeStore();
+  const said = (file) => { const { json } = runHook('plan-guard.js', { session_id: 's', tool_name: 'Write', cwd: dir, tool_input: { file_path: file, content: '{}' } }); return json ? json.hookSpecificOutput.permissionDecision : ''; };
+  const t = Date.now();
+  assert.equal(said(`\\\\elsewhere\\share\\blueprint\\decisions.json`), 'deny');
+  assert.equal(said('\\\\elsewhere\\share\\notes.txt'), '');
+  assert.ok(Date.now() - t < 3000, 'it was asked for');
 });
 
 test('the copy of a child session is read only when it is really in the project', () => {

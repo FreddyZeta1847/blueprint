@@ -78,8 +78,8 @@ The "how" is yours to choose, with any plugin, skill or agent the user has; keep
 The phases run in order, with the tools at hand. A discussion runs its topics through
 `blueprint:topic-discussion`. Blueprint only records each move:
 - `move` to the next phase **one at a time**, as soon as the phase has given what the loop says it
-  `produces`. A discussion topic takes two moves: to `convergence` when the user has to choose, to `recap`
-  once the decision is saved (the steps between are recorded by themselves);
+  `produces`. A discussion topic takes two moves: to `convergence` when the user has to choose, to `done`
+  once its decisions are saved, with its sentence (`outcome`);
 - a phase marked `user: true` needs the user (a choice, a delivery, an outcome to see): stop there
   and ask;
 - a result that is not good enough goes back to the phase in its `back_to`, nowhere else;

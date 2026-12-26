@@ -16,7 +16,7 @@
  */
 const path = require('path');
 const { KIND, FILL } = require('./schema');
-const { problems, isEmpty, isRecord, ID } = require('./rules');
+const { spelled, problems, isEmpty, isRecord, ID } = require('./rules');
 const files = require('./files');
 const T = require('./plan-text');
 const { readPlanFile } = require('./convert');
@@ -332,7 +332,7 @@ const saying = (d, names) => names.map((f) => `${f}: ${typeof d[f] === 'string' 
 function saveDecision(data, input, opts) {
   const { because, retire, remove, ...given } = input;
   if (remove) refuse(`Not removed: a decision stays in the history of its stage. If it no longer holds: {id: "${given.id}", retire: "why"}.`);
-  if (given.type === 'behavior') given.type = 'behaviour';
+  if (given.type) given.type = spelled(given.type);
   const list = data.decisions.decisions;
   const at = list.findIndex((d) => d.id === given.id);
   const old = at < 0 ? null : list[at];

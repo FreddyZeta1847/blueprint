@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "about": "One loop per stage type: which phases a stage has and what each phase must produce. Every loop starts with the same mandatory phase, clarify: Claude must ask itself whether it has enough context to complete the stage on its own, and fill the gap with the user when it has not. It never says HOW a phase is done (tools, sessions, plugins): that is decided outside Blueprint when the stage opens. Read by the create-plan skill, the stage-opening step and the plan-guard hook. Claude never edits this file.",
+  "about": "One loop per stage type: which phases a stage has and what each phase must produce. Every loop starts with the same mandatory phase, clarify: Claude must ask itself whether it has enough context to complete the stage on its own, and fill the gap with the user when it has not. It never says HOW a phase is done (tools, sessions, plugins): that is decided outside Blueprint when the stage opens. Read by the tools that write the plan (store/), the skills, the panel, the reader's page and, in a project still in Markdown, the plan-guard hook. Claude never edits this file.",
   "types": {
     "discussion": {
       "purpose": "Decide. No production code.",

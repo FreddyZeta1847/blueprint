@@ -389,6 +389,13 @@ test('every kind the skills save is one the tools know, and every file has its l
   for (const file of Object.keys(FILES)) assert.ok(table.includes(file.replace('*.json', '')), file);
 });
 
+test('the panel is tried with the real loops', () => {
+  const [, literal] = /LOOP_TYPES: [^=]+= (\{[^]*?\n\})/.exec(fs.readFileSync(path.join(ROOT, 'hooks', 'panel', 'tests', 'harness.ts'), 'utf8'));
+  const tried = new Function(`return ${literal}`)();
+  const real = Object.fromEntries(Object.entries(LOOPS).map(([type, l]) => [type, { cycle: l.cycle, phases: l.phases.map(({ id, user, optional }) => ({ id, ...(user && { user }), ...(optional && { optional }) })) }]));
+  assert.deepEqual(tried, real);
+});
+
 test('nobody is told to write the data by hand, except in a project not converted yet', () => {
   const pieces = fs.readdirSync(path.join(ROOT, 'skills')).flatMap((skill) => piecesOf(skill).filter((f) => !f.startsWith('formats/old/')).map((f) => `skills/${skill}/${f}`));
   for (const f of pieces) {

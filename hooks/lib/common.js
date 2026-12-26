@@ -217,28 +217,43 @@ function readJson(file, fallback) {
 }
 
 function writeJson(file, value) {
-  if (isOutside(file)) return;
+  if (isOutside(file) || require('../../store/files').isLink(file)) return;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n', 'utf8');
 }
 
-/**
- * Git, only to read, and no program named by the folder's own settings or hooks runs: a downloaded
- * project may hold any. The filters of `git status` are the caller's to look at (`hasOwnFilter`).
- */
-function runGit(cwd, args) {
-  const safe = ['--no-optional-locks', '-c', 'safe.bareRepository=explicit', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'log.showSignature=false'];
-  // from this folder: on Windows a git.exe left in the project's one would run instead
-  return execFileSync('git', [...safe, '-C', cwd, ...args], { cwd: __dirname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 32 * 1024 * 1024 });
+/** A small memory that may get lost, in a folder of this person's own: on Linux anyone writes in the temporary one. */
+function tempFile(name) {
+  const os = require('os');
+  const mine = process.getuid ? process.getuid() : '';
+  const dir = path.join(os.tmpdir(), `blueprint${mine && `-${mine}`}`);
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const stat = fs.lstatSync(dir);
+  if (!stat.isDirectory() || (process.getuid && stat.uid !== mine)) throw new Error(`${dir} belongs to someone else`);
+  return path.join(dir, name);
 }
 
-/** A filter is a program `git status` runs on the files; the person's own (git-lfs) are fine, the project's are not. */
-function hasOwnFilter(cwd) {
-  try {
-    return /^(?!system\t|global\t)/m.test(runGit(cwd, ['config', '--show-scope', '--includes', '--name-only', '--get-regexp', '^filter\\.']).trim());
-  } catch (e) {
-    return e.status !== 1; // 1: there is none
-  }
+/**
+ * Git, only to read, and no program named by the folder's own settings or hooks runs: a downloaded
+ * project may hold any. Nothing is asked of a remote either. `git status` needs `noFilters` too.
+ */
+function runGit(cwd, args, settings = []) {
+  const safe = ['--no-optional-locks', '-c', 'safe.bareRepository=explicit', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'log.showSignature=false'];
+  // from this folder: on Windows a git.exe left in the project's one would run instead
+  const env = { ...process.env, GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'none', GIT_TERMINAL_PROMPT: '0' };
+  return execFileSync('git', [...safe, ...settings, '-C', cwd, ...args], { cwd: __dirname, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 32 * 1024 * 1024 });
+}
+
+/**
+ * The settings that empty every filter: each is a program `git status` runs on the files, and even the
+ * person's own (git-lfs) runs others the project names. A name that cannot be written so is an error.
+ */
+function noFilters(cwd) {
+  let keys = '';
+  try { keys = runGit(cwd, ['config', '--includes', '--name-only', '-z', '--get-regexp', '^filter\\.']); } catch (e) { if (e.status !== 1) throw e; } // 1: there is none
+  const names = [...new Set(keys.split('\0').map((k) => (/^filter\.([^]+)\.[^.]+$/.exec(k) || [])[1]).filter(Boolean))];
+  if (names.some((n) => /[=\n]/.test(n))) throw new Error('a filter with an odd name');
+  return names.flatMap((n) => ['clean=', 'process=', 'required=false'].flatMap((v) => ['-c', `filter.${n}.${v}`]));
 }
 
 /** Git config name, then HEAD's author, then the OS user — config is empty on some real machines. */
@@ -293,7 +308,8 @@ module.exports = {
   asShown,
   visible,
   runGit,
-  hasOwnFilter,
+  noFilters,
+  tempFile,
   isNear,
   readJson,
   writeJson,
