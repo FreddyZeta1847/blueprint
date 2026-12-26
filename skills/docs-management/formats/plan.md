@@ -45,7 +45,7 @@ Seven columns, one a day, with the free places of each class.
 - **Only the build**, up to the merge of the parts: test, review, first use and the pull request are phases, never
   letters.
 
-In the user's language: `Prova`/`Test`, `Finita quando`, `## Madre` are read too.
+In the user's language `Finita quando` and `## Madre` are read too; `Test (…)` stays as it is.
 
 ## How each task is done
 
