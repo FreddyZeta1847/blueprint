@@ -34,7 +34,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { readStdinJson, projectDirOf, findVaultRoot, formatOf, readPlan, relInside, readJson, writeJson, asShown, runGit, noFilters, tempFile } = require('./lib/common');
+const { readStdinJson, projectDirOf, findVaultRoot, formatOf, readPlan, relInside, readJson, writeJson, asShown, runGit, noFilters, tempFile, isNear } = require('./lib/common');
 const { isIgnoredSourcePath } = require('./lib/ignore');
 const vault = require('./lib/vault');
 const store = require('../store/files');
@@ -49,6 +49,7 @@ function changedFiles(projectDir) {
   let out;
   try {
     top = runGit(projectDir, ['rev-parse', '--show-toplevel']).trim();
+    if (!isNear(top, projectDir)) return null;
     // shortcut: submodules are not looked at (their settings are their own), and a git-lfs file only touched counts as changed; to be done better if a project needs it
     out = runGit(top, ['status', '--porcelain=v1', '-z', '-uall', '--ignore-submodules=all'], noFilters(top));
   } catch {

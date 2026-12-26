@@ -33,7 +33,7 @@ const ARROWS = `<defs>${arrow('full', 11, '#f4f8ff')}${arrow('part', 11, '#f4f8f
 const hit = (attrs, label, body, cls = '') => `<g class="hit${cls}" tabindex="0" role="button" aria-label="${esc(label)}" ${attrs}>${body}</g>`;
 
 const boxOf = (id) => { const g = (by(ELEMENTS, id) || {}).group; return map.open.has(g) ? id : `g:${g}`; };
-const smallOf = (e) => (e.to_choose ? L('to_choose') : cutTo(MD.plain(e.made_with || ''), 32));
+const smallOf = (e) => (e.to_choose ? L('to_choose') : cutTo(MD.plain(e.made_with || '').split(/[,;:(]/)[0].trim(), 32));
 
 /** The arrows between what is on the map: more contracts the same way are one arrow. */
 function pairs() {

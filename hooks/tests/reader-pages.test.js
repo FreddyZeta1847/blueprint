@@ -153,6 +153,22 @@ test('counts, findings and rounds spoiled by hand never stop a page', () => {
   }
 });
 
+test('rounds from the last, tests by letter, one note for them all; the exact words of a decision apart', () => {
+  const { dir } = full();
+  const old = (round) => ({ round, findings: [] });
+  write(at(dir, 'reviews/site.json'), JSON.stringify({ v: 1, round: 3, findings: [{ id: 'a', text: 'It leaks', status: 'open' }], history: [old(1), old(2)] }));
+  const told = { passed: 2, total: 2, source: 'told', at: '2026-01-05T10:00:00Z' };
+  write(at(dir, 'checks/site--main.json'), JSON.stringify({ groups: { 'B. Two': told, 'A. One': told } }));
+  const { draw } = pagesOf(dir, 'it');
+  const stage = draw('stages/site');
+  const inOrder = (...texts) => texts.map((x) => stage.indexOf(x)).every((n, i, all) => n > 0 && (!i || n > all[i - 1]));
+  assert.ok(inOrder('Giro 3', 'Giro 2', 'Giro 1'), 'rounds');
+  assert.ok(inOrder('>A. One<', '>B. Two<'), 'tests');
+  assert.equal(stage.split('Numeri detti da Claude').length, 2);
+  assert.ok(stage.includes('1 aperto') && !stage.includes('1 aperti'));
+  assert.match(draw('decision/loan-length'), /Com’è scritta per Claude[^]*Four weeks/);
+});
+
 test('decisions with no subject have a page of their own, and no «others about it»', () => {
   const { dir } = makeProject({ vault: null });
   write(at(dir, 'plan.json'), '{"version":3,"project":"Old","stages":[]}');

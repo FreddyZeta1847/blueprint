@@ -145,7 +145,21 @@ function isNear(file, from, links = 20) {
   return true;
 }
 
-/** Nor is git sent elsewhere: a `.git` that is a file or a link, and its `commondir`, may name any place. */
+/** The places git's own files name in a folder; an `include` may name others still, so it is not trusted. */
+function namesOnlyNear(dir, from) {
+  const files = ['config', 'config.worktree', 'commondir', 'objects/info/alternates'].map((f) => path.join(dir, f));
+  if (!files.every((f) => isNear(f, from))) return false;
+  const [config, worktree, ...lists] = files.map((f) => readText(f) || '');
+  const settings = `${config}\n${worktree}`.replace(/"/g, '');
+  if (/\[\s*include/i.test(settings)) return false;
+  const named = [...settings.matchAll(/(?:worktree|attributesfile|excludesfile)\s*=([^\n]*)/gi)].map((m) => m[1].replace(/\\\\/g, '\\'));
+  return [...named, ...lists.join('\n').split('\n')].map((p) => p.trim()).filter(Boolean).every((p) => isNear(path.resolve(dir, p), from));
+}
+
+/**
+ * Nor is git sent elsewhere: a `.git` that is a file or a link, and what is in it, may name any place.
+ * All of them up the tree count: git goes past one that is not whole.
+ */
 function isGitNear(cwd) {
   for (let at = path.resolve(cwd); ; at = path.dirname(at)) {
     const dot = path.join(at, '.git');
@@ -153,7 +167,7 @@ function isGitNear(cwd) {
     if (fs.existsSync(dot)) {
       const says = fs.statSync(dot).isFile() ? /^gitdir:\s*(.+)$/m.exec(readText(dot) || '') : null;
       const dir = says ? path.resolve(at, says[1].trim()) : dot;
-      return isNear(path.join(dir, 'commondir'), cwd) && isNear(path.resolve(dir, (readText(path.join(dir, 'commondir')) || '').trim()), cwd);
+      if (!namesOnlyNear(dir, cwd) || !namesOnlyNear(path.resolve(dir, (readText(path.join(dir, 'commondir')) || '').trim()), cwd)) return false;
     }
     if (path.dirname(at) === at) return true;
   }
@@ -253,7 +267,7 @@ function tempFile(name) {
  * project may hold any. Nothing is asked of a remote either. `git status` needs `noFilters` too.
  */
 function runGit(cwd, args, settings = []) {
-  if (!isGitNear(cwd)) throw new Error('the project keeps its git data on another computer');
+  if (!isGitNear(cwd)) throw new Error('the project may send git to another computer');
   const safe = ['--no-optional-locks', '-c', 'safe.bareRepository=explicit', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'log.showSignature=false'];
   // from this folder: on Windows a git.exe left in the project's one would run instead
   const env = { ...process.env, GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'none', GIT_TERMINAL_PROMPT: '0' };

@@ -30,9 +30,10 @@ const listOf = (items) => (items.length ? items.join(', ') : '');
 function decisionBody(d) {
   const rejected = (d.rejected || []).map((r) => `<li><strong>${inline(upper(r.what))}</strong>${r.why ? `<br>${inline(r.why)}` : ''}</li>`).join('');
   const touches = (d.affects || []).map((id) => { const p = anyPlace(id); return p ? placeLink(p.type, id) : esc(id); });
+  const exact = [[L('choice'), d.choice && text(d.choice)], [w('idOf'), `<code>${esc(d.id)}</code>`]]; // the plain words above say the same
   return `${d.more ? `<div class="lead">${text(d.more)}</div>` : ''}${rows([
     [w('question'), d.question && inline(d.question)],
-    [L('choice'), d.choice && text(d.choice)],
+    [L('choice'), !d.short && d.choice && text(d.choice)],
     [L('why'), d.why && text(d.why)],
     [L('rejected'), rejected && `<ul class="plain">${rejected}</ul>`],
     [w('story'), changesHtml(d)],
@@ -49,8 +50,7 @@ function decisionBody(d) {
     [L('depends_on'), listOf((d.depends_on || []).map(decisionLink))],
     [w('usedBy'), listOf(usedBy(d.id).map((x) => decisionLink(x.id)))],
     [L('affects'), listOf(touches)],
-    [w('idOf'), `<code>${esc(d.id)}</code>`],
-  ], 'small')}`;
+  ], 'small')}${fold(`x:${d.id}`, esc(w('exactWords')), rows(d.short ? exact : exact.slice(1), 'small'), { cls: 'tech' })}`;
 }
 
 /** `side`: what the row says on the right (where it belongs, or when it was taken). */

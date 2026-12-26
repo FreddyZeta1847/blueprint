@@ -58,7 +58,13 @@ test('git is not run where the project sends its data to another computer', { sk
     write(path.join(dir, 'inside', 'commondir'), '//elsewhere/share/x\n');
     assert.throws(() => runGit(dir, ['status']), /another computer/, says);
   }
-  assert.ok(Date.now() - t < 1000, 'it was asked for');
+  for (const says of ['[core]\n\tworktree = //elsewhere/share/x', '[core] attributesFile = "//elsewhere/share/x"', '[include]\n\tpath = more', '[core]\n\texcludesfile = \\\\\\\\elsewhere\\\\share\\\\x']) {
+    const { dir } = makeProject({ git: true });
+    runGit(dir, ['status']);
+    fs.appendFileSync(path.join(dir, '.git', 'config'), `${says}\n`);
+    assert.throws(() => runGit(dir, ['status']), /another computer/, says);
+  }
+  assert.ok(Date.now() - t < 5000, 'it was asked for');
 });
 
 test('a filter with no name stops the look at the files, as one that cannot be emptied', () => {

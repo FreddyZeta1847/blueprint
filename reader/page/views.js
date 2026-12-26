@@ -36,13 +36,13 @@ function missingHtml() {
 function overview() {
   const now = STAGES.filter(isOpen);
   const next = STAGES.filter((s) => s.status === 'todo').slice(0, 3);
-  const goal = answer('goal') || (D.architecture.goal && { text: D.architecture.goal });
+  const goal = D.architecture.goal ? { text: D.architecture.goal } : answer('goal'); // the whole one is in the context
   const release = [...STAGES].reverse().map((s) => ({ s, r: stageMore(s.id).release })).find((x) => x.r && x.r.version);
   // the numbers are how many rows the page behind them shows
   const kinds = [...Object.keys(PLACES).map((k) => [w(`kind_${k}`), link(url('decisions', k), String(DECISIONS.filter((d) => d.type === k).length))]), [w('noKind'), looseOnes().length && link(url('decisions', 'none'), String(looseOnes().length))]];
   const stageRow = (s) => `<li>${link(url('stages', s.id), esc(s.name))}<span>${inline(stageMore(s.id).goal || ((stageMore(s.id).topics || [])[0] || {}).text || '')}</span></li>`;
   const html = `<h1>${esc(DATA.project)}</h1>${goal ? `<div class="lead">${text(upper(goal.text))}</div>` : ''}
-    ${STAGES.length ? `${strip()}<p class="under">${esc(STAGES.filter(isDone).length === 1 ? w('oneStageDone', { all: STAGES.length }) : w('stagesDone', { done: STAGES.filter(isDone).length, all: STAGES.length }))}</p>` : empty('noPlan')}
+    ${STAGES.length ? `${strip()}<p class="under">${link(url('stages'), esc(STAGES.filter(isDone).length === 1 ? w('oneStageDone', { all: STAGES.length }) : w('stagesDone', { done: STAGES.filter(isDone).length, all: STAGES.length })))}</p>` : empty('noPlan')}
     <div class="two"><div>
       ${now.map((s) => `<h2>${link(url('stages', s.id), esc(s.name))}</h2><p class="under">${esc(w(`type_${s.type}`))}</p>${phaseLine(s)}${nowBox(s, true)}`).join('')}
       ${next.length ? `<h2>${esc(w('next'))}</h2><ul class="ways">${next.map(stageRow).join('')}</ul>` : ''}
@@ -84,30 +84,32 @@ function topicsHtml(s) {
   const one = (t) => {
     const state = t.done || isDone(s) && !t.postponed ? 'done' : t.postponed ? 'skipped' : t === now && isOpen(s) ? 'now' : 'todo';
     const where = s.type === 'discussion' && state === 'now' && t.phase ? `<em>${esc(w(`ph_${t.phase}`))}</em>` : '';
-    return `<li>${isList ? mark(state) : ''}<div><b>${esc(t.title || t.name)}</b>${where}${t.text ? `<p>${inline(t.text)}</p>` : ''}${t.title && t.title !== t.name ? `<small>${esc(t.name)}</small>` : ''}${t.postponed ? `<p class="under">${esc(w('postponedFor'))} ${inline(t.postponed)}</p>` : ''}${(t.questions || []).map(questionHtml).join('')}</div></li>`;
+    return `<li>${isList ? mark(state) : ''}<div><b>${esc(t.title || t.name)}</b>${where}${t.text ? `<p>${inline(t.text)}</p>` : ''}${t.postponed ? `<p class="under">${esc(w('postponedFor'))} ${inline(t.postponed)}</p>` : ''}${(t.questions || []).map(questionHtml).join('')}</div></li>`;
   };
-  return topics.length ? `<ul class="topics${isList ? '' : ' covers'}">${topics.map(one).join('')}</ul>` : '';
+  const first = topics.filter((t) => t.title && t.title !== t.name).map((t) => `<li><b>${esc(t.title)}</b>: ${esc(t.name)}</li>`);
+  return topics.length ? `<ul class="topics${isList ? '' : ' covers'}">${topics.map(one).join('')}</ul>${first.length ? fold(`n:${s.id}`, esc(w('firstWords')), `<ul class="plain gap">${first.join('')}</ul>`, { cls: 'tech' }) : ''}` : '';
 }
 
 function testsHtml(s) {
   const tests = testsOf(s.id);
   if (!tests.length) return '';
   const order = { fail: 0, wait: 1, done: 2 };
-  const one = (r) => `<li>${mark(testState(r))}<div><b>${esc(r.name)}</b><em>${esc(testCount(r))}</em>${(r.failed || []).length ? `<p>${esc(w('failing'))} ${esc(r.failed.join(' · '))}</p>` : ''}${r.source === 'told' ? `<small>${esc(w('declared'))}</small>` : ''}</div></li>`;
-  return `<ul class="topics">${tests.sort((a, b) => order[testState(a)] - order[testState(b)]).map(one).join('')}</ul>`;
+  const isTold = tests.every((r) => r.source === 'told'); // then it is said once
+  const one = (r) => `<li>${mark(testState(r))}<div><b>${esc(r.name)}</b><em>${esc(testCount(r))}</em>${(r.failed || []).length ? `<p>${esc(w('failing'))} ${esc(r.failed.join(' · '))}</p>` : ''}${r.source === 'told' && !isTold ? `<small>${esc(w('declared'))}</small>` : ''}</div></li>`;
+  return `${isTold ? `<p class="under">${esc(w('declared'))}</p>` : ''}<ul class="topics">${tests.sort((a, b) => order[testState(a)] - order[testState(b)] || a.name.localeCompare(b.name, undefined, { numeric: true })).map(one).join('')}</ul>`;
 }
 
 function roundHtml(r, isLast, s) {
   const list = r.findings || [];
   const open = list.filter((f) => f.status !== 'fixed');
   const one = (f) => `<li>${mark(f.status === 'fixed' ? 'done' : 'fail', w(`fd_${f.status}`))}<div>${inline(f.text)}<small>${esc(comma([w(`sev_${f.severity}`), f.tool, f.letter && w('letter', { l: f.letter }), w(`fd_${f.status}`)]))}</small>${f.fix ? `<p class="under">${inline(f.fix)}</p>` : ''}</div></li>`;
-  const head = `<span class="say"><b>${esc(w('round', { n: r.round }))}</b><span>${esc(list.length ? comma([many(list.length, 'nFindings'), open.length ? w('openOnes', { n: open.length }) : w('allFixed')]) : w('noFindings'))}</span></span><em>${esc(day(r.foundAt))}</em>`;
+  const head = `<span class="say"><b>${esc(w('round', { n: r.round }))}</b><span>${esc(list.length ? comma([many(list.length, 'nFindings'), open.length ? many(open.length, 'nOpen') : w('allFixed')]) : w('noFindings'))}</span></span><em>${esc(day(r.foundAt))}</em>`;
   return fold(`r:${s.id}:${r.round}`, head, `${list.length ? `<ul class="topics">${[...open, ...list.filter((f) => f.status === 'fixed')].map(one).join('')}</ul>` : ''}${(r.tools || []).length ? `<p class="under">${esc(w('checkedWith', { t: r.tools.join(', ') }))}</p>` : ''}`, { open: isLast && open.length > 0 });
 }
 function reviewHtml(s) {
   const last = D.reviews[s.id];
   if (!last) return '';
-  const rounds = [last, ...[...(Array.isArray(last.history) ? last.history : [])].reverse()];
+  const rounds = [last, ...(Array.isArray(last.history) ? last.history : [])].sort((a, b) => b.round - a.round);
   return `<div class="folds">${rounds.map((r, i) => roundHtml(r, i === 0, s)).join('')}</div>`;
 }
 
@@ -224,7 +226,7 @@ function decision([id]) {
   const d = by(DECISIONS, id);
   if (!d) return { ...lostPage(), index: decisionsIndex(), back: url('decisions') };
   const near = placeOf(d) ? about(d.type, d.about).filter((x) => x !== d) : [];
-  const html = `<h1>${esc(d.title || d.question)}</h1>${tagsOf(d) ? `<p class="tags">${tagsOf(d)}</p>` : ''}<div class="lead strong">${text(d.short || '')}</div>${decisionBody(d)}${near.length ? `<h2>${esc(w('sameSubject', { p: nameOf(placeOf(d)) }))}</h2>${decisionList(near, (x) => day(x.date, { day: 'numeric', month: 'short' }))}` : ''}`;
+  const html = `<h1>${esc(d.title || d.question)}</h1>${tagsOf(d) ? `<p class="tags">${tagsOf(d)}</p>` : ''}<div class="lead strong">${text(d.short || '')}</div>${decisionBody(d)}${near.length ? `<div class="folds others">${fold(`o:${d.id}`, `<span class="say"><b>${esc(w('sameSubject', { p: nameOf(placeOf(d)) }))}</b></span><em>${near.length}</em>`, decisionList(near, (x) => day(x.date, { day: 'numeric', month: 'short' })))}</div>` : ''}`;
   return { title: d.title || d.id, html, index: decisionsIndex(d.type, d.about), indexTitle: L('decisions'), back: placeOf(d) ? url('decisions', d.type, d.about) : url('decisions', 'none') };
 }
 

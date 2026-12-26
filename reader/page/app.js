@@ -53,11 +53,17 @@ function goTo(id) {
 }
 
 const tops = new Map(); // where each page was left
+/** Each step of the browser's history gets a name: a page is found where it was left only by going back to it. */
+function stepOf() {
+  if (!(window.history.state && window.history.state.step)) window.history.replaceState({ step: String(Math.random()) }, '');
+  return window.history.state.step;
+}
+window.history.scrollRestoration = 'manual';
 let shown = null;
 async function follow() {
   const { page, parts, asked } = place();
-  const key = location.hash;
-  if (shown) tops.set(shown.key, scrollY);
+  const step = stepOf();
+  if (shown) tops.set(shown.step, scrollY);
   const section = HAS_SECTIONS.includes(page) ? parts[1] : '';
   const isSame = section && shown && shown.page === page && shown.id === parts[0];
   const indexTop = $('.index') ? $('.index').scrollTop : 0;
@@ -68,7 +74,7 @@ async function follow() {
   if (isMap(page)) {
     if (shown && !isMap(shown.page)) Object.assign(map, { el: '', pair: '', step: 0 });
     if (page === 'paths' && map.story !== parts[0]) Object.assign(map, { step: 0, of: '', message: '', story: parts[0] }); // a step is of its own story
-    shown = { key, page, id: parts[0] };
+    shown = { step, page, id: parts[0] };
     document.title = `${L('contracts')} · ${DATA.project}`;
     window.READY = drawContracts(view, [page, ...parts]);
     return window.READY;
@@ -78,7 +84,7 @@ async function follow() {
   const filter = $$('.filters a').indexOf(document.activeElement);
   if (!isSame) view.innerHTML = frame(p);
   if ($$('.filters a')[filter]) $$('.filters a')[filter].focus({ preventScroll: true });
-  shown = { key, page, id: parts[0] };
+  shown = { step, page, id: parts[0] };
   document.title = `${p.title} · ${DATA.project}`;
   keepOpen();
   const index = $('.index');
@@ -88,7 +94,7 @@ async function follow() {
     if (here && index.scrollHeight > index.clientHeight) { const r = here.getBoundingClientRect(); const box = index.getBoundingClientRect(); if (r.top < box.top || r.bottom > box.bottom) index.scrollTop += r.top - box.top - box.height / 3; }
   }
   watchSections();
-  if (!goTo(section)) scrollTo(0, tops.get(key) || 0);
+  if (!goTo(section)) scrollTo(0, tops.get(step) || 0);
 }
 
 /** On «On this page», the section being read. */
