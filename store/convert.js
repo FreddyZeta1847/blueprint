@@ -152,6 +152,9 @@ function readBuildPlan(simple, technical, parts) {
   return some(plan);
 }
 
+/** The plain plan a child session of an old project ticks in its own copy. */
+const readPlanFile = (file) => readBuildPlan(read(file), '');
+
 // ---------------------------------------------------------------- decisions
 
 const CHANGE = /^`?([a-z0-9]+(?:-[a-z0-9]+)*)`?\s*(?:\(([^)]*)\))?\s*(?:[—–-]+\s*(?:prima|before)?\s*:?\s*([^]*))?$/i;
@@ -430,4 +433,4 @@ function readVault(vault, inside, data, done) {
 /** The data of any project: as it is, or read from its Markdown, in memory (then `converted` is true). */
 const loadAny = (projectDir) => (files.isStore(projectDir) ? files.load(projectDir) : convert(projectDir));
 
-module.exports = { convert, loadAny, markdownUnder, readAudit, changesOf };
+module.exports = { convert, loadAny, readPlanFile, markdownUnder, readAudit, changesOf };

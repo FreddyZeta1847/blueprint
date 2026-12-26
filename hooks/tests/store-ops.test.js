@@ -9,7 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const { makeProject, cleanup, write } = require('./helpers');
 const { makeStore, refused, at, AREA, DECISION, PLAN, TECHNICAL } = require('./store.helpers');
-const { save, move, tick, homeOf } = require('../../store/ops');
+const { save, move, tick, homeOf, childCopy } = require('../../store/ops');
 const files = require('../../store/files');
 
 test.after(cleanup);
@@ -276,6 +276,35 @@ test('nothing is written, nor read, through a link', () => {
   refused(() => save(home, 'stage', { id: 'site', goal: 'Changed' }));
   assert.throws(() => files.write(dir, 'stages/site.json', { goal: 'Changed' }), /link/);
   assert.equal(fs.readFileSync(path.join(other, 'stages', 'site.json'), 'utf8'), before);
+});
+
+test('a quick task has no plan: its topics are ticked by name', () => {
+  const { home, load } = makeStore();
+  save(home, 'stage', { id: 'prices', topics: [{ name: 'The first provider', title: 'First' }, { name: 'The second provider' }] });
+  move(home, { stage: 'prices', to: 'open' });
+  assert.match(tick(home, { stage: 'prices', steps: ['First'] }).text, /1 of 2 done\. Next: The second provider/);
+  assert.equal(load().stages.prices.topics[0].done, true);
+  assert.match(refused(() => tick(home, { stage: 'prices', steps: ['Third'] })), /no topic «Third»/);
+  tick(home, { stage: 'prices', steps: ['First'], undo: true });
+  assert.equal(load().stages.prices.topics[0].done, undefined);
+});
+
+test('the panel gets the plain half of the plans, and what each child session ticked', () => {
+  const { dir, home, load } = makeStore();
+  const { panelData } = require('../../store/panel');
+  save(home, 'plan', { stage: 'site', text: PLAN });
+  move(home, { stage: 'site', to: 'open', ok: true });
+  const part = load().stages.site.parts[0];
+  assert.deepEqual(panelData(dir).children, {}); // nobody launched yet
+  const copy = childCopy(dir, part, 'site');
+  write(copy, JSON.stringify({ letters: [{ id: 'A', title: 'x', tasks: [{ id: 'A1', title: 'y', steps: [{ id: 'A1.1', title: 'z', done: true }, { id: 'A1.2', title: 'z' }] }] }] }));
+  const data = panelData(dir);
+  assert.deepEqual(data.children, { site: { [part]: ['A1.1'] } });
+  assert.ok(data.loops.implementation.phases.length > 4);
+  for (const l of data.plans.site.letters) for (const t of l.tasks) assert.ok(!t.work && !t.files);
+  fs.renameSync(copy, copy.replace(/json$/, 'old'));
+  write(copy.replace(/json$/, 'md'), '### A. x\n#### A1. y\n- [ ] A1.1 z\n- [x] A1.2 z\n');
+  assert.deepEqual(panelData(dir).children.site[part], ['A1.2']);
 });
 
 test('a broken file is never written over', () => {

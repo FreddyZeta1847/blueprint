@@ -567,7 +567,7 @@ function closeStage(data, short, more, outcome) {
 }
 
 const childCopy = (dir, part, stage) => path.join(dir, '.claude', 'worktrees', slug(part), 'blueprint', 'plans', `${stage}.json`);
-const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
+const readJson = (file) => { try { return JSON.parse(files.textOf(file)); } catch { return null; } };
 const stepsOf = (plan) => ((plan && plan.letters) || []).flatMap((l) => (l.tasks || []).flatMap((t) => (t.steps || []).map((s) => ({ ...s, step: s, letter: l, task: t }))));
 
 /** The build is left only when every sub-task is ticked, the ones a child session did included. */
@@ -671,6 +671,19 @@ function told(plan) {
   return `${all.filter((s) => s.done).length} of ${all.length} done.${next ? ` Next: ${next.id} ${next.title}.` : ' All ticked.'}`;
 }
 
+/** A short job or a delivery has no plan: what it is about is ticked, one thing at a time. */
+function tickTopics(more, short, names, done) {
+  const topics = more.topics || [];
+  if (!names.length) refuse(`Say which: steps: ["${topics.length ? topics[0].title || topics[0].name : 'the name of a topic'}"].`);
+  for (const name of names) {
+    const topic = topics.find((t) => t.name === name || t.title === name);
+    if (!topic) refuse(`«${short.name}» has no topic «${name}»: ${quoted(topics.map((t) => t.title || t.name))}.`);
+    if (done) topic.done = true; else delete topic.done;
+  }
+  const next = topics.find((t) => !t.done && !t.postponed);
+  return `${topics.filter((t) => t.done).length} of ${topics.length} done.${next ? ` Next: ${next.title || next.name}.` : ' All ticked.'}`;
+}
+
 function tick(home, input) {
   const { stage: id, steps, from, undo = false, session } = input;
   if (home.child) return tickOwn(home, id, [].concat(steps || []), undo);
@@ -678,6 +691,10 @@ function tick(home, input) {
   change(home, (data) => {
     const short = id ? needStage(data, id) : currentOf(data) || refuse('Say which stage.');
     const plan = data.plans[short.id];
+    if (!plan && !isTopical(short.type) && short.type !== 'implementation') {
+      text = tickTopics(data.stages[short.id] || {}, short, [].concat(steps || []), !undo);
+      return [{ write: [`stages/${short.id}.json`] }];
+    }
     if (!plan) refuse(`«${short.name}» has no plan yet (save plan).`);
     if (from) {
       const copy = readJson(childCopy(home.dir, from, short.id));

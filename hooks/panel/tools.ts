@@ -51,7 +51,7 @@ const TOOLS = [
   },
   {
     name: 'tick', isReadOnly: undefined, isConcurrencySafe: undefined,
-    description: 'Marks sub-tasks of the build plan as done, as soon as each one is. A session that builds one part ticks its own; the main session carries them over with `from`.',
+    description: 'Marks sub-tasks of the build plan as done, as soon as each one is; in a quick task or a delivery, its topics by name. A session that builds one part ticks its own; the main session carries them over with `from`.',
     inputSchema: {
       type: 'object',
       properties: {
