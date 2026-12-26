@@ -45,6 +45,12 @@ function entriesOf(dir) {
   try { return fs.readdirSync(dir, { withFileTypes: true }); } catch { return []; }
 }
 
+/** The build plans the child sessions tick in their own copies: their steps count on the page too. */
+function childPlans(root) {
+  const below = (e) => entriesOf(path.join(root, e.name, 'blueprint', 'plans')).filter((f) => f.isFile()).map((f) => path.join(e.name, 'blueprint', 'plans', f.name));
+  return entriesOf(root).filter((e) => e.isDirectory()).flatMap(below);
+}
+
 /** The files the page is made from, nearest to the top first. */
 function dataFiles(dir) {
   const found = [];
@@ -59,4 +65,4 @@ function dataFiles(dir) {
   return found;
 }
 
-module.exports = { findProject, nearestProject, langOf, dataFiles, SIGNS };
+module.exports = { findProject, nearestProject, langOf, dataFiles, childPlans, SIGNS };

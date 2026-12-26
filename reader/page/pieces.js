@@ -18,7 +18,7 @@ function changesHtml(d) {
   if (!changedOf(d)) return '';
   const next = (i) => (d.changes[i + 1] ? d.changes[i + 1].before : d.choice);
   const one = (c, i) => `<li><small>${[day(c.date), c.stage && stageLink(c.stage)].filter(Boolean).join(' · ')}</small>${rows([
-    [w('chBefore'), c.before && inline(c.before)], [w('chBeforeWhy'), c.before_why && inline(c.before_why)],
+    [w('chBefore'), c.before && `${inline(c.before)}${c.before_by || c.before_date ? `<small>${esc(comma([c.before_by && low(L(c.before_by)), day(c.before_date)]))}</small>` : ''}`], [w('chBeforeWhy'), c.before_why && inline(c.before_why)],
     [w('chAfter'), inline(next(i))], [w('chWhy'), c.why && inline(c.why)],
   ])}</li>`;
   return `<ol class="story">${d.changes.map(one).join('')}</ol>`;
@@ -144,17 +144,21 @@ function phaseLine(s) {
 
 /** Who has to move, and what about: the one thing to read first in a stage at work. */
 function nowOf(s) {
-  const more = stageMore(s.id);
   if (s.type === 'discussion') {
-    const topic = (more.topics || []).find((t) => !t.done && !t.postponed);
-    if (!topic) return { isUser: false, title: w('now_close'), words: '' };
+    const topic = topicNow(s);
+    if (!topic) return { isUser: false, title: w((stageMore(s.id).topics || []).length ? 'now_close' : 'now_noTopics'), words: '' };
     const phase = phasesOf(s).find((p) => p.id === topic.phase);
     const open = (topic.questions || []).filter((q) => !q.chosen);
     return { isUser: Boolean(phase && phase.user), title: topic.title || topic.name, words: phase && phase.user && open.length ? open.map((q) => q.question).join(' ') : w(`now_${topic.phase || 'clarify'}`), to: 'topics' };
   }
   const phase = phasesOf(s).find((p) => p.id === s.phase);
+  const letters = lettersOf(planOf(s.id));
   const step = s.phase === 'build' ? nextStep(planOf(s.id)) : null;
   const isUser = Boolean(phase && phase.user);
+  // the user is waited for on the letters alone (as in the panel): before them and after, Claude is writing
+  if (s.phase === 'plan' && !letters.length) return { isUser: false, title: w('now_planWriting'), words: '' };
+  if (s.phase === 'plan' && letters.some((l) => (l.tasks || []).length)) return { isUser: false, title: w('now_planDetails'), words: '' };
+  if (s.phase === 'build' && !step && !stepsOf(letters).length) return { isUser: false, title: w('now_building'), words: '' };
   if (step) return { isUser, title: step.title, words: step.words || '', to: 'plan' };
   return { isUser, title: w(`now_${s.type}_${s.phase || 'clarify'}`), words: '' };
 }

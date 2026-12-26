@@ -696,6 +696,18 @@ function withOwnTicks(home, data) {
   return data;
 }
 
+/** For who only looks: what the child sessions ticked in their own copies is done here too. */
+function withChildTicks(projectDir, data) {
+  for (const { id, status } of (data.plan && data.plan.stages) || []) {
+    const { letters } = data.plans[id] || {};
+    for (const part of (status === 'in_progress' && letters && (data.stages[id] || {}).parts) || []) {
+      const did = ticksIn(childCopy(projectDir, part, id));
+      stepsOf({ letters: letters.filter((l) => slug(l.session || '') === slug(part)) }).forEach((s) => { if (did.has(s.id)) s.step.done = true; });
+    }
+  }
+  return data;
+}
+
 /** The build is left only when every sub-task is ticked, the ones a child session did included. */
 function checkBuilt(data, short, more, home) {
   const open_ = stepsOf(data.plans[short.id]).filter((s) => !s.done).map((s) => s.id);
@@ -871,4 +883,4 @@ function tickOwn(home, id, steps, undo) {
   });
 }
 
-module.exports = { TARGET, save, move, tick, homeOf, withOwnTicks, Refusal, SAVE, quoted, refsIn, lostMessages, idsOf, usesOf, stepsOf, currentOf, childCopy, ticksIn, phasesOf, isTopical, STAGE_FIELDS };
+module.exports = { TARGET, save, move, tick, homeOf, withOwnTicks, withChildTicks, Refusal, SAVE, quoted, refsIn, lostMessages, idsOf, usesOf, stepsOf, currentOf, childCopy, ticksIn, phasesOf, isTopical, STAGE_FIELDS };

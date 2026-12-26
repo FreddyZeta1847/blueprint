@@ -144,6 +144,62 @@ test('a file spoiled by hand is named, and the rest is drawn all the same', () =
   }
 });
 
+test('counts, findings and rounds spoiled by hand never stop a page', () => {
+  const { dir } = full();
+  write(at(dir, 'checks/site--main.json'), '{"groups":{"A. X":null,"B. Y":{"passed":1,"total":2,"failed":"a name"}}}');
+  for (const review of ['{"round":1,"tools":"one","findings":{}}', '{"round":2,"findings":[null],"history":[null,{"round":1,"findings":[null]}]}', '{"findings":[{"id":"a","text":"It leaks"}],"history":{}}']) {
+    write(at(dir, 'reviews/site.json'), review);
+    assert.ok(pagesOf(dir).draw('stages/site').includes('B. Y'), review);
+  }
+});
+
+test('decisions with no subject have a page of their own, and no «others about it»', () => {
+  const { dir } = makeProject({ vault: null });
+  write(at(dir, 'plan.json'), '{"version":3,"project":"Old","stages":[]}');
+  write(at(dir, 'decisions.md'), '# Decisions\n\n## The first\n\n- **Three weeks for a loan** — readers know it; decided by Ada, 2026-01-02.\n- **No fines** — nobody pays them; decided by Ada, 2026-01-03.\n');
+  const { draw, data } = pagesOf(dir);
+  const own = data.data.decisions.decisions;
+  assert.ok(own.length > 1 && own.every((d) => !d.type), 'an old project says no kind');
+  assert.ok(draw('').includes('href="#/decisions/none"'));
+  assert.ok(draw('decisions/none').includes('No fines'));
+  assert.ok(!draw(`decision/${own[0].id}`).includes('No fines'));
+});
+
+test('an element whose group is not there is shown all the same', () => {
+  const { dir } = full();
+  const file = at(dir, 'architecture.json');
+  write(file, read(file).replace(/"group": "ours"/, '"group": "gone"'));
+  const html = pagesOf(dir).draw('architecture');
+  assert.ok(html.includes(wordsOf('en').noGroup) && html.includes('#/architecture/server'), html);
+});
+
+test('whose turn it is: in the plan the user is waited for on the letters alone; an empty stage says what Claude does', () => {
+  const words = wordsOf('en');
+  const now = (phase, change) => {
+    const { dir } = full();
+    write(at(dir, 'plan.json'), read(at(dir, 'plan.json')).replace('"phase": "build"', `"phase": "${phase}"`));
+    const plan = JSON.parse(read(at(dir, 'plans/site.json')));
+    change(plan);
+    write(at(dir, 'plans/site.json'), JSON.stringify(plan));
+    return pagesOf(dir).draw('stages/site');
+  };
+  const bare = (plan) => plan.letters.forEach((l) => delete l.tasks);
+  assert.ok(now('plan', (plan) => { plan.letters = []; }).includes(words.now_planWriting));
+  assert.ok(now('plan', bare).includes(words.now_implementation_plan));
+  assert.ok(now('plan', () => {}).includes(words.now_planDetails));
+  assert.ok(now('build', bare).includes(words.now_building));
+});
+
+test('what a child session ticked in its own copy counts, before it is joined', () => {
+  const { dir } = full();
+  const plan = JSON.parse(read(at(dir, 'plans/site.json')));
+  assert.ok(pagesOf(dir).draw('stages/site').includes('1 of 3'));
+  // it ticks a letter of another session too: that one does not count
+  plan.letters.forEach((l) => l.tasks.forEach((t) => t.steps.forEach((s) => { s.done = true; })));
+  write(path.join(dir, '.claude', 'worktrees', 'server', 'blueprint', 'plans', 'site.json'), JSON.stringify(plan));
+  assert.ok(pagesOf(dir).draw('stages/site').includes('2 of 3'));
+});
+
 test('an address that is not there says so, whatever it is made of', () => {
   const { draw } = pagesOf(full().dir);
   for (const address of ['stages/none', 'decision/none', 'architecture/none', 'documents/none', 'stages/constructor', 'decision/__proto__']) assert.ok(draw(address).includes(wordsOf('en').lost), address);

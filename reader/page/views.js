@@ -38,7 +38,8 @@ function overview() {
   const next = STAGES.filter((s) => s.status === 'todo').slice(0, 3);
   const goal = answer('goal') || (D.architecture.goal && { text: D.architecture.goal });
   const release = [...STAGES].reverse().map((s) => ({ s, r: stageMore(s.id).release })).find((x) => x.r && x.r.version);
-  const kinds = Object.keys(PLACES).map((k) => [w(`kind_${k}`), link(url('decisions', k), String(DECISIONS.filter((d) => d.type === k && !d.retired).length))]);
+  // the numbers are how many rows the page behind them shows
+  const kinds = [...Object.keys(PLACES).map((k) => [w(`kind_${k}`), link(url('decisions', k), String(DECISIONS.filter((d) => d.type === k).length))]), [w('noKind'), looseOnes().length && link(url('decisions', 'none'), String(looseOnes().length))]];
   const stageRow = (s) => `<li>${link(url('stages', s.id), esc(s.name))}<span>${inline(stageMore(s.id).goal || ((stageMore(s.id).topics || [])[0] || {}).text || '')}</span></li>`;
   const html = `<h1>${esc(DATA.project)}</h1>${goal ? `<div class="lead">${text(upper(goal.text))}</div>` : ''}
     ${STAGES.length ? `${strip()}<p class="under">${esc(STAGES.filter(isDone).length === 1 ? w('oneStageDone', { all: STAGES.length }) : w('stagesDone', { done: STAGES.filter(isDone).length, all: STAGES.length }))}</p>` : empty('noPlan')}
@@ -47,7 +48,7 @@ function overview() {
       ${next.length ? `<h2>${esc(w('next'))}</h2><ul class="ways">${next.map(stageRow).join('')}</ul>` : ''}
       ${latest().length ? `<h2>${esc(w('lastDecisions'))}</h2>${decisionList(latest().slice(0, 6), (d) => day(d.date, { day: 'numeric', month: 'short' }))}<p>${link(url('decisions'), esc(w('allDecisions', { n: DECISIONS.length })), 'more')}</p>` : ''}
     </div><div>
-      ${DECISIONS.length ? `<h2>${link(url('decisions'), esc(L('decisions')))}</h2>${rows([...kinds, [w('hardOnes'), link(`${url('decisions')}?hard`, String(DECISIONS.filter((d) => d.hard && !d.retired).length))]], 'numbers')}` : ''}
+      ${DECISIONS.length ? `<h2>${link(url('decisions'), esc(L('decisions')))}</h2>${rows([...kinds, [w('hardOnes'), link(`${url('decisions', 'all')}?hard`, String(DECISIONS.filter((d) => d.hard).length))]], 'numbers')}` : ''}
       ${ELEMENTS.length || release ? `<h2>${esc(w('inShort'))}</h2>${rows([[w('elements'), ELEMENTS.length ? link(url('architecture'), String(ELEMENTS.length)) : ''], [w('contractsBetween'), CONTRACTS.length ? link(url('contracts'), String(CONTRACTS.length)) : ''],
         [L('release'), release ? `${esc(release.r.version)}${release.r.date ? `, ${esc(day(release.r.date))}` : ''}` : '']], 'numbers')}` : ''}
       ${DATA.missing.length ? `<h2>${esc(w('toFill'))}</h2><div class="folds">${missingHtml()}</div>` : ''}
@@ -78,13 +79,14 @@ function questionHtml(q) {
 
 function topicsHtml(s) {
   const topics = stageMore(s.id).topics || [];
-  const now = topics.find((t) => !t.done && !t.postponed);
+  const now = topicNow(s);
+  const isList = s.type !== 'implementation'; // there the topics say what it covers, and the plan what is done
   const one = (t) => {
     const state = t.done || isDone(s) && !t.postponed ? 'done' : t.postponed ? 'skipped' : t === now && isOpen(s) ? 'now' : 'todo';
     const where = s.type === 'discussion' && state === 'now' && t.phase ? `<em>${esc(w(`ph_${t.phase}`))}</em>` : '';
-    return `<li>${s.type === 'discussion' ? mark(state) : ''}<div><b>${esc(t.title || t.name)}</b>${where}${t.text ? `<p>${inline(t.text)}</p>` : ''}${t.title && t.title !== t.name ? `<small>${esc(t.name)}</small>` : ''}${t.postponed ? `<p class="under">${esc(w('postponedFor'))} ${inline(t.postponed)}</p>` : ''}${(t.questions || []).map(questionHtml).join('')}</div></li>`;
+    return `<li>${isList ? mark(state) : ''}<div><b>${esc(t.title || t.name)}</b>${where}${t.text ? `<p>${inline(t.text)}</p>` : ''}${t.title && t.title !== t.name ? `<small>${esc(t.name)}</small>` : ''}${t.postponed ? `<p class="under">${esc(w('postponedFor'))} ${inline(t.postponed)}</p>` : ''}${(t.questions || []).map(questionHtml).join('')}</div></li>`;
   };
-  return topics.length ? `<ul class="topics${s.type === 'discussion' ? '' : ' covers'}">${topics.map(one).join('')}</ul>` : '';
+  return topics.length ? `<ul class="topics${isList ? '' : ' covers'}">${topics.map(one).join('')}</ul>` : '';
 }
 
 function testsHtml(s) {
@@ -173,6 +175,8 @@ function stages([id]) {
 // ---------------------------------------------------------------- decisions
 
 const MOST_LISTED = 40; // past these many, the subjects first: a page of all of them tires and helps nobody
+/** Decisions that say no subject, or one that is not there: an old project keeps them in one file. */
+const looseOnes = () => DECISIONS.filter((d) => !placeOf(d));
 const FILTERS = { important: (d) => d.important, hard: (d) => d.hard, changed: changedOf };
 
 function decisionsIndex(type, id) {
@@ -181,7 +185,7 @@ function decisionsIndex(type, id) {
     const places = PLACES[kind].filter((p) => all.some((d) => d.about === p.id)).sort((a, b) => about(kind, b.id).length - about(kind, a.id).length);
     return `<section><h3><a href="${url('decisions', kind)}"${type === kind && !id ? ' aria-current="page"' : ''}>${esc(w(`kind_${kind}`))}<b>${all.length}</b></a></h3><ul>${places.map((p) => indexRow(url('decisions', kind, p.id), `<span>${esc(nameOf(p))}</span>`, type === kind && id === p.id, about(kind, p.id).length)).join('')}</ul></section>`;
   };
-  const extra = [DATA.history.length && indexRow(url('history'), `<span>${esc(w('history'))}</span>`, type === 'history', DATA.history.length)].filter(Boolean);
+  const extra = [looseOnes().length && indexRow(url('decisions', 'none'), `<span>${esc(w('noKind'))}</span>`, type === 'none', looseOnes().length), DATA.history.length && indexRow(url('history'), `<span>${esc(w('history'))}</span>`, type === 'history', DATA.history.length)].filter(Boolean);
   return `<ul>${indexRow(url('decisions', 'all'), `<span>${esc(w('allOfThem'))}</span>`, !type || type === 'all', DECISIONS.length)}</ul>${Object.keys(PLACES).filter((k) => DECISIONS.some((d) => d.type === k)).map(group).join('')}${extra.length ? `<section><ul>${extra.join('')}</ul></section>` : ''}`;
 }
 
@@ -189,14 +193,14 @@ function decisionsIndex(type, id) {
 
 /** The filters live in the address (`?hard`): one at a time, a second click takes it off. */
 function filterBar(list, on, here) {
-  const one = (k) => { const n = list.filter(FILTERS[k]).length; return n ? `<a href="${on === k ? here : `${here}?${k}`}" role="button" aria-pressed="${on === k}">${esc(w(`only_${k}`))}<b>${n}</b></a>` : ''; };
+  const one = (k) => { const n = list.filter(FILTERS[k]).length; return n ? `<a href="${on === k ? here : `${here}?${k}`}"${on === k ? ' aria-current="true"' : ''}>${esc(w(`only_${k}`))}<b>${n}</b></a>` : ''; };
   return `<div class="filters">${Object.keys(FILTERS).map(one).join('')}</div>`;
 }
 
 function decisions([type, id], asked) {
   const on = FILTERS[asked] ? asked : '';
   const kinds = PLACES[type] ? [type] : Object.keys(PLACES);
-  const inside = DECISIONS.filter((d) => (!PLACES[type] || d.type === type) && (!id || d.about === id));
+  const inside = type === 'none' ? looseOnes() : DECISIONS.filter((d) => (!PLACES[type] || d.type === type) && (!id || d.about === id));
   const shown = on ? inside.filter(FILTERS[on]) : inside;
   const place = id && by(PLACES[type] || [], id);
   const when = (d) => day(d.date, { day: 'numeric', month: 'short' });
@@ -210,8 +214,8 @@ function decisions([type, id], asked) {
   }).join('');
   const words = place ? place.words : PLACES[type] ? w(`kindWords_${type}`) : w('decisionsIntro');
   const madeBy = place && type === 'behaviour' ? rows([[w('madeBy'), listOf((place.elements || []).map((e) => placeLink('architecture', e)))]]) : '';
-  const html = `<h1>${esc(place ? nameOf(place) : PLACES[type] ? w(`kind_${type}`) : L('decisions'))}</h1>${words ? `<div class="lead">${text(words)}</div>` : ''}${madeBy}${filterBar(inside, on, url('decisions', type, id))}
-    ${shown.length ? groups : empty('noDecisions')}${loose.length ? `<h2>${esc(w('noKind'))}</h2>${decisionList(loose, when)}` : ''}${place && place.notes ? `<h2>${esc(L('notes'))}</h2>${notesHtml(place.notes)}` : ''}`;
+  const html = `<h1>${esc(place ? nameOf(place) : PLACES[type] ? w(`kind_${type}`) : type === 'none' ? w('noKind') : L('decisions'))}</h1>${words ? `<div class="lead">${text(words)}</div>` : ''}${madeBy}${filterBar(inside, on, url('decisions', type, id))}
+    ${shown.length ? groups : empty('noDecisions')}${loose.length ? `${type === 'none' ? '' : `<h2>${esc(w('noKind'))}</h2>`}${decisionList(loose, when)}` : ''}${place && place.notes ? `<h2>${esc(L('notes'))}</h2>${notesHtml(place.notes)}` : ''}`;
   return { title: place ? nameOf(place) : L('decisions'), html, index: decisionsIndex(type, id), indexTitle: L('decisions'), isIndex: !type, back: url('decisions') };
 }
 
@@ -219,9 +223,9 @@ function decisions([type, id], asked) {
 function decision([id]) {
   const d = by(DECISIONS, id);
   if (!d) return { ...lostPage(), index: decisionsIndex(), back: url('decisions') };
-  const near = about(d.type, d.about).filter((x) => x !== d);
+  const near = placeOf(d) ? about(d.type, d.about).filter((x) => x !== d) : [];
   const html = `<h1>${esc(d.title || d.question)}</h1>${tagsOf(d) ? `<p class="tags">${tagsOf(d)}</p>` : ''}<div class="lead strong">${text(d.short || '')}</div>${decisionBody(d)}${near.length ? `<h2>${esc(w('sameSubject', { p: nameOf(placeOf(d)) }))}</h2>${decisionList(near, (x) => day(x.date, { day: 'numeric', month: 'short' }))}` : ''}`;
-  return { title: d.title || d.id, html, index: decisionsIndex(d.type, d.about), indexTitle: L('decisions'), back: d.type ? url('decisions', d.type, d.about) : url('decisions') };
+  return { title: d.title || d.id, html, index: decisionsIndex(d.type, d.about), indexTitle: L('decisions'), back: placeOf(d) ? url('decisions', d.type, d.about) : url('decisions', 'none') };
 }
 
 /** The register: every time a choice was added, changed or taken away, newest first. */

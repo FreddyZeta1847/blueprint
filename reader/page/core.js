@@ -12,7 +12,8 @@ const D = DATA.data;
 const STAGES = (D.plan && D.plan.stages) || [];
 const DECISIONS = D.decisions.decisions;
 const AREAS = D.decisions.areas;
-const { elements: ELEMENTS, groups: GROUPS } = D.architecture;
+const { elements: ELEMENTS } = D.architecture;
+const GROUPS = [...D.architecture.groups];
 const { contracts: CONTRACTS, paths: PATHS } = D.contracts;
 
 // ---------------------------------------------------------------- words
@@ -35,6 +36,9 @@ function day(iso, options = { day: 'numeric', month: 'short', year: 'numeric' })
 // ---------------------------------------------------------------- finding things
 
 const by = (list, id) => list.find((x) => x.id === id);
+// an element whose group is not there still has its place, on the map too
+const loose = ELEMENTS.filter((e) => !by(GROUPS, e.group));
+if (loose.length) { GROUPS.push({ id: '?', name: w('noGroup') }); loose.forEach((e) => { e.group = '?'; }); }
 const PLACES = { behaviour: AREAS, architecture: ELEMENTS, contract: CONTRACTS };
 const PAGE_OF = { behaviour: 'decisions', architecture: 'architecture', contract: 'contracts' };
 const nameOf = (x) => (x ? x.title || x.name || x.id : '');
@@ -44,6 +48,11 @@ const about = (type, id) => DECISIONS.filter((d) => d.type === type && d.about =
 const anyPlace = (id) => { const type = Object.keys(PLACES).find((k) => by(PLACES[k], id)); return type && { type, item: by(PLACES[type], id) }; };
 const stageMore = (id) => D.stages[id] || {};
 const planOf = (id) => D.plans[id];
+/** The topic at work: in a discussion the one that has a phase, which may not be the first left. */
+function topicNow(s) {
+  const left = (stageMore(s.id).topics || []).filter((t) => !t.done && !t.postponed);
+  return (s.type === 'discussion' && left.find((t) => t.phase)) || left[0];
+}
 const stepsOf = (letters) => letters.flatMap((l) => (l.tasks || []).flatMap((t) => t.steps || []));
 
 // ---------------------------------------------------------------- addresses

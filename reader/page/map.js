@@ -7,9 +7,8 @@
 const READABLE = 12; // px: under this the words leave the arrows
 const MANY = 25; // more elements than this and the groups start shut
 const NARROW = 80; // px: a column of the story narrower than this and it becomes a list
-const REST = 1300; // px: under this the contract opens over the map
 
-const map = { open: new Set(ELEMENTS.length > MANY ? [] : GROUPS.map((g) => g.id)), isAuto: true, pair: '', el: '', step: 0, of: '', message: '', run: 0, laid: new Map() };
+const map = { open: new Set(ELEMENTS.length > MANY ? [] : GROUPS.map((g) => g.id)), isAuto: true, pair: '', el: '', step: 0, of: '', message: '', story: '', last: '', turn: 0, laid: new Map() };
 const elk = CONTRACTS.length ? new ELK() : null;
 
 // ---------------------------------------------------------------- what is decided
@@ -125,12 +124,11 @@ function pairHtml(e, pair, hasWords, selected) {
 }
 
 async function drawMap(room, selected) {
-  const run = ++map.run;
   const edges = pairs();
   let hasWords = true;
   let r = await layout(edges, true, room);
   if (r && 15 * scaleOf(r, room) < READABLE) { hasWords = false; r = await layout(edges, false, room); }
-  if (!r || run !== map.run) return null;
+  if (!r) return `<p class="empty">${esc(w('noDrawing'))}</p>`;
   // just opened and still too small to read: start from the groups shut
   if (map.isAuto && map.open.size && 15 * scaleOf(r, room) < READABLE - 1) { map.open.clear(); return drawMap(room, selected); }
   const near = map.el ? new Set([map.el, ...edges.filter((e) => e.a === map.el || e.b === map.el).flatMap((e) => [e.a, e.b])]) : null;
@@ -146,7 +144,16 @@ const sideOf = (c) => ({ from: by(ELEMENTS, c.from), to: by(ELEMENTS, c.to) });
 const flat = (steps) => steps.flatMap((s) => (s.kind === 'repeat' ? flat(s.steps || []) : [s]));
 /** The columns written in the story, and any element a step names that is not among them. */
 const columnsOf = (p) => [...new Set([...(p.columns || []), ...flat(p.steps || []).flatMap((s) => (s.kind === 'message' ? [(by(CONTRACTS, s.contract) || {}).from, (by(CONTRACTS, s.contract) || {}).to] : [s.at]))])].filter((id) => by(ELEMENTS, id));
-const repeatWords = (s) => [w('repeat'), s.times || s.words].filter(Boolean).join(': ');
+const repeatWords = (s) => [w('repeat'), [s.times, s.words].filter(Boolean).join(', ')].filter(Boolean).join(': ');
+/** A text in lines of at most n letters, broken between words: nothing is cut. */
+function linesOf(s, n) {
+  const out = [''];
+  for (const word of s.split(/\s+/).flatMap((x) => x.match(new RegExp(`.{1,${Math.max(8, n)}}`, 'gu')) || [])) {
+    const line = out[out.length - 1];
+    if (line && line.length + word.length + 1 > n) out.push(word); else out[out.length - 1] = line ? `${line} ${word}` : word;
+  }
+  return out;
+}
 
 function drawPath(p, room) {
   const columns = columnsOf(p);
@@ -158,35 +165,43 @@ function drawPath(p, room) {
     const [words, small] = [MD.plain(s.words || ''), MD.plain(s.if_fails || '')];
     const width = Math.min(room.w - 16, Math.max(220, wide(words, 7.4) + 24, wide(small, 6.4) + 24));
     const x = Math.max(4, Math.min((s.at ? X(s.at) : room.w / 2) - width / 2, room.w - width - 12));
-    const fit = Math.floor((width - 24) / 7);
-    out += `<rect x="${x}" y="${y + 6}" width="${width}" height="${small ? 50 : 34}" class="gate${s.kind === 'end' ? ' end' : ''}"/>${at(x + 12, y + 28, cutTo(words, fit), 'gt')}${small ? at(x + 12, y + 47, cutTo(small, fit + 8), 'gs') : ''}`;
-    y += small ? 66 : 50;
+    const [big, under] = [linesOf(words, Math.floor((width - 24) / 7.4)), small ? linesOf(small, Math.floor((width - 24) / 6.4)) : []];
+    const height = 16 + 18 * big.length + 16 * under.length;
+    const isEnd = s.kind === 'end' ? ' end' : '';
+    out += `<rect x="${x}" y="${y + 6}" width="${width}" height="${height}" class="gate${isEnd}"/>${big.map((l, i) => at(x + 12, y + 28 + 18 * i, l, `gt${isEnd}`)).join('')}${under.map((l, i) => at(x + 12, y + 29 + 18 * big.length + 16 * i, l, `gs${isEnd}`)).join('')}`;
+    y += height + 16;
   };
   const message = (s) => {
     const c = by(CONTRACTS, s.contract);
     if (!c) return;
-    n += 1; y += 30;
+    n += 1;
     const [a, b] = [X(c.from), X(c.to)];
     const dir = b > a ? 1 : -1;
     const state = contractState(c);
     const isOn = map.step === n;
-    const d = `M${a + dir * 3} ${y}H${b - dir * 3}`;
     const words = MD.plain(s.words || s.message || c.title);
-    const isTight = wide(words, 6.9) > (dir > 0 ? room.w - a : a) - 16; // no room on its side: from the other edge
-    out += hit(`data-step="${n}" data-of="${esc(c.id)}" data-message="${esc(s.message || '')}"`, words, `<path d="${d}" class="grab"/><path d="${d}" class="ar ${state}${isOn ? ' on' : ''}" marker-end="url(#m-${isOn ? 'on' : state})"/>${at(isTight ? (dir > 0 ? room.w - 6 : 6) : a + dir * 12, y - 8, `${n}  ${words}`, `lb ${isOn ? 'on' : state}`, (dir > 0) === !isTight ? 'start' : 'end')}`);
+    const side = (dir > 0 ? room.w - a : a) - 16;
+    const isTight = wide(words, 6.9) > side; // no room on its side: from the other edge
+    const lines = linesOf(`${n}  ${words}`.replace('  ', '\u00a0 '), Math.floor((isTight ? room.w - 20 : side) / 6.9));
+    y += 12 + 18 * lines.length;
+    const d = `M${a + dir * 3} ${y}H${b - dir * 3}`;
+    out += hit(`data-step="${n}" data-of="${esc(c.id)}" data-message="${esc(s.message || '')}"`, words, `<path d="${d}" class="grab"/><path d="${d}" class="ar ${state}${isOn ? ' on' : ''}" marker-end="url(#m-${isOn ? 'on' : state})"/>${lines.map((l, i) => at(isTight ? (dir > 0 ? room.w - 6 : 6) : a + dir * 12, y - 8 - 18 * (lines.length - 1 - i), l, `lb ${isOn ? 'on' : state}`, (dir > 0) === !isTight ? 'start' : 'end')).join('')}`);
     y += 12;
   };
   const step = (s) => {
     if (s.kind === 'message') return message(s);
     if (s.kind !== 'repeat') return gate(s);
-    const top = y + 4;
-    y += 42;
-    (s.steps || []).forEach(step);
     const xs = flat(s.steps || []).flatMap((q) => (q.kind === 'message' ? [(by(CONTRACTS, q.contract) || {}).from, (by(CONTRACTS, q.contract) || {}).to] : [q.at])).filter((id) => columns.includes(id)).map(X);
+    if (!xs.length) return (s.steps || []).forEach(step); // nothing it names is there: no frame to draw
     const [x0, x1] = [Math.min(...xs) - cw / 2 + 5, Math.max(...xs) + cw / 2 - 5];
     const title = MD.plain(repeatWords(s));
-    loops += `<rect x="${x0}" y="${top}" width="${x1 - x0}" height="${y - top}" class="loop"/><rect x="${x0}" y="${top}" width="${Math.min(x1 - x0, wide(title, 7.2) + 20)}" height="28" class="lt"/>${at(x0 + 12, top + 19, title, 'ln')}`;
+    const lines = linesOf(title, Math.floor((x1 - x0 - 24) / 7.2));
+    const top = y + 4;
+    y += 24 + 18 * lines.length;
+    (s.steps || []).forEach(step);
+    loops += `<rect x="${x0}" y="${top}" width="${x1 - x0}" height="${y - top}" class="loop"/><rect x="${x0}" y="${top}" width="${Math.min(x1 - x0, wide(title, 7.2) + 20)}" height="${10 + 18 * lines.length}" class="lt"/>${lines.map((l, i) => at(x0 + 12, top + 19 + 18 * i, l, 'ln')).join('')}`;
     y += 12;
+    return undefined;
   };
   (p.steps || []).forEach(step);
   y += 16;
@@ -268,8 +283,23 @@ function mapBar(story) {
   return `<h1>${esc(L('contracts'))}</h1>${views}${choose}${groups}<div class="legend">${legend}</div>`;
 }
 
+/** What the keyboard is on, to give it back once everything is drawn again; shutting the sheet goes back to what opened it. */
+const KEYS = ['el', 'pair', 'group', 'step', 'groups', 'story'];
+function focused(place) {
+  const el = document.activeElement;
+  if (!el || !place.contains(el)) return '';
+  const key = KEYS.find((k) => k in el.dataset);
+  if (key) map.last = `[data-${key}="${CSS.escape(el.dataset[key])}"]`;
+  return key || 'close' in el.dataset ? map.last : '';
+}
+function giveBack(place, to) {
+  if (to && !place.contains(document.activeElement) && $(to, place)) $(to, place).focus({ preventScroll: true });
+}
+
 /** The page of the contracts, or of a story. `place` says where to draw; the sheet is drawn at once, the map when it is laid out. */
 async function drawContracts(place, [kind, id]) {
+  const turn = ++map.turn;
+  const focus = focused(place);
   const story = kind === 'paths' ? by(PATHS, id) || PATHS[0] : null;
   const selected = kind === 'contracts' && id ? by(CONTRACTS, id) : map.step && story ? by(CONTRACTS, map.of) : null;
   if (selected && kind === 'contracts') map.el = '';
@@ -283,6 +313,8 @@ async function drawContracts(place, [kind, id]) {
   const drawing = $('.drawing', place);
   const room = { w: drawing.clientWidth, h: Math.max(480, innerHeight - drawing.getBoundingClientRect().top - scrollY - 24) };
   const svgHtml = story ? drawPath(story, room) : await drawMap(room, selected && selected.id);
-  if (svgHtml) drawing.innerHTML = svgHtml;
+  if (turn !== map.turn) return; // the page was changed while the map was being laid out
+  drawing.innerHTML = svgHtml;
   $('.mapbar', place).innerHTML = mapBar(story); // the groups may have been shut to make it readable
+  giveBack(place, focus);
 }

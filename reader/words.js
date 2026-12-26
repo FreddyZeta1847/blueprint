@@ -25,7 +25,7 @@ const IT = {
   ph_rehearse: 'prova generale', ph_deliver: 'consegna', ph_feedback: 'parere', skippedPhase: 'Saltata la fase «{p}»:',
   mark_done: 'fatto', mark_now: 'in corso', mark_todo: 'da fare', mark_fail: 'non riuscito', mark_skipped: 'saltato', mark_wait: 'non provato',
   yourTurn: 'Tocca a te', claudeWorks: 'Claude sta lavorando', stepsDone: '{n} passi fatti su {all}', of: '{n} di {all}',
-  now_close: 'Tutti gli argomenti sono chiusi', now_clarify: 'Claude raccoglie quello che gli serve per cominciare.', now_proposal: 'Claude prepara le possibilità tra cui scegliere.', now_convergence: 'Rispondi in chat: Claude aspetta la tua scelta.',
+  now_close: 'Tutti gli argomenti sono chiusi', now_noTopics: 'Claude prepara gli argomenti', now_planWriting: 'Claude sta scrivendo il piano', now_planDetails: 'Claude divide le parti in passi', now_building: 'Claude sta costruendo', now_clarify: 'Claude raccoglie quello che gli serve per cominciare.', now_proposal: 'Claude prepara le possibilità tra cui scegliere.', now_convergence: 'Rispondi in chat: Claude aspetta la tua scelta.',
   now_decision: 'Claude scrive la decisione presa.', now_recap: 'Claude rilegge con te la decisione scritta.',
   now_implementation_clarify: 'Claude controlla di avere tutto per cominciare', now_implementation_plan: 'Guarda il piano e rispondi in chat', now_implementation_build: 'La costruzione è completa', now_implementation_test: 'Claude rilancia tutti i test',
   now_implementation_review: 'Claude cerca problemi e li corregge', now_implementation_first_use: 'Claude usa il lavoro come farebbe una persona', now_implementation_integrate: 'Prova il lavoro e scrivi «tutto ok, pubblica»',
@@ -41,7 +41,7 @@ const IT = {
 
   // the decisions
   kind_behaviour: 'Funzionamento', kind_architecture: 'Architettura', kind_contract: 'Contratti', kindWords_behaviour: 'Come si comporta, per chi lo usa.', kindWords_architecture: 'Con che cosa è fatto, elemento per elemento.', kindWords_contract: 'Che cosa si dicono due elementi.',
-  decisionsIntro: 'Ogni scelta presa, divisa per quello che riguarda. Dentro ognuna: perché, che cosa è stato scartato e com’è cambiata.', allOfThem: 'Tutte', noKind: 'Senza tipo', noDecisions: 'Qui non c’è ancora nessuna decisione.',
+  decisionsIntro: 'Ogni scelta presa, divisa per quello che riguarda. Dentro ognuna: perché, che cosa è stato scartato e com’è cambiata.', allOfThem: 'Tutte', noKind: 'Senza tipo', noGroup: 'Senza gruppo', noDrawing: 'La mappa non si riesce a disegnare. I contratti sono tutti nell’elenco di fianco.', noDecisions: 'Qui non c’è ancora nessuna decisione.',
   only_important: 'Importanti', only_hard: 'Difficili da cambiare', only_changed: 'Cambiate', important: 'importante', changed: 'cambiata', retired: 'non vale più',
   question: 'La domanda', story: 'Com’è cambiata', chBefore: 'Prima', chBeforeWhy: 'Perché allora', chAfter: 'Dopo', chWhy: 'Perché è cambiata', usedBy: 'Ci si appoggiano', idOf: 'Nome nei dati', madeBy: 'La realizzano',
   sameSubject: 'Le altre su «{p}»', history: 'Registro delle scelte', historyIntro: 'Ogni volta che una decisione è stata aggiunta, cambiata o tolta, dalla più recente.', nEntries: 'cambio|cambi', dismissed: 'Segnalazioni lasciate cadere',
@@ -83,7 +83,7 @@ const EN = {
   ph_rehearse: 'rehearsal', ph_deliver: 'delivery', ph_feedback: 'feedback', skippedPhase: 'Skipped the phase “{p}”:',
   mark_done: 'done', mark_now: 'in progress', mark_todo: 'to do', mark_fail: 'failed', mark_skipped: 'skipped', mark_wait: 'not tried',
   yourTurn: 'Your turn', claudeWorks: 'Claude is working', stepsDone: '{n} of {all} steps done', of: '{n} of {all}',
-  now_close: 'Every topic is closed', now_clarify: 'Claude gathers what it needs to begin.', now_proposal: 'Claude prepares the options to choose from.', now_convergence: 'Answer in the chat: Claude is waiting for your choice.',
+  now_close: 'Every topic is closed', now_noTopics: 'Claude prepares the topics', now_planWriting: 'Claude is writing the plan', now_planDetails: 'Claude is splitting the parts into steps', now_building: 'Claude is building', now_clarify: 'Claude gathers what it needs to begin.', now_proposal: 'Claude prepares the options to choose from.', now_convergence: 'Answer in the chat: Claude is waiting for your choice.',
   now_decision: 'Claude writes the decision down.', now_recap: 'Claude reads the written decision back to you.',
   now_implementation_clarify: 'Claude checks it has everything to begin', now_implementation_plan: 'Read the plan and answer in the chat', now_implementation_build: 'The build is complete', now_implementation_test: 'Claude runs every test again',
   now_implementation_review: 'Claude looks for problems and fixes them', now_implementation_first_use: 'Claude uses the work as a person would', now_implementation_integrate: 'Try the work and write “all fine, publish”',
@@ -98,7 +98,7 @@ const EN = {
   changedHere: 'Changed in this stage', yourNotes: 'Your notes', record: 'The record of the stage', opened: 'Opened', closed: 'Completed', phaseTimes: 'The phases',
 
   kind_behaviour: 'Behaviour', kind_architecture: 'Architecture', kind_contract: 'Contracts', kindWords_behaviour: 'How it behaves, for who uses it.', kindWords_architecture: 'What it is made with, element by element.', kindWords_contract: 'What two elements say to each other.',
-  decisionsIntro: 'Every choice made, by what it is about. Inside each one: why, what was left out and how it changed.', allOfThem: 'All', noKind: 'With no kind', noDecisions: 'No decision here yet.',
+  decisionsIntro: 'Every choice made, by what it is about. Inside each one: why, what was left out and how it changed.', allOfThem: 'All', noKind: 'With no kind', noGroup: 'With no group', noDrawing: 'The map cannot be drawn. Every contract is in the list beside it.', noDecisions: 'No decision here yet.',
   only_important: 'Important', only_hard: 'Hard to change', only_changed: 'Changed', important: 'important', changed: 'changed', retired: 'no longer holds',
   question: 'The question', story: 'How it changed', chBefore: 'Before', chBeforeWhy: 'Why then', chAfter: 'After', chWhy: 'Why it changed', usedBy: 'Resting on it', idOf: 'Name in the data', madeBy: 'Made real by',
   sameSubject: 'The others about “{p}”', history: 'Register of choices', historyIntro: 'Every time a decision was added, changed or taken away, newest first.', nEntries: 'change|changes', dismissed: 'Findings let go',

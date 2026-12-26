@@ -21,6 +21,7 @@ const crypto = require('crypto');
 const { loadLoops } = require('../hooks/lib/plan');
 const { loadAny } = require('../store/convert');
 const { readLog, sound } = require('../store/files');
+const { withChildTicks } = require('../store/ops');
 const { missing } = require('../store/missing');
 const labels = require('../store/labels');
 const { langOf } = require('./project');
@@ -69,7 +70,7 @@ function phasesOfTypes() {
 }
 
 function dataOf(projectDir, lang) {
-  const { dir, projectDir: _, history, ...data } = sound(loadAny(projectDir));
+  const { dir, projectDir: _, history, ...data } = withChildTicks(projectDir, sound(loadAny(projectDir)));
   return {
     lang, words: wordsOf(lang), labels: lang === 'it' ? labels.IT : labels.EN, loops: phasesOfTypes(),
     project: String((data.plan && data.plan.project) || (data.context && data.context.project) || path.basename(projectDir)),

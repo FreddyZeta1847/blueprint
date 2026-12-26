@@ -2,7 +2,8 @@
  * The reader's search, over everything the project knows: stages, decisions, plans, architecture,
  * contracts, context and documents. A plain script for the page (reader/page/app.js) and for Node
  * (the tests).
- * - entriesOf(data, words) → [{ kind, title, text, to }]: what can be found, and the address of each.
+ * - entriesOf(data, words) → [{ kind, title, text, to }]: what can be found, and the address of each
+ *   (`words`: how the questions of the context and the architecture are called on the page).
  * - find(entries, q, limit) → { hits, total }: those that hold every word of q (accents, case and
  *   underscores ignored); first the ones whose title does.
  * - highlight(text, q) → safe HTML with the words in <mark>, cut around the first one.
@@ -21,12 +22,14 @@
     return value && typeof value === 'object' ? Object.values(value).flatMap(textsIn) : [];
   }
 
-  function entriesOf(data) {
+  function entriesOf(data, words = {}) {
     const out = [];
     const add = (kind, title, value, ...to) => { if (title) out.push({ kind, title: md.plain(String(title)), texts: textsIn(value), to: address(...to) }); };
     for (const s of (data.plan && data.plan.stages) || []) {
       add('stage', s.name, data.stages[s.id], 'stages', s.id);
-      for (const l of (data.plans[s.id] && data.plans[s.id].letters) || []) {
+      const { letters = [], ...plan } = data.plans[s.id] || {};
+      if (textsIn(plan).length) add('letter', s.name, plan, 'stages', s.id, 'plan');
+      for (const l of letters) {
         const { tasks, ...letter } = l;
         add('letter', `${l.id}. ${l.title}`, [s.name, letter], 'stages', s.id, 'plan');
         for (const t of tasks || []) add('task', `${t.id}. ${t.title}`, [s.name, t], 'stages', s.id, 'plan');
@@ -34,10 +37,12 @@
     }
     for (const d of data.decisions.decisions) add('decision', d.title || d.question, d, 'decision', d.id);
     for (const a of data.decisions.areas) add('area', a.name, a, 'decisions', 'behaviour', a.id);
-    for (const e of data.architecture.elements) add('element', e.name, e, 'architecture', e.id);
+    const { elements, groups, ...whole } = data.architecture;
+    if (textsIn(whole).length) add('element', words.architecture || 'architecture', whole, 'architecture');
+    for (const e of elements) add('element', e.name, e, 'architecture', e.id);
     for (const c of data.contracts.contracts) add('contract', c.title, c, 'contracts', c.id);
     for (const p of data.contracts.paths) add('path', p.name, p, 'paths', p.id);
-    for (const a of (data.context && data.context.answers) || []) add('context', a.id, a.text, 'context');
+    for (const a of (data.context && data.context.answers) || []) add('context', a.title || words[`q_${a.id}`] || a.id, [a.text, a.id], 'context');
     for (const [id, d] of Object.entries(data.documents)) {
       add('document', d.title, [d.words, d.stage], 'documents', id);
       (d.sections || []).forEach((s, i) => add('document', s.title ? `${d.title}: ${s.title}` : d.title, s.text, 'documents', id, `s${i}`));

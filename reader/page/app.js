@@ -61,11 +61,13 @@ async function follow() {
   const section = HAS_SECTIONS.includes(page) ? parts[1] : '';
   const isSame = section && shown && shown.page === page && shown.id === parts[0];
   const indexTop = $('.index') ? $('.index').scrollTop : 0;
+  map.turn += 1; // a map still being laid out is of the page left
   shutMenu();
   drawMenu(page);
   document.body.classList.toggle('on-map', isMap(page));
   if (isMap(page)) {
     if (shown && !isMap(shown.page)) Object.assign(map, { el: '', pair: '', step: 0 });
+    if (page === 'paths' && map.story !== parts[0]) Object.assign(map, { step: 0, of: '', message: '', story: parts[0] }); // a step is of its own story
     shown = { key, page, id: parts[0] };
     document.title = `${L('contracts')} · ${DATA.project}`;
     window.READY = drawContracts(view, [page, ...parts]);
@@ -73,7 +75,9 @@ async function follow() {
   }
   const make = Object.hasOwn(VIEWS, page) ? VIEWS[page] : lostPage;
   const p = make(parts, asked);
+  const filter = $$('.filters a').indexOf(document.activeElement);
   if (!isSame) view.innerHTML = frame(p);
+  if ($$('.filters a')[filter]) $$('.filters a')[filter].focus({ preventScroll: true });
   shown = { key, page, id: parts[0] };
   document.title = `${p.title} · ${DATA.project}`;
   keepOpen();
@@ -116,10 +120,11 @@ function select(i) {
 }
 function showHits() {
   const q = box.value.trim();
-  if (!entries) entries = self.BlueprintSearch.entriesOf(D);
+  box.removeAttribute('aria-activedescendant');
+  if (!entries) entries = self.BlueprintSearch.entriesOf(D, { ...DATA.labels, ...DATA.words });
   if (!q) { hits.innerHTML = `<p>${esc(w('searchHint'))}</p>`; return; }
   const found = self.BlueprintSearch.find(entries, q);
-  const line = (h, i) => `<a id="hit${i}" role="option" aria-selected="false" href="${h.to}"><small>${esc(w(`hit_${h.kind}`))}</small><strong>${self.BlueprintSearch.highlight(h.kind === 'context' && Object.hasOwn(DATA.words, `q_${h.title}`) ? w(`q_${h.title}`) : h.title, q)}</strong>${h.text ? `<span>${self.BlueprintSearch.highlight(h.text, q)}</span>` : ''}</a>`;
+  const line = (h, i) => `<a id="hit${i}" role="option" aria-selected="false" href="${h.to}"><small>${esc(w(`hit_${h.kind}`))}</small><strong>${self.BlueprintSearch.highlight(h.title, q)}</strong>${h.text ? `<span>${self.BlueprintSearch.highlight(h.text, q)}</span>` : ''}</a>`;
   hits.innerHTML = found.total ? `${found.hits.map(line).join('')}${found.total > found.hits.length ? `<p>${esc(w('moreHits', { n: found.hits.length, total: found.total }))}</p>` : ''}` : `<p>${esc(w('noHits', { q }))}</p>`;
   select(0);
 }
@@ -130,7 +135,7 @@ box.addEventListener('keydown', (e) => {
   const now = list.findIndex((a) => a.getAttribute('aria-selected') === 'true');
   if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && list.length) { e.preventDefault(); select((now + (e.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length); }
   if (e.key === 'Enter' && list[now]) { e.preventDefault(); list[now].click(); }
-  if (e.key === 'Escape') { e.preventDefault(); dialog.close(); } // the browser would only empty the box
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dialog.close(); } // the browser would only empty the box; the page under it stays as it is
 });
 
 // ---------------------------------------------------------------- what the person does
@@ -188,10 +193,11 @@ document.addEventListener('click', (e) => {
   return undefined;
 });
 document.addEventListener('change', (e) => { if (e.target.matches('[data-story]')) { map.step = 0; go(url('paths', e.target.value)); } });
-document.addEventListener('toggle', (e) => {
-  const keep = e.target.dataset && e.target.dataset.keep;
-  if (keep) store.set('open', { ...(store.get('open') || {}), [keep]: e.target.open });
-}, true);
+// only what the person opens or shuts is kept: a row the page opens itself shuts again when its time is over
+document.addEventListener('click', (e) => {
+  const d = e.target.closest('summary') && e.target.closest('details');
+  if (d && d.dataset.keep) store.set('open', { ...(store.get('open') || {}), [d.dataset.keep]: !d.open });
+});
 document.addEventListener('keydown', (e) => {
   const isWriting = /^(?:INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName);
   if ((e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey) && !e.altKey) || (e.key === '/' && !isWriting)) { e.preventDefault(); openSearch(); return; }
@@ -207,7 +213,7 @@ function newStamp(stamp) {
   if (stamp === DATA.stamp.join() || store.get('tried') === stamp) return;
   store.set('tried', stamp);
   if (store.get('tried') !== stamp) return; // nothing is remembered here: reloading could go on forever
-  store.set('place', { at: location.hash, top: scrollY, q: dialog.open ? box.value : null, map: { open: [...map.open], el: map.el, pair: map.pair, step: map.step, of: map.of, message: map.message, isAuto: map.isAuto } });
+  store.set('place', { at: location.hash, top: scrollY, q: dialog.open ? box.value : null, map: { open: [...map.open], el: map.el, pair: map.pair, step: map.step, of: map.of, message: map.message, story: map.story, isAuto: map.isAuto } });
   location.reload();
 }
 setInterval(() => {

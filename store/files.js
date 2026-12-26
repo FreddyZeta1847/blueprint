@@ -125,9 +125,18 @@ function sound(data) {
   };
   for (const [name, rel] of Object.entries(SINGLE)) if (data[name] && fieldsOf(rel)) out[name] = { ...(EMPTY[name] ? EMPTY[name]() : {}), ...fit(rel, data[name]) };
   for (const [name, lists] of Object.entries(NAMED)) for (const list of lists) if (out[name]) out[name][list] = (out[name][list] || []).filter((x) => x.id);
-  for (const name of ['stages', 'plans', 'documents']) out[name] = Object.fromEntries(Object.entries(data[name]).map(([id, v]) => [id, fit(`${name}/${id}.json`, v)]));
+  for (const name of ['stages', 'plans', 'documents', 'reviews']) out[name] = Object.fromEntries(Object.entries(data[name]).map(([id, v]) => [id, fit(`${name}/${id}.json`, v)]));
+  // the rounds before are kept whole inside the last one
+  for (const [id, r] of Object.entries(out.reviews)) if (r.history) r.history = [].concat(r.history).filter(isRecord).map((old) => fit(`reviews/${id}.json`, old));
+  out.checks = Object.fromEntries(Object.entries(data.checks).map(([name, file]) => [name, counts(file)]));
   for (const s of out.plan ? out.plan.stages : []) { s.type = s.type || 'quick_task'; s.status = s.status || 'todo'; }
   return out;
+}
+
+/** The counts of the tests, written by the panel or by hand: only what is a count. */
+function counts(file) {
+  const good = Object.entries(file.groups || {}).filter(([, r]) => r && Number.isFinite(r.passed) && Number.isFinite(r.total));
+  return { ...file, groups: Object.fromEntries(good.map(([name, r]) => [name, { ...r, failed: Array.isArray(r.failed) ? r.failed.map(String) : [] }])) };
 }
 
 const fieldsOf = (rel) => FILES[rel] || FILES[rel.replace(/\/[^/]+$/, '/*.json')] || null;

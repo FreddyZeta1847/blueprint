@@ -34,6 +34,18 @@ test('everything the project knows is found, and leads to its page', () => {
   assert.deepEqual(at('coda'), ['#/documents/costi/s1']);
 });
 
+test('the plan of a stage, the architecture as a whole and the questions of the context are found too', () => {
+  const data = structuredClone(DATA);
+  Object.assign(data.plans.soci, { goal: 'Tutto in un tocco', rules: ['mai un indirizzo'] });
+  data.architecture.goal = 'Poca manutenzione';
+  const own = entriesOf(data, { q_goal: 'A che cosa serve', architecture: 'Architettura' });
+  const to = (q) => find(own, q).hits.map((h) => h.to);
+  assert.deepEqual(to('un tocco'), ['#/stages/soci/plan']);
+  assert.deepEqual(to('mai un indirizzo'), ['#/stages/soci/plan']);
+  assert.deepEqual(to('manutenzione'), ['#/architecture']);
+  assert.equal(find(own, 'palestra').hits[0].title, 'A che cosa serve');
+});
+
 test('accents, case and underscores do not matter, either way', () => {
   assert.deepEqual(at('PERCHE'), ['#/context']);
   assert.deepEqual(at('perché'), ['#/context']);
