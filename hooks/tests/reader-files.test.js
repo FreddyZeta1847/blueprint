@@ -1,17 +1,23 @@
 /*
  * Tests of the «File» page of the reader and of data/files.json, which says what each file of
  * blueprint/ is: every file the tools write has its line in both languages, what git leaves out is
- * said, each one links to a page that is there, and the tree is the real folder.
+ * said, each one links to a page that is there, and the tree is the real folder. The files shown in
+ * the README too: they are read, and written back the same.
  *
  * Run: node --test hooks/tests/reader-files.test.js
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { write, cleanup } = require('./helpers');
+const fs = require('fs');
+const path = require('path');
+const { makeProject, write, cleanup } = require('./helpers');
 const { makeStore, makeOld, saveNew, DECISION, AREA, PLAN, at } = require('./store.helpers');
 const { pagesOf } = require('./reader.helpers');
 const { save, move } = require('../../store/ops');
 const { GLOBALS, FULL, isLocal } = require('../../store/layout');
+const files = require('../../store/files');
+const { FILES } = require('../../store/schema');
+const { fitting } = require('../../store/rules');
 const { files: KNOWN } = require('../../data/files.json');
 
 test.after(cleanup);
@@ -83,4 +89,22 @@ test('a name is only text, and a project still in Markdown says how to move', ()
   const old = pagesOf(makeOld().dir).draw('files');
   assert.match(old, /blueprint:convert/);
   assert.doesNotMatch(old, /Not a file Blueprint knows/);
+});
+
+test('the files shown in the README are real: they open together, and are written back the same', () => {
+  const readme = fs.readFileSync(path.join(__dirname, '..', '..', 'README.md'), 'utf8').replace(/\r\n/g, '\n');
+  const shown = [...readme.matchAll(/^`([\w./-]+\.json)`\n\n```json\n([^]*?)\n```$/gm)].map(([, rel, text]) => [rel, JSON.parse(text)]);
+  assert.equal(shown.length, (readme.match(/```json/g) || []).length, 'each one says which file it is');
+  const { dir } = makeProject({ vault: null });
+  for (const [rel, value] of shown) {
+    write(at(dir, rel), JSON.stringify(value));
+    assert.deepEqual(fitting(FILES[rel.replace(/^stages\/[^/]+/, 'stages/*')], value), { value, wrong: [] }, `${rel}: only fields that are there`);
+  }
+  const data = files.load(dir);
+  assert.deepEqual(data.broken || [], []);
+  files.save(dir, data);
+  for (const [rel, value] of shown) assert.deepEqual(JSON.parse(fs.readFileSync(at(dir, rel), 'utf8')), value, rel);
+  const types = shown.filter(([rel]) => rel.endsWith('/stage.json')).map(([, s]) => s.type).sort();
+  assert.deepEqual(types, ['delivery', 'discussion', 'implementation', 'quick_task'], 'a stage of every type');
+  for (const name of ['plan.json', 'plan', 'technical-plan', 'tests', 'review']) assert.ok(shown.some(([rel]) => rel === name || rel.endsWith(`/${name}.json`)), name);
 });

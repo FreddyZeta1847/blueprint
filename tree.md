@@ -14,6 +14,7 @@
 │   └── to-md.md
 ├── data/
 │   ├── context-questions.json
+│   ├── files.json
 │   └── loops.json
 ├── hooks/
 │   ├── lib/
@@ -65,6 +66,7 @@
 │   │   ├── marks.ts
 │   │   ├── notes.ts
 │   │   ├── pieces.tsx
+│   │   ├── places.ts
 │   │   ├── plan-data.ts
 │   │   ├── plan-steps.ts
 │   │   ├── plan-view.tsx
@@ -99,14 +101,19 @@
 │   │   ├── plan-guard.test.js
 │   │   ├── reader-build.test.js
 │   │   ├── reader-cli.test.js
+│   │   ├── reader-files.test.js
 │   │   ├── reader-hook.test.js
 │   │   ├── reader-markdown.test.js
 │   │   ├── reader-pages.test.js
 │   │   ├── reader-search.test.js
+│   │   ├── reader.helpers.js
 │   │   ├── skills-agree.test.js
 │   │   ├── step-close.test.js
 │   │   ├── store-convert.test.js
+│   │   ├── store-decisions.test.js
+│   │   ├── store-layout.test.js
 │   │   ├── store-ops.test.js
+│   │   ├── store-tests.test.js
 │   │   ├── store.helpers.js
 │   │   ├── subfolder.test.js
 │   │   └── untrusted.test.js
@@ -187,7 +194,10 @@
 │   ├── cli.js
 │   ├── convert.js
 │   ├── files.js
+│   ├── known.js
 │   ├── labels.js
+│   ├── layout.js
+│   ├── letters.js
 │   ├── missing.js
 │   ├── ops.js
 │   ├── panel.js

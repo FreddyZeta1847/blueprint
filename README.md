@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white" />
 </p>
 
-**Contents:** [Why](#why) · [Install](#install) · [How it works](#how-it-works) · [The panel](#the-panel) · [The page](#the-page) · [Reference](#reference) · [Development](#development)
+**Contents:** [Why](#why) · [Install](#install) · [How it works](#how-it-works) · [The panel](#the-panel) · [The page](#the-page) · [The data](#the-data) · [Reference](#reference) · [Development](#development)
 
 ## Why
 
@@ -42,7 +42,7 @@ The first time Claude saves something, Claude Code asks whether it may use Bluep
 
 **Update:** `claude plugin marketplace update blueprint`, then `claude plugin update blueprint@blueprint`, and restart Claude Code.
 
-**A project begun before version 4** kept everything in Markdown. It still works; `/blueprint:convert` moves it to the new data and keeps the old files.
+**A project begun before version 4** kept everything in Markdown. It still works; `/blueprint:convert` moves it to the [new data](#the-data) and keeps the old files.
 
 ## How it works
 
@@ -83,7 +83,7 @@ No other plugin is needed for any of this: the review uses `/code-review`, which
 | **Architecture** | what is it made of, where does it run? | an element: the site, the server, the database |
 | **Contracts** | what do two parts tell each other? | a contract, with its messages, fields and examples |
 
-Each decision has a title, one clear sentence, the choice, why it won and what was left out. The few that matter most are marked **important**; a hard-to-change one is never decided by Claude alone. When one changes, the old choice stays with it.
+Each decision has a title, one clear sentence, the choice, why it won and what was left out. The few that matter most are marked **important**; a hard-to-change one is never decided by Claude alone. When one changes, the old choice stays with it ([an example](#what-is-inside-file-by-file)). Claude is shown what is already decided, at the opening of a discussion or when it adds a decision elsewhere, and says whether the one of now is new or changes another.
 
 ## The panel
 
@@ -98,7 +98,7 @@ In a project with a plan, a pane opens beside the chat and follows the work:
 
 ## The page
 
-One offline page to read the whole project: the plan, every stage with its phases, the decisions by kind and by stage, a map of what the project is made of, the contracts with their fields and examples, and the path of a request step by step. With search, light and dark. No server, no tokens.
+One offline page to read the whole project: the plan, every stage with its phases, the decisions by kind and by stage, a map of what the project is made of, the contracts with their fields and examples, the path of a request step by step, and what each file of `blueprint/` is. With search, light and dark. No server, no tokens.
 
 **From the panel:** press «Read the files». Nothing to install.
 
@@ -121,6 +121,510 @@ blueprint-reader
 The page is `blueprint/reader/index.html`, in the project and out of git. It is made only where you asked for it, and that consent is kept in `~/.claude/blueprint/reader/`, so a downloaded project cannot give it to itself. While Claude works it is kept up to date, and an open page reloads by itself. If the command is «not recognized», open a new terminal; if it still fails, the folder printed by `npm prefix -g` is missing from your PATH.
 
 **Prefer Markdown?** `/blueprint:to-md` writes readable copies of everything in `blueprint/md/`.
+
+## The data
+
+Everything Blueprint knows about a project is in `blueprint/`, next to the code: small JSON files with fixed fields, one for each kind of thing.
+
+```
+blueprint/
+├── plan.json                   the stages, in order: name, type, state, phase
+├── project/                    what holds for the whole project
+│   ├── context.json            the context card
+│   ├── behaviour.json          what it does: areas and their decisions
+│   ├── architecture.json       what it is made of: elements and their decisions
+│   ├── contracts.json          what the parts tell each other: messages, paths, decisions
+│   ├── analysis.json           the longer texts
+│   ├── notes.json              your notes, stage by stage
+│   └── decisions-history.jsonl what changed, when, and who changed it
+├── stages/
+│   └── 04-the-booking-page/    one folder per stage: its place in the plan, and its name
+│       ├── stage.json          the stage itself, whatever its type
+│       ├── plan.json           how it is built, in plain words
+│       ├── technical-plan.json the same letters and tasks, for who writes the code
+│       ├── tests.json          the test counts, letter by letter (this computer only)
+│       ├── review.json         the problems found, round by round (this computer only)
+│       └── behaviour.json, architecture.json, contracts.json
+│                               copies: the decisions this stage took or changed, as it left them
+├── full-plan.json              every stage with all it holds, in one file (made by itself)
+├── reader/                     the page (this computer only)
+└── archive/                    the files of before, after a conversion
+```
+
+- **A file is there only when it is needed**: a discussion has no build plan, a quick task no test counts.
+- **Each thing is written once.** The copies and `full-plan.json` are made again at every save: they are there to be read, never to be written.
+- **Lost?** The page has a «File» section: the same tree, on your project, with what each file is, who writes it and when it appears.
+
+Claude never opens these files whole: it asks for the piece it needs («the running stage», «the decisions about payments») and saves one thing at a time. That costs fewer tokens than reading documents, and a wrong field is refused before it is written.
+
+| Tool | What it does |
+|---|---|
+| `read` | where the work is, one stage, one decision, one contract, a search, what is still missing |
+| `save` | adds or changes one thing, or a list of the same kind, all or nothing |
+| `move` | takes a stage or a topic to its next phase, and gives back the rules of that phase |
+| `tick` | marks the steps of a plan as done |
+
+They are there only in a project that has a `blueprint/` folder. From a terminal: `node store/cli.js help`, in the plugin's folder.
+
+### What is inside, file by file
+
+One invented project, a gym that takes bookings online. The tools wrote these files, and a test of this repository reads them back.
+
+**The plan** is only the list. All the rest is in the folder of each stage.
+
+`plan.json`
+
+```json
+{
+  "version": 4,
+  "project": "Gym bookings",
+  "stages": [
+    { "id": "rules", "name": "How booking works", "type": "discussion", "status": "done" },
+    {
+      "id": "mockup",
+      "name": "The look of the site",
+      "type": "delivery",
+      "status": "done",
+      "phase": "feedback"
+    },
+    {
+      "id": "sms-cost",
+      "name": "What text messages cost",
+      "type": "quick_task",
+      "status": "done",
+      "phase": "report"
+    },
+    {
+      "id": "booking-page",
+      "name": "The booking page",
+      "type": "implementation",
+      "status": "done",
+      "phase": "integrate"
+    },
+    { "id": "paying", "name": "How members pay", "type": "discussion", "status": "in_progress" }
+  ]
+}
+```
+
+**A stage** has the same record whatever its type: what it is for, when each phase began, how it ended. Then each type has fields of its own.
+
+<details>
+<summary><b>A discussion: the questions, with the options on the table</b></summary>
+
+While it is discussed, a question keeps its options, the one Claude recommends and why. Here it waits for you: `chosen` is still missing. Once you choose, it becomes a decision (below).
+
+`stages/05-how-members-pay/stage.json`
+
+```json
+{
+  "id": "paying",
+  "name": "How members pay",
+  "type": "discussion",
+  "status": "in_progress",
+  "goal": "How a member pays for a class",
+  "opened": "2026-03-13T09:00:00Z",
+  "topics": [
+    {
+      "name": "Paying online",
+      "text": "Whether a class is paid on the site or at the desk",
+      "phase": "convergence",
+      "phases": [
+        { "id": "proposal", "at": "2026-03-13T10:00:00Z" },
+        { "id": "convergence", "at": "2026-03-13T11:00:00Z" }
+      ],
+      "questions": [
+        {
+          "id": "where-paid",
+          "question": "Where does a member pay for a class?",
+          "options": [
+            {
+              "name": "At the desk",
+              "words": "The site books, the desk takes the money, as today",
+              "pros": "nothing to build",
+              "cons": "who does not come does not pay"
+            },
+            {
+              "name": "On the site",
+              "words": "Paid by card while booking",
+              "pros": "no empty places",
+              "cons": "a fee on every payment"
+            }
+          ],
+          "recommended": "On the site",
+          "why": "One class in five is booked and then missed."
+        }
+      ]
+    }
+  ]
+}
+```
+
+</details>
+
+<details>
+<summary><b>An implementation: how to try it, what changes, where it was published</b></summary>
+
+How it is built is not here: it is in the two plans, further down.
+
+`stages/04-the-booking-page/stage.json`
+
+```json
+{
+  "id": "booking-page",
+  "name": "The booking page",
+  "type": "implementation",
+  "status": "done",
+  "phase": "integrate",
+  "goal": "A member books and cancels a class from the phone",
+  "outcome": "Members book and cancel from the phone, with the places left always in sight.",
+  "opened": "2026-03-10T09:00:00Z",
+  "closed": "2026-03-10T18:00:00Z",
+  "phases": [
+    { "id": "clarify", "at": "2026-03-10T11:00:00Z" },
+    { "id": "plan", "at": "2026-03-10T12:00:00Z" },
+    { "id": "build", "at": "2026-03-10T13:00:00Z" },
+    { "id": "test", "at": "2026-03-10T14:00:00Z" },
+    { "id": "review", "at": "2026-03-10T15:00:00Z" },
+    { "id": "first_use", "at": "2026-03-10T16:00:00Z" },
+    { "id": "integrate", "at": "2026-03-10T17:00:00Z" }
+  ],
+  "topics": [{ "name": "Classes", "text": "The list of classes and the booking", "done": true }],
+  "branch": "feat/booking-page",
+  "start": ["npm install", "npm run dev", "Open http://localhost:3000"],
+  "tries": ["Book a class, then cancel it: the place comes back."],
+  "changes": [{ "title": "Booking from the phone", "text": "A member no longer has to call." }],
+  "checks": [
+    {
+      "what": "On the phone the week fits in one screen",
+      "how": "Opened at 390 pixels wide, with seven classes a day",
+      "outcome": "ok"
+    }
+  ],
+  "pull_request": "https://github.com/example/gym/pull/12",
+  "release": { "version": "1.1.0", "at": "https://github.com/example/gym/releases/tag/v1.1.0", "date": "2026-03-12" }
+}
+```
+
+</details>
+
+<details>
+<summary><b>A delivery: who it is for, its pieces, what they said</b></summary>
+
+Each comment says where it went: done at once (`done`), a new stage, a decision, a note, or left out with the reason.
+
+`stages/02-the-look-of-the-site/stage.json`
+
+```json
+{
+  "id": "mockup",
+  "name": "The look of the site",
+  "type": "delivery",
+  "status": "done",
+  "phase": "feedback",
+  "goal": "A look the gym owner approves",
+  "outcome": "The owner chose the light version, with larger numbers.",
+  "opened": "2026-03-03T09:00:00Z",
+  "closed": "2026-03-03T15:00:00Z",
+  "phases": [
+    { "id": "clarify", "at": "2026-03-03T11:00:00Z" },
+    { "id": "prepare", "at": "2026-03-03T12:00:00Z" },
+    { "id": "deliver", "at": "2026-03-03T13:00:00Z" },
+    { "id": "feedback", "at": "2026-03-03T14:00:00Z" }
+  ],
+  "skipped": [{ "id": "rehearse", "reason": "only the owner sees it" }],
+  "tries": ["Book the yoga class of Tuesday: two taps, then a green tick."],
+  "audience": "The owner of the gym",
+  "format": "Three pages to click through",
+  "message": "A class is booked in two taps",
+  "place": "Shown on the owner’s phone",
+  "pieces": [
+    {
+      "name": "List of classes",
+      "words": "Day by day, with the places left",
+      "state": "done",
+      "file": "mockup/classes.html"
+    }
+  ],
+  "comments": [
+    {
+      "text": "The places left are too small",
+      "by": "The owner",
+      "then": "done",
+      "answer": "Made larger, with a colour when three are left."
+    }
+  ]
+}
+```
+
+</details>
+
+<details>
+<summary><b>A quick task: what was checked, and the answer</b></summary>
+
+`stages/03-what-text-messages-cost/stage.json`
+
+```json
+{
+  "id": "sms-cost",
+  "name": "What text messages cost",
+  "type": "quick_task",
+  "status": "done",
+  "phase": "report",
+  "goal": "The price of a reminder by text message",
+  "outcome": "About 4 cents a message: 12 euros a month for the reminders.",
+  "opened": "2026-03-04T09:00:00Z",
+  "closed": "2026-03-04T15:00:00Z",
+  "phases": [
+    { "id": "clarify", "at": "2026-03-04T11:00:00Z" },
+    { "id": "do", "at": "2026-03-04T12:00:00Z" },
+    { "id": "check", "at": "2026-03-04T13:00:00Z" },
+    { "id": "report", "at": "2026-03-04T14:00:00Z" }
+  ],
+  "topics": [{ "name": "Prices", "text": "Three services compared", "done": true }],
+  "checks": [
+    {
+      "what": "The price is the one of the official page",
+      "how": "Opened the three price lists on the day",
+      "outcome": "ok"
+    }
+  ]
+}
+```
+
+</details>
+
+**The plan of an implementation** is in two files with the same letters and tasks, so you read one and who writes the code reads the other.
+
+<details>
+<summary><b>The plan you follow: letters, tasks, steps</b></summary>
+
+Each letter has tests of its own, with a command no other letter has, or says why it has none (`no_tests`). `test_all` runs everything.
+
+`stages/04-the-booking-page/plan.json`
+
+```json
+{
+  "stage": "booking-page",
+  "words": "Members see the classes and book one from the phone.",
+  "letters": [
+    {
+      "id": "A",
+      "title": "The list of classes",
+      "words": "The member sees the classes of the week and the places left.",
+      "tests": [{ "run": "npm test -- classes", "covers": "a full class cannot be booked" }],
+      "done_when": ["on the phone the week fits in one screen"],
+      "tasks": [
+        {
+          "id": "A1",
+          "title": "Classes with their places",
+          "words": "Each class says how many places are left.",
+          "steps": [
+            { "id": "A1.1", "title": "The list of the week", "done": true, "at": "2026-03-10T09:00:00Z" },
+            { "id": "A1.2", "title": "A full class is marked", "done": true, "at": "2026-03-10T10:00:00Z" }
+          ]
+        }
+      ]
+    }
+  ],
+  "test_all": "npm test"
+}
+```
+
+</details>
+
+<details>
+<summary><b>The technical plan: files, names, rules</b></summary>
+
+`stages/04-the-booking-page/technical-plan.json`
+
+```json
+{
+  "stage": "booking-page",
+  "goal": "Book and cancel a class from the phone",
+  "approach": "One page that asks the server for the week, and one address that books.",
+  "decisions": ["cancel-limit"],
+  "rules": ["Every date is in the gym’s own time zone"],
+  "letters": [
+    {
+      "id": "A",
+      "title": "The list of classes",
+      "tasks": [
+        {
+          "id": "A1",
+          "title": "Classes with their places",
+          "files": "create `src/classes.ts`; test `tests/classes.test.ts`",
+          "gives": "`classesOf(week: string): Promise<Class[]>`",
+          "work": [
+            "Test `a full class cannot be booked`: `expect(book(full)).toEqual({ ok: false, reason: \"full\" })`",
+            "Write `book(classId: string): Result` in `src/classes.ts`"
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+</details>
+
+<details>
+<summary><b>The results: tests and review</b></summary>
+
+The counts are kept by letter, and so are the problems found: a red letter says which part of the plan is not ready. The panel writes the counts by itself when it can read them (`seen`); otherwise Claude does (`told`).
+
+`stages/04-the-booking-page/tests.json`
+
+```json
+{
+  "stage": "booking-page",
+  "v": 1,
+  "groups": {
+    "A": { "passed": 6, "total": 6, "failed": [], "source": "told", "at": "2026-03-10T09:00:00Z" },
+    "all": { "passed": 31, "total": 31, "failed": [], "source": "told", "at": "2026-03-10T10:00:00Z" }
+  }
+}
+```
+
+`stages/04-the-booking-page/review.json`
+
+```json
+{
+  "stage": "booking-page",
+  "v": 1,
+  "round": 1,
+  "foundAt": "2026-03-10T09:00:00Z",
+  "tools": ["code-review"],
+  "findings": [
+    {
+      "id": "f1",
+      "tool": "code-review",
+      "severity": "high",
+      "text": "Two people who book the last place together both get it.",
+      "status": "fixed",
+      "letter": "A",
+      "fix": "The place is taken and counted in one step."
+    }
+  ]
+}
+```
+
+</details>
+
+**A decision** is one record that keeps its name for good. When it changes, the old choice stays inside, with the stage that changed it and why.
+
+<details>
+<summary><b>The decision today, for the whole project</b></summary>
+
+The title is the subject («Cancelling a booking»), never the answer: it is still right after the change.
+
+`project/behaviour.json`
+
+```json
+{
+  "areas": [{ "id": "bookings", "name": "Bookings", "words": "How a class is booked, moved and cancelled." }],
+  "decisions": [
+    {
+      "id": "cancel-limit",
+      "type": "behaviour",
+      "about": "bookings",
+      "question": "Until when can a booking be cancelled?",
+      "title": "Cancelling a booking",
+      "short": "A booking can be cancelled until eight in the evening of the day before.",
+      "more": "The place goes to the first person on the waiting list. Later than that, the class counts as used.",
+      "choice": "The evening before",
+      "why": "The place goes to the first on the waiting list, who needs the evening to know.",
+      "rejected": [{ "what": "Two hours before", "why": "nobody fills a place freed so late" }],
+      "by": "user",
+      "date": "2026-03-10",
+      "stage": "rules",
+      "topic": "Cancelling",
+      "changes": [
+        {
+          "stage": "booking-page",
+          "topic": "Classes",
+          "date": "2026-03-10",
+          "by": "user",
+          "before": "Two hours before",
+          "before_by": "user",
+          "before_date": "2026-03-02",
+          "before_why": "It is a small gym: a phone call fills the place.",
+          "before_words": "A booking can be cancelled up to two hours before the class. After that, the member calls the gym.",
+          "before_rejected": [{ "what": "The evening before", "why": "too strict for a small gym" }],
+          "why": "With a waiting list, a place freed two hours before stays empty"
+        }
+      ],
+      "hard": false
+    }
+  ]
+}
+```
+
+</details>
+
+<details>
+<summary><b>The same decision, in the two stages that touched it</b></summary>
+
+The stage that took it keeps what was chosen then, and says where it changed.
+
+`stages/01-how-booking-works/behaviour.json`
+
+```json
+{
+  "stage": "rules",
+  "copy_of": "project/behaviour.json",
+  "decisions": [
+    {
+      "id": "cancel-limit",
+      "event": "new",
+      "about": "bookings",
+      "question": "Until when can a booking be cancelled?",
+      "title": "Cancelling a booking",
+      "choice": "Two hours before",
+      "why": "It is a small gym: a phone call fills the place.",
+      "rejected": [{ "what": "The evening before", "why": "too strict for a small gym" }],
+      "by": "user",
+      "date": "2026-03-02",
+      "topic": "Cancelling",
+      "words": "A booking can be cancelled up to two hours before the class. After that, the member calls the gym.",
+      "changed_later_in": "booking-page"
+    }
+  ]
+}
+```
+
+The stage that changed it says what it was before.
+
+`stages/04-the-booking-page/behaviour.json`
+
+```json
+{
+  "stage": "booking-page",
+  "copy_of": "project/behaviour.json",
+  "decisions": [
+    {
+      "id": "cancel-limit",
+      "event": "changed",
+      "about": "bookings",
+      "question": "Until when can a booking be cancelled?",
+      "title": "Cancelling a booking",
+      "short": "A booking can be cancelled until eight in the evening of the day before.",
+      "more": "The place goes to the first person on the waiting list. Later than that, the class counts as used.",
+      "choice": "The evening before",
+      "why": "The place goes to the first on the waiting list, who needs the evening to know.",
+      "rejected": [{ "what": "Two hours before", "why": "nobody fills a place freed so late" }],
+      "by": "user",
+      "date": "2026-03-10",
+      "topic": "Classes",
+      "before": "Two hours before",
+      "before_stage": "rules",
+      "because": "With a waiting list, a place freed two hours before stays empty",
+      "hard": false
+    }
+  ]
+}
+```
+
+</details>
 
 ## Reference
 
@@ -169,40 +673,6 @@ The loops are in `data/loops.json`: which phases a stage goes through and what e
 </details>
 
 <details>
-<summary><b>The files in your project</b></summary>
-
-```
-blueprint/
-├── context.json        the context card
-├── plan.json           the stages, in order
-├── stages/             one file per stage: goal, topics, phases, how it ended
-├── plans/              the plan of each implementation stage, down to the single step
-├── decisions.json      the decisions and the areas they belong to
-├── architecture.json   what the project is made of
-├── contracts.json      what the parts tell each other, and the paths of a request
-├── documents/          the longer texts
-├── notes.json          your notes per stage
-├── history.jsonl       what changed, and when
-├── checks/             test counts (local only)
-├── reviews/            review findings, round by round (local only)
-├── reader/             the page (local only)
-└── archive/            the old Markdown files, after a conversion
-```
-
-Claude never opens these files whole: it asks for the piece it needs («the running stage», «the decisions about payments») and saves one thing at a time. That costs fewer tokens than reading documents, and a wrong field is refused before it is written.
-
-| Tool | What it does |
-|---|---|
-| `read` | where the work is, one stage, one decision, one contract, a search, what is still missing |
-| `save` | adds or changes one thing, or a list of the same kind, all or nothing |
-| `move` | takes a stage or a topic to its next phase, and gives back the rules of that phase |
-| `tick` | marks the steps of a plan as done |
-
-They are there only in a project that has a `blueprint/` folder. From a terminal: `node store/cli.js help`, in the plugin's folder.
-
-</details>
-
-<details>
 <summary><b>Hooks</b></summary>
 
 | Hook | When | What it guarantees |
@@ -212,7 +682,7 @@ They are there only in a project that has a `blueprint/` folder. From a terminal
 | `file-watcher` | after a write | the page is made again; in a Markdown project, the decisions are indexed and checked |
 | `step-close` | end of a turn | a draft card, a finished phase, a changed decision: each asked once |
 
-What is always refused, by the tools and by the hooks: a phase skipped, a stage that leaves build with a step still open, a finished stage changed without asking you, a hard-to-change decision taken by Claude alone.
+What is always refused, by the tools and by the hooks: a phase skipped, a stage that leaves build with a step still open, tests with a letter not run, a review not written, a trial run with nothing tried;  a finished stage changed without asking you, a hard-to-change decision taken by Claude alone.
 
 </details>
 
