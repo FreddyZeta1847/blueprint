@@ -24,7 +24,7 @@ function place() {
   try { const [page = '', ...parts] = path.split('/').map(decodeURIComponent); return { page, parts, asked }; } catch { return { page: 'lost', parts: [], asked: '' }; }
 }
 const HAS_SECTIONS = ['stages', 'documents']; // their third part is a place in the page
-const isMap = (page) => page === 'contracts' || page === 'paths';
+const isMap = (page) => CONTRACTS.length > 0 && (page === 'contracts' || page === 'paths');
 
 function frame(p) {
   const side = p.side && p.side.length > 2 ? `<aside class="on-page"><h3>${esc(w('onPage'))}</h3><ul>${p.side.map((x) => `<li><a href="#${esc(x.id)}" data-to="${esc(x.id)}">${esc(x.title)}</a></li>`).join('')}</ul></aside>` : '';

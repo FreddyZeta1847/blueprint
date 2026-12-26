@@ -281,7 +281,6 @@ async function drawContracts(place, [kind, id]) {
   sheet.scrollTop = 0;
   $('.bench', place).classList.toggle('shown', isShown);
   const drawing = $('.drawing', place);
-  if (!CONTRACTS.length) { drawing.innerHTML = empty('noContracts'); return; }
   const room = { w: drawing.clientWidth, h: Math.max(480, innerHeight - drawing.getBoundingClientRect().top - scrollY - 24) };
   const svgHtml = story ? drawPath(story, room) : await drawMap(room, selected && selected.id);
   if (svgHtml) drawing.innerHTML = svgHtml;

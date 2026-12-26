@@ -41,7 +41,7 @@ function overview() {
   const kinds = Object.keys(PLACES).map((k) => [w(`kind_${k}`), link(url('decisions', k), String(DECISIONS.filter((d) => d.type === k && !d.retired).length))]);
   const stageRow = (s) => `<li>${link(url('stages', s.id), esc(s.name))}<span>${inline(stageMore(s.id).goal || ((stageMore(s.id).topics || [])[0] || {}).text || '')}</span></li>`;
   const html = `<h1>${esc(DATA.project)}</h1>${goal ? `<div class="lead">${text(upper(goal.text))}</div>` : ''}
-    ${STAGES.length ? `${strip()}<p class="under">${esc(w('stagesDone', { done: STAGES.filter(isDone).length, all: STAGES.length }))}</p>` : empty('noPlan')}
+    ${STAGES.length ? `${strip()}<p class="under">${esc(STAGES.filter(isDone).length === 1 ? w('oneStageDone', { all: STAGES.length }) : w('stagesDone', { done: STAGES.filter(isDone).length, all: STAGES.length }))}</p>` : empty('noPlan')}
     <div class="two"><div>
       ${now.map((s) => `<h2>${link(url('stages', s.id), esc(s.name))}</h2><p class="under">${esc(w(`type_${s.type}`))}</p>${phaseLine(s)}${nowBox(s, true)}`).join('')}
       ${next.length ? `<h2>${esc(w('next'))}</h2><ul class="ways">${next.map(stageRow).join('')}</ul>` : ''}
@@ -299,7 +299,10 @@ function documents([id]) {
 
 const lostPage = () => ({ title: w('lost'), html: `<h1>${esc(w('lost'))}</h1><p class="lead">${esc(w('lostWords'))}</p>` });
 
-const VIEWS = { '': overview, stages, decisions, decision, history, architecture, context, documents };
+/** With contracts the map takes this page over (drawContracts). */
+const contracts = () => ({ title: L('contracts'), html: `<h1>${esc(L('contracts'))}</h1>${empty('noContracts')}` });
+
+const VIEWS = { '': overview, stages, decisions, decision, history, architecture, contracts, paths: contracts, context, documents };
 /** The entries of the bar at the top, and the pages that light each one. */
 const MENU = [['', 'overview'], ['stages', 'stages'], ['decisions', 'decisions'], ['architecture', 'architecture'], ['contracts', 'contracts'], ['context', 'context'], ['documents', 'documents']];
 const UNDER = { decision: 'decisions', history: 'decisions', paths: 'contracts' };
