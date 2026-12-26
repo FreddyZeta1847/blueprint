@@ -13,8 +13,9 @@ import { readChecks, type GroupResult } from './checks'
 
 type Group = { name: string; covers: string; hasTest: boolean; r?: GroupResult }
 
-/** The plan's letters with their counts, then the counts of letters the plan no longer names. */
-function groupsOf(stage: StageModel, results: Record<string, GroupResult>): Group[] {
+/** The plan's letters with their counts, then the counts of letters the plan no longer names. No test run is no result. */
+function groupsOf(stage: StageModel, all: Record<string, GroupResult>): Group[] {
+  const results = Object.fromEntries(Object.entries(all).filter(([, r]) => r.total > 0))
   const letters = readSteps(stage).map(s => ({
     name: groupKey(s), covers: s.tests.map(t => t.covers).filter(Boolean).join(' · '), hasTest: s.tests.some(t => t.run), r: results[groupKey(s)],
   }))

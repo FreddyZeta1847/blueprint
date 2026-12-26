@@ -5,7 +5,7 @@
  * Run: claude plugin test .   (from the repository root)
  */
 import { expect, test } from 'claude-code/testing'
-import { holding, NOW, openPane, planJson, project, sessionsWorld } from './harness'
+import { holding, NOW, openPane, planJson, project, sessionsWorld, twoParts, withStage } from './harness'
 
 const AT = '2026-11-16T09:00:00.000Z'
 const RED = JSON.stringify({ v: 1, groups: { 'A. Corsi': { passed: 2, total: 3, failed: ['x'], source: 'seen', at: AT } } })
@@ -51,5 +51,11 @@ test('a child stopped for more than ten minutes, seen from another phase', async
   const old = { ...JSON.parse(world.files![file]!), updatedAt: new Date(NOW - 25 * 60_000).toISOString() }
   const { ui, has } = await openPane($, on, { ...world, files: { ...world.files, 'blueprint/plan.json': planJson({ phase: 'test' }), [file]: JSON.stringify(old) } })
   expect(await has(/^✕ .*è ferma da 25 min$/)).toEqual([true])
+  await ui.unmount()
+})
+
+test('a red count of a letter the plan has renamed is no signal', async ($, on) => {
+  const { ui } = await openPane($, on, holding(withStage({}, { parts: ['Area admin', 'Area clienti'] }, twoParts()), { 'blueprint/checks/fb--main.json': RED.replace('A. Corsi', 'A. Lezioni') }))
+  expect(await ui.find({ key: 'signals' })).toBeUndefined()
   await ui.unmount()
 })

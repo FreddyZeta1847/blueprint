@@ -13,6 +13,9 @@ const CONTEXT = 'clarify'
 /** The phases of a stage type as people see them: without the context check. */
 export const phasesOf = (loops: Loops, type: string): LoopPhase[] => (loops[type]?.phases ?? []).filter(p => p.id !== CONTEXT)
 
+/** A stage that is over closed its topics, but for the ones it postponed. */
+export const isTopicDone = (stage: { status: string }, t: TopicModel) => t.done || (stage.status === 'done' && !t.postponed)
+
 type Rail = StageModel['phases']
 
 /**

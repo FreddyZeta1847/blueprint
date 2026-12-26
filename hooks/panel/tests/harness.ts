@@ -16,7 +16,7 @@ export const MAIN = 'C:/proj'
 export const LOOP_TYPES: Project['loops'] = {
   discussion: { cycle: 'per_step', phases: [{ id: 'clarify' }, { id: 'proposal' }, { id: 'convergence', user: true }, { id: 'decision' }, { id: 'recap' }] },
   implementation: { cycle: 'per_stage', phases: [{ id: 'clarify' }, { id: 'plan', user: true }, { id: 'build' }, { id: 'test' }, { id: 'review' }, { id: 'first_use', optional: true }, { id: 'integrate', user: true }] },
-  delivery: { cycle: 'per_stage', phases: [{ id: 'clarify' }, { id: 'prepare' }, { id: 'rehearse', optional: true }, { id: 'deliver', user: true }, { id: 'feedback', user: true }] },
+  delivery: { cycle: 'per_stage', phases: [{ id: 'clarify' }, { id: 'prepare' }, { id: 'rehearse', user: true, optional: true }, { id: 'deliver', user: true }, { id: 'feedback' }] },
   quick_task: { cycle: 'per_stage', phases: [{ id: 'clarify' }, { id: 'do' }, { id: 'check' }, { id: 'report' }] },
 }
 
@@ -102,6 +102,8 @@ export type World = {
   toolOut?: Record<string, string>
   /** a Bash / PowerShell command that ends with an error: the text the model reads, by the command */
   toolErr?: Record<string, string>
+  /** a prompt the mod submits is refused */
+  isDeaf?: boolean
 }
 
 export type Seen = {
@@ -228,7 +230,7 @@ export function engine(on: any, world: World = {}): Seen {
     if (e.tool === 'Bash' || e.tool === 'PowerShell') return { result: { stdout: world.toolOut?.[e.command] ?? '', stderr: '', interrupted: false } }
     return { result: {} }
   })
-  on('prompt.submit', (_: any, e: any) => { seen.prompts.push(e.text); return { text: e.text } })
+  on('prompt.submit', (_: any, e: any) => { if (world.isDeaf) throw new Error('no session'); seen.prompts.push(e.text); return { text: e.text } })
   // where the session works: the folder it started in, or the one the test moves it to
   on('session.cwd', () => ({ value: seen.cwd }))
   on('session.start', (_: any, e: any) => { seen.cwd = e.cwd ?? seen.cwd; return { cwd: e.cwd } })

@@ -78,3 +78,19 @@ test('the decisions are in the last two phases only', async ($, on) => {
   expect(await has(/^Decisioni$/, /^Di che cosa parlano$/)).toEqual([true, true])
   await ui.unmount()
 })
+
+test('a choice that does not leave gives its button back, and says so', async ($, on) => {
+  const { seen, ui, has } = await openPane($, on, { ...holding(talk('convergence')), isDeaf: true })
+  await ui.press({ key: 'pick:fb:archivio:Un file' })
+  expect(seen.toasts).toEqual(['Non è partito: riprova, o scrivilo in chat.'])
+  expect(await has(/^mandata a Claude$/)).toEqual([false])
+  expect(await ui.find({ key: 'pick:fb:archivio:Un file' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a finished discussion does not count the topic it postponed among the settled ones', async ($, on) => {
+  const { ui, has } = await openPane($, on, holding(withStage({ type: 'discussion', phase: undefined, status: 'done' }, { topics: [{ name: 'Tabelle', done: true, phase: 'recap' }, { name: 'Stampe', postponed: 'Serve un preventivo.' }] })))
+  await ui.press({ key: 'stage:fb' })
+  expect(await has(/^1 di 2$/, /^2 di 2$/)).toEqual([true, false])
+  await ui.unmount()
+})

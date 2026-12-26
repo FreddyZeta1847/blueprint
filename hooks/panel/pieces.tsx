@@ -75,7 +75,7 @@ export function Section(ctx: ViewCtx, title: string, count: string, rows: unknow
   return shown.length === 0 ? null : <ctx.el.Box flexDirection="column">{Heading(ctx, title, count)}{shown}</ctx.el.Box>
 }
 
-export function Sign(ctx: ViewCtx, mark: Mark) {
+function Sign(ctx: ViewCtx, mark: Mark) {
   const { Box, Svg } = ctx.el
   return <Box width={3} flexShrink={0}><Svg source={signSvg(mark)} alt={GLYPH[mark]} width={18} height={20} /></Box>
 }

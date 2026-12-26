@@ -51,6 +51,7 @@ let summary: SessionsSummary = { kids: 0, blocked: [] }
 type Drawn = { columns: number; text: string }
 const drawn = new Map<string, Drawn>()
 
+const reasonOf = (e: unknown) => String((e as any)?.message ?? e).split('\n')[0]!.slice(0, 160)
 const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '')
 
 // The app starts spare sessions in ~/.claude/spares/… and moves them to the real folder later:
@@ -91,7 +92,7 @@ async function readAgain($: any, dir: string): Promise<void> {
     const plan = planOf(project, summary)
     if (plan || broken.length === 0) lastPlan = plan
   } catch (e) {
-    trouble = tr(lang, 'dataUnreadable', { why: String((e as any)?.message ?? e).split('\n')[0]!.slice(0, 160) })
+    trouble = tr(lang, 'dataUnreadable', { why: reasonOf(e) })
   }
 }
 
@@ -177,6 +178,15 @@ function noted(notes: string[], el?: any): any {
   return Object.fromEntries(['Box', 'Text', 'Svg', 'Button', 'Input', 'Link'].map(name => [name, tag(name)]))
 }
 
+/** The open view; one that cannot be drawn says why, and the tabs stay: another view may work. */
+async function openView($: any, ctx: ViewCtx, plan: PlanModel, which: PanelView): Promise<any> {
+  try {
+    return which === 'sessioni' ? await renderSessionsView($, ctx, plan) : which === 'legenda' ? renderLegendView(ctx) : await renderPlanView($, ctx, plan)
+  } catch (e) {
+    return <ctx.el.Text wrap="wrap" color={C.amber}>{tr(lang, 'viewFailed', { why: reasonOf(e) })}</ctx.el.Text>
+  }
+}
+
 /** The whole pane: header, tabs and the open view. */
 async function drawPane($: any, surface: string, el: any, columns: number, options: any): Promise<any> {
   const { Box, Text, Button } = el
@@ -205,9 +215,7 @@ async function drawPane($: any, surface: string, el: any, columns: number, optio
         <Button key="tab:legenda" hotkey="l" variant={current === 'legenda' ? 'primary' : 'secondary'} dimColor={current !== 'legenda'} onPress={choose('legenda')}>{tr(lang, 'legenda')}</Button>
       </Box>
       {ReaderButton($, ctx)}
-      {current === 'sessioni' ? await renderSessionsView($, ctx, lastPlan)
-        : current === 'legenda' ? renderLegendView(ctx)
-        : await renderPlanView($, ctx, lastPlan)}
+      {await openView($, ctx, lastPlan, current)}
     </Box>
   )
 }

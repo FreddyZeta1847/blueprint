@@ -40,10 +40,12 @@ async function OwnPhase($: any, ctx: ViewCtx, stage: StageModel, id: string, isN
 
 /** What the phase looked at says; a stage nobody opened yet says what it is about. */
 async function PhaseContent($: any, ctx: ViewCtx, stage: StageModel, at: number, isChosen: boolean) {
-  const id = stage.phases[at]?.id
+  const phase = stage.phases[at]
+  const id = phase?.id
+  const why = phase?.state === 'skipped' ? (stage.more.skipped ?? []).find(s => s.id === id)?.reason : ''
   const isWaiting = stage.status === 'todo' || stage.status === 'postponed'
   // a type with no known loop has no phases
-  const own = !id || (isWaiting && !isChosen) ? Ahead(ctx, stage) : await OwnPhase($, ctx, stage, id, stage.status === 'in_progress' && at === liveIndex(stage))
+  const own = !id || (isWaiting && !isChosen) ? Ahead(ctx, stage) : why ? Dim(ctx, tr(ctx.lang, 'skippedWhy', { why })) : await OwnPhase($, ctx, stage, id, stage.status === 'in_progress' && at === liveIndex(stage))
   const groups = stageDecisions(ctx.data, stage)
   if (stage.type !== 'discussion') return [own, DecisionsAside($, ctx, stage, groups)]
   if (id !== 'decision' && id !== 'recap') return own
@@ -184,7 +186,7 @@ async function NoteLines($: any, ctx: ViewCtx, stage: StageModel, notes: Note[])
     await $.ui.toast(tr(ctx.lang, result === null ? 'noteNotSaved' : result === 'changed' ? 'noteChanged' : text === null ? 'noteDeleted' : 'noteEdited'))
   }
   return notes.flatMap((n, i) => {
-    if (n.stage !== stage.id) return []
+    if (n?.stage !== stage.id || typeof n.text !== 'string') return [] // the place in the file counts them all
     const id = `${stage.id}:${i}`
     if (open === id) return [<Input key={`note-text:${id}`} value={n.text} autoFocus onSubmit={(value: string) => change(i, n.text, value)} />]
     return [

@@ -115,7 +115,7 @@ const same = (text: string) => plain(text).toLowerCase().replace(/[\s.]+$/, '')
 const MARKS: Record<Check['outcome'], Mark> = { ok: 'ok', failed: 'fail', not_tried: 'untried' }
 
 /** Every «done when» line of the plan with its check, then the checks the plan did not name. */
-export function checksOf(stage: StageModel): { what: string; check?: Check }[] {
+function checksOf(stage: StageModel): { what: string; check?: Check }[] {
   const checks = stage.more.checks ?? []
   const wanted = readSteps(stage).flatMap(s => s.doneWhen)
   const named = new Set(wanted.map(same))
@@ -155,7 +155,7 @@ async function checksLine($: any, ctx: ViewCtx, stage: StageModel): Promise<stri
 export const isWeb = (at: string | undefined): at is string => /^https:\/\/\S+$/.test(at ?? '')
 
 /** What is different for the person who uses it: every line is there, so each has its tick. */
-export function Changes(ctx: ViewCtx, stage: StageModel) {
+function Changes(ctx: ViewCtx, stage: StageModel) {
   return Section(ctx, tr(ctx.lang, 'whatChanges'), '', (stage.more.changes ?? []).map(c => Row(ctx, 'ok', c.title, c.text)))
 }
 

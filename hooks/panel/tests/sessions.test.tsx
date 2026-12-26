@@ -26,6 +26,7 @@ const status = (wt: string, sid: string, extra: Record<string, unknown> = {}) =>
 function fake(main: string, files: Record<string, string>, agents: unknown[], clock = { now: NOW }) {
   const runs = { count: 0 }
   const $ = {
+    plugin: { root: 'C:/plugin' },
     clock: { now: async () => clock.now },
     fs: {
       list: async (dir: string) => {

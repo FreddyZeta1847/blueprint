@@ -69,8 +69,10 @@ test('findRepo: a .git folder is the main checkout, a .git file is a worktree', 
 /** A stand-in for the mod's $ with a blueprint/ folder and the engine's command, counted. */
 function folder(files: Record<string, number>, answer: () => { exitCode?: number; stdout?: string; stderr?: string; isStdoutTruncated?: boolean }) {
   const runs: string[][] = []
+  const clock = { now: 0 }
   const $: any = {
     plugin: { root: 'C:/plugin' },
+    clock: { now: async () => clock.now },
     fs: { list: async (dir: string) => {
       const below = Object.keys(files).filter(f => f.startsWith(`${dir}/`)).map(f => f.slice(dir.length + 1))
       if (below.length === 0) throw new Error('ENOENT')
@@ -79,7 +81,7 @@ function folder(files: Record<string, number>, answer: () => { exitCode?: number
     } },
     process: { run: async (argv: string[]) => { runs.push(argv); return { exitCode: 0, stdout: JSON.stringify(project()), stderr: '', ...answer() } } },
   }
-  return { $, runs }
+  return { $, runs, clock }
 }
 
 test('the data are read again only when a file they come from changed', async () => {
@@ -96,16 +98,22 @@ test('the data are read again only when a file they come from changed', async ()
   expect(runs[0]).toEqual(['node', 'C:/plugin/store/cli.js', 'panel', '--project', 'C:/p1'])
 })
 
-test('no blueprint/ folder: nothing is run; an engine that fails throws, and is asked again at the next look', async () => {
+test('no blueprint/ folder: nothing is run; an engine that fails throws, and is asked again after a minute or when a file changes', async () => {
   const none = folder({}, () => ({}))
   expect(await loadProject(none.$, 'C:/p2')).toBeNull()
   expect(none.runs).toEqual([])
   let answer: object = { exitCode: 1, stderr: 'broken\n' }
-  const { $, runs } = folder({ 'C:/p3/blueprint/plan.json': 1 }, () => answer)
+  const files = { 'C:/p3/blueprint/plan.json': 1 }
+  const { $, runs, clock } = folder(files, () => answer)
   await expect(loadProject($, 'C:/p3')).rejects.toThrow('broken')
+  clock.now = 5_000
+  await expect(loadProject($, 'C:/p3')).rejects.toThrow('broken')
+  expect(runs.length).toBe(1) // a project that cannot be read does not start a program every five seconds
   answer = { isStdoutTruncated: true }
+  files['C:/p3/blueprint/plan.json'] = 2
   await expect(loadProject($, 'C:/p3')).rejects.toThrow('too much data')
   answer = {}
+  clock.now = 65_000
   expect((await loadProject($, 'C:/p3'))?.plan?.project).toBe('sito-parrucchiere')
   expect(runs.length).toBe(3)
 })
@@ -173,4 +181,23 @@ test('the children belong to the running stage built in parallel; of two, to the
   }
   for (const phase of ['build', 'test', 'review']) expect(indexOf('integrate', phase)).toBe(1)
   expect([indexOf('first_use', 'build'), indexOf('build', 'build'), indexOf('integrate', 'integrate'), indexOf('integrate', 'plan')]).toEqual([1, 0, 0, 0])
+})
+
+test('a file that cannot be read is looked at too, and so are the decisions kept beside blueprint/', async () => {
+  let broken = ['blueprint/reviews/fb.json']
+  const files: Record<string, number> = { 'C:/p4/blueprint/plan.json': 1, 'C:/p4/blueprint/reviews/fb.json': 1, 'C:/p4/vault-x/a.md': 1 }
+  const { $, runs } = folder(files, () => ({ stdout: JSON.stringify({ ...project(), broken }) }))
+  const read = async () => (await loadProject($, 'C:/p4'))!.broken.length
+  expect([await read(), await read()]).toEqual([1, 1])
+  broken = []
+  files['C:/p4/blueprint/reviews/fb.json'] = 2 // mended: the line that says so must go
+  expect(await read()).toBe(0)
+  await read()
+  const before = runs.length
+  files['C:/p4/blueprint/reviews/fb.json'] = 3
+  await read()
+  expect(runs.length).toBe(before) // nothing broken: the reviews are read by the panel itself
+  files['C:/p4/vault-x/a.md'] = 2
+  await read()
+  expect(runs.length).toBe(before + 1)
 })

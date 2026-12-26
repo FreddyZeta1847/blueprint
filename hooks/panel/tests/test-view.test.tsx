@@ -50,3 +50,9 @@ test('a count of a letter the plan no longer has is still shown; a hand-written 
   expect(await has(/Z\. Vecchia$/, /^2 di 3 \*$/, /^Non passa: \?$/)).toEqual([true, true, true])
   await ui.unmount()
 })
+
+test('a run with no test in it is not a green one', async ($, on) => {
+  const { ui, has } = await openPane($, on, testing({ 'blueprint/checks/fb--main.json': counts({ 'A. Corsi': r(0, 0, '09:50'), 'C. Calendario': r(4, 4, '09:50') }) }))
+  expect(await has(/^La prova passa$|^Tutte le 4 prove passano$/, /^0 di 0/, /^– A\. Corsi$|A\. Corsi$/)).toEqual([true, false, true])
+  await ui.unmount()
+})

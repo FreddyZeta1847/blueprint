@@ -11,6 +11,7 @@ import type { PhaseState, StageModel, TopicModel, ViewCtx } from './types'
 import type { Option, Question } from './project'
 import { C, GLYPH, sized, topicRailSvg } from './marks'
 import { Dim, Facts, Notice, Section, asShown, hasSvg, plain } from './pieces'
+import { isTopicDone } from './plan-data'
 import { tr } from './text'
 import { Outcome } from './build-view'
 
@@ -20,10 +21,16 @@ const asked = atom({ plugin: 'blueprint', key: 'asked' } as const, {} as Record<
 type Ask = { key: string; pressed?: string; topic: string; question: string }
 
 function send($: any, ctx: ViewCtx, ask: Ask, option: string) {
+  const press = (value: string) => update($, asked, all => ({ ...all, [ask.key]: value }))
   return async () => {
-    await update($, asked, all => ({ ...all, [ask.key]: option }))
-    await $.prompt.submit({ text: tr(ctx.lang, option ? 'pickPrompt' : 'talkPrompt', { topic: asShown(ask.topic), q: asShown(ask.question), o: asShown(option) }) })
-    await $.ui.toast(tr(ctx.lang, 'sentToClaude'))
+    await press(option)
+    try {
+      await $.prompt.submit({ text: tr(ctx.lang, option ? 'pickPrompt' : 'talkPrompt', { topic: asShown(ask.topic), q: asShown(ask.question), o: asShown(option) }) })
+      await $.ui.toast(tr(ctx.lang, 'sentToClaude'))
+    } catch {
+      await press(ask.pressed ?? '') // Claude never got it: the button comes back
+      await $.ui.toast(tr(ctx.lang, 'notSent'))
+    }
   }
 }
 
@@ -68,11 +75,11 @@ function QuestionRows($: any, ctx: ViewCtx, stage: StageModel, topic: TopicModel
 function Topics(ctx: ViewCtx, stage: StageModel) {
   const { Box, Text, Svg } = ctx.el
   const rail = (t: TopicModel): PhaseState[] => {
-    if (t.done || stage.status === 'done') return stage.phases.map(() => (t.postponed ? 'skipped' : 'done'))
+    if (t.done || stage.status === 'done') return stage.phases.map(() => (isTopicDone(stage, t) ? 'done' : 'skipped'))
     const reached = stage.phases.findIndex(p => p.id === t.phase)
     return stage.phases.map((p, i) => (i < reached ? 'done' : i === reached ? (p.user ? 'stopped' : 'running') : 'todo'))
   }
-  const done = stage.topics.filter(t => t.done || stage.status === 'done').length
+  const done = stage.topics.filter(t => isTopicDone(stage, t)).length
   return Section(ctx, tr(ctx.lang, 'topics'), tr(ctx.lang, 'ofAll', { n: done, m: stage.topics.length }), stage.topics.map((t, i) => {
     const alt = rail(t).map(s => GLYPH[s]).join('')
     return (

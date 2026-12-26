@@ -5,7 +5,7 @@
  * Run: claude plugin test .   (from the repository root)
  */
 import { expect, test } from 'claude-code/testing'
-import { engine, holding, MAIN, planJson } from './harness'
+import { defaultFiles, engine, holding, MAIN, PANE, planJson } from './harness'
 
 test('a child session (worktree) shows nothing: no pane, no status line', async ($, on) => {
   const seen = engine(on, { gitFile: `gitdir: ${MAIN}/.git/worktrees/area-admin\n` })
@@ -72,4 +72,23 @@ test('the simulated first use sends no push: only publishing calls the user (3.6
   const seen = engine(on, holding(planJson({ phase: 'first_use' })))
   await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
   expect(seen.pushes).toEqual([])
+})
+
+test('a view that cannot be drawn says why, and the tabs still work; notes out of place are left out', async ($, on) => {
+  const p = JSON.parse(planJson())
+  p.plans.fb = { letters: [null] } // no file the store lets through looks like this
+  const seen = engine(on, { files: { ...defaultFiles(), 'blueprint/plan.json': JSON.stringify(p) } })
+  await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount(PANE('desktop'))
+  expect(await ui.find({ text: /^Questa vista non si può mostrare: / })).toBeDefined()
+  await ui.press({ key: 'tab:legenda' })
+  expect(await ui.find({ text: /^Le tappe e le loro fasi$/ })).toBeDefined()
+  await ui.press({ key: 'tab:piano' })
+  seen.files['blueprint/plan.json'] = planJson()
+  seen.files['blueprint/notes.json'] = '{"notes":[null,{"stage":"fb","text":3},{"stage":"fb","text":"Buona"}]}'
+  await seen.clock.advance(5000)
+  expect(await ui.find({ text: /^• Buona$/ })).toBeDefined()
+  await ui.press({ key: 'note-del:fb:2' })
+  expect(JSON.parse(seen.files['blueprint/notes.json']!).notes.length).toBe(2)
+  await ui.unmount()
 })

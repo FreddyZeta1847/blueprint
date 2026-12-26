@@ -242,7 +242,7 @@ test('Legenda: every stage type with its phases, read from the loops, and how Se
     expect(await ui.find({ text: /^Le tappe e le loro fasi$/ })).toBeDefined()
     for (const type of ['discussione', 'implementazione', 'consegna', 'attività breve']) expect(await ui.find({ text: new RegExp(`^${type} — `) })).toBeDefined()
     expect(await ui.find({ text: /2\. scelta · tocca a te — / })).toBeDefined() // a phase that needs the user, read from the loops
-    expect(await ui.find({ text: /2\. prova generale · facoltativa — / })).toBeDefined() // an optional one (in the test's loops it does not need the user)
+    expect(await ui.find({ text: /2\. prova generale · tocca a te · facoltativa — / })).toBeDefined() // an optional one
     expect(await ui.find({ text: /contesto —/ })).toBeUndefined() // Claude's own: the panel does not show it
     expect(await ui.find({ text: /Come funziona Sessioni/ })).toBeDefined()
     await ui.press({ key: 'tab:piano' })

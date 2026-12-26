@@ -9,7 +9,7 @@ export type Test = { run?: string; covers?: string }
 export type Step = { id?: string; title: string; words?: string; done?: boolean }
 export type Task = { id?: string; title?: string; words?: string; steps?: Step[] }
 export type Letter = { id?: string; title: string; words?: string; session?: string; tests?: Test[]; done_when?: string[]; tasks?: Task[] }
-export type BuildPlan = { words?: string; goal?: string; letters: Letter[] }
+export type BuildPlan = { letters: Letter[] }
 
 export type Option = { name: string; words?: string; pros?: string; cons?: string }
 export type Question = { id: string; question: string; options?: Option[]; recommended?: string; why?: string; risks?: string; chosen?: string }
@@ -51,8 +51,13 @@ export type Project = {
   broken: string[]
 }
 
-/** Folders of blueprint/ the panel's data never comes from, or that change by themselves. */
-const ASIDE = new Set(['archive', 'reader', 'md', 'sessions', 'checks', 'reviews', 'documents'])
+/** Folders of blueprint/ that are not data, and those the panel reads by itself or never shows. */
+const NOT_DATA = ['archive', 'reader', 'md', 'sessions']
+const ASIDE = new Set([...NOT_DATA, 'checks', 'reviews', 'documents'])
+/** With a file that cannot be read every folder is looked at: the line that says so goes when the file is mended. */
+const NOT_DATA_ONLY = new Set(NOT_DATA)
+/** After a failure the engine is asked again when a file changes, or after this long. */
+const RETRY_MS = 60_000
 type Entry = { name: string; kind: string; size: number; mtimeMs: number; isLink?: boolean }
 
 function list($: any, dir: string): Promise<Entry[]> {
@@ -60,10 +65,10 @@ function list($: any, dir: string): Promise<Entry[]> {
 }
 
 /** Every data file under a folder with its size and time: another text means something changed. */
-async function print($: any, dir: string, depth = 0): Promise<string> {
+async function print($: any, dir: string, aside = ASIDE, depth = 0): Promise<string> {
   const lines = await Promise.all((await list($, dir)).map(async e => {
     if (e.isLink) return ''
-    if (e.kind === 'dir') return depth > 5 || ASIDE.has(e.name) ? '' : print($, `${dir}/${e.name}`, depth + 1)
+    if (e.kind === 'dir') return depth > 5 || aside.has(e.name) ? '' : print($, `${dir}/${e.name}`, aside, depth + 1)
     return /\.(?:json|md)$/.test(e.name) ? `${dir}/${e.name} ${e.size} ${e.mtimeMs}` : ''
   }))
   return lines.filter(Boolean).join('\n')
@@ -86,14 +91,29 @@ async function ask($: any, main: string): Promise<Project> {
   return JSON.parse(out.stdout)
 }
 
-let seen: { main: string; print: string; data: Promise<Project> } | null = null
+/** Decisions of the first versions, in a folder of their own beside blueprint/. */
+async function printVault($: any, main: string): Promise<string> {
+  const vaults = (await list($, main)).filter(e => e.kind === 'dir' && !e.isLink && e.name.startsWith('vault-'))
+  return (await Promise.all(vaults.map(e => print($, `${main}/${e.name}`)))).join('\n')
+}
+
+let seen: { main: string; print: string; data: Promise<Project>; isBroken?: boolean; failedAt?: number } | null = null
 
 /** The project's data, or null when it keeps none; throws when it cannot be read (the caller keeps the last good one). */
 export async function loadProject($: any, main: string): Promise<Project | null> {
-  const own = await print($, `${main}/blueprint`)
+  const own = await print($, `${main}/blueprint`, seen?.isBroken ? NOT_DATA_ONLY : ASIDE)
   if (!own) return null
-  const now = `${own}\n${await printChildren($, main)}`
-  if (seen?.main !== main || seen.print !== now) seen = { main, print: now, data: ask($, main) }
+  const now = [own, await printChildren($, main), await printVault($, main)].join('\n')
+  const at: number = await $.clock.now()
+  const isOver = seen?.failedAt !== undefined && at - seen.failedAt >= RETRY_MS
+  if (seen?.main !== main || seen.print !== now || isOver) seen = { main, print: now, data: ask($, main) }
   const mine = seen
-  return mine.data.catch(e => { if (seen === mine) seen = null; throw e }) // asked again at the next look
+  try {
+    const data = await mine.data
+    mine.isBroken = data.broken.length > 0
+    return data
+  } catch (e) {
+    mine.failedAt ??= at
+    throw e
+  }
 }

@@ -10,6 +10,7 @@ import { C, type Mark } from './marks'
 import { Dim, Facts, Fold, Notice, Result, Row, Section, plain } from './pieces'
 import { many, shortDate, tr } from './text'
 import { Changed, Outcome, isWeb } from './build-view'
+import { isTopicDone } from './plan-data'
 import { openReader } from './reader-button'
 
 type Say = (key: string, vars?: Record<string, string | number>) => string
@@ -35,8 +36,8 @@ function Files($: any, ctx: ViewCtx, stage: StageModel, title: string) {
 }
 
 /** What the stage is about, each with its sentence: ticked once done, the current one in blue. */
-export function TopicRows(ctx: ViewCtx, stage: StageModel, withWords: boolean) {
-  const mark = (t: TopicModel): Mark => (t.done || stage.status === 'done' ? 'done' : t.postponed ? 'skipped' : t.current ? 'running' : 'todo')
+function TopicRows(ctx: ViewCtx, stage: StageModel, withWords: boolean) {
+  const mark = (t: TopicModel): Mark => (isTopicDone(stage, t) ? 'done' : t.postponed ? 'skipped' : t.current ? 'running' : 'todo')
   return stage.topics.map(t => Row(ctx, mark(t), t.name, t.postponed ? tr(ctx.lang, 'leftFor', { why: t.postponed }) : withWords ? t.text : '', { bold: t.current, color: t.current || withWords ? C.ink : C.muted }))
 }
 
@@ -53,7 +54,7 @@ export function Ahead(ctx: ViewCtx, stage: StageModel) {
   return [stage.more.goal ? Dim(ctx, stage.more.goal) : null, rows.length > 0 ? Section(ctx, say('about'), '', rows) : stage.more.goal ? null : Dim(ctx, say('noTopics'))]
 }
 
-const ofTopics = (ctx: ViewCtx, stage: StageModel) => (stage.topics.length > 0 ? tr(ctx.lang, 'ofAll', { n: stage.topics.filter(t => t.done || stage.status === 'done').length, m: stage.topics.length }) : '')
+const ofTopics = (ctx: ViewCtx, stage: StageModel) => (stage.topics.length > 0 ? tr(ctx.lang, 'ofAll', { n: stage.topics.filter(t => isTopicDone(stage, t)).length, m: stage.topics.length }) : '')
 
 export function QuickTaskPhase($: any, ctx: ViewCtx, stage: StageModel, id: string, isNow: boolean) {
   const say = sayer(ctx)
@@ -95,16 +96,17 @@ function Comments(ctx: ViewCtx, stage: StageModel) {
 export function DeliveryPhase($: any, ctx: ViewCtx, stage: StageModel, id: string, isNow: boolean) {
   const say = sayer(ctx)
   const facts = Facts(ctx, brief(say, stage))
+  const tone = stage.phases.find(p => p.id === id)?.user ? 'you' : 'claude'
   if (id === 'prepare') return [isNow && !(stage.more.pieces ?? []).some(p => p.state === 'doing') ? Notice(ctx, 'claude', say('preparing')) : null, facts, Pieces(ctx, stage)]
   if (id === 'rehearse') return [
-    isNow ? Notice(ctx, 'claude', say('rehearsing'), say('rehearsingSub')) : null,
+    isNow ? Notice(ctx, tone, say('rehearsing'), say('rehearsingSub')) : null,
     Section(ctx, say('whatChecked'), '', checkRows(ctx, stage.more.checks)) ?? (isNow ? null : Dim(ctx, say(stage.status === 'done' ? 'checksNone' : 'checksLater'))),
     Facts(ctx, [[say('planB'), stage.more.plan_b]]),
   ]
-  if (id === 'deliver') return [isNow ? Notice(ctx, 'you', say('deliverYou'), say('deliverYouSub')) : null, Files($, ctx, stage, say('whatReady')), facts]
+  if (id === 'deliver') return [isNow ? Notice(ctx, tone, say('deliverYou'), say('deliverYouSub')) : null, Files($, ctx, stage, say('whatReady')), facts]
   const closed = stage.status === 'done'
   return [
-    isNow ? Notice(ctx, 'you', say('feedbackYou'), say('feedbackYouSub')) : closed ? Outcome(ctx, stage) ?? Result(ctx, stage.more.closed ? say('deliveredOn', { d: shortDate(ctx.lang, stage.more.closed) }) : say('delivered')) : Dim(ctx, say('feedbackLater')),
+    isNow ? Notice(ctx, tone, say('feedbackNow'), say('feedbackNowSub')) : closed ? Outcome(ctx, stage) ?? Result(ctx, stage.more.closed ? say('deliveredOn', { d: shortDate(ctx.lang, stage.more.closed) }) : say('delivered')) : Dim(ctx, say('feedbackLater')),
     Files($, ctx, stage, say('whatReady')), Comments(ctx, stage),
     (stage.more.pieces ?? []).length > 0 || stage.topics.length > 0 ? Pieces(ctx, stage) : null,
     facts ? Fold($, ctx, `brief:${stage.id}`, say('wasFor'), '', () => [facts]) : null,

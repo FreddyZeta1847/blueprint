@@ -103,3 +103,20 @@ test('a delivery over that wrote no outcome says when it was delivered', async (
   expect(await has(/^Consegnato il 7 nov$/)).toEqual([true])
   await ui.unmount()
 })
+
+test('who must move in a delivery comes from the loops: the rehearsal is the user\'s, the comments Claude\'s', async ($, on) => {
+  const { seen, ui } = await openPane($, on, delivery('rehearse', DEMO), 'desktop')
+  const frame = async () => (await ui.find({ key: 'notice' }))?.props?.borderColor
+  expect(await frame()).toBe('#E5AC52')
+  seen.files['blueprint/plan.json'] = delivery('feedback', DEMO).files!['blueprint/plan.json']
+  await seen.clock.advance(5000)
+  expect(await frame()).not.toBe('#E5AC52')
+  await ui.unmount()
+})
+
+test('a phase that was skipped says why, not what it will do', async ($, on) => {
+  const { ui, has } = await openPane($, on, holding(withStage({ phase: 'integrate' }, { skipped: [{ id: 'first_use', reason: 'Non c’è niente da usare.' }] })))
+  await ui.press({ key: 'phase-prev:fb' })
+  expect(await has(/^prova d’uso · saltata$/, /^Saltata: Non c’è niente da usare\.$/, /lo usa come faresti tu/)).toEqual([true, true, false])
+  await ui.unmount()
+})

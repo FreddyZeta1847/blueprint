@@ -26,7 +26,7 @@ function FindingRow($: any, ctx: ViewCtx, stage: StageModel, f: Found, round: nu
     <Box flexDirection="column">
       <Box flexDirection="row" justifyContent="space-between" gap={1} alignItems="center">
         <Text bold color={TONE[f.severity] ?? C.muted}>{tr(ctx.lang, `sev_${f.severity}`)}</Text>
-        {isMine ? <Button key={`fix:${f.id}`} variant="secondary" onPress={fix}>{tr(ctx.lang, 'reviewFix')}</Button>
+        {isMine ? <Button key={`fix:${stage.id}:${f.id}`} variant="secondary" onPress={fix}>{tr(ctx.lang, 'reviewFix')}</Button>
           : <Text color={C.muted}>{f.status === 'sent' ? tr(ctx.lang, 'reviewSent') : tr(ctx.lang, 'roundN', { n: f.round })}</Text>}
       </Box>
       <Text wrap="wrap" color={C.ink}>{plain(f.text)}</Text>
@@ -35,11 +35,15 @@ function FindingRow($: any, ctx: ViewCtx, stage: StageModel, f: Found, round: nu
   ]
 }
 
-function Head(ctx: ViewCtx, r: Reviews, open: number, sent: number, all: Found[], isNow: boolean) {
+function Head(ctx: ViewCtx, r: Reviews, all: Found[], isNow: boolean) {
   const say = (key: string, vars = {}) => tr(ctx.lang, key, vars)
+  const open = openOnes(r).length
+  const sent = r.findings.filter(f => f.status === 'sent').length
+  const before = all.filter(f => f.status !== 'fixed').length - open - sent // of the rounds before this one
   if (open > 0 && stuck(r)) return Notice(ctx, 'you', many(ctx.lang, 'stuckLeft', open), say('stuckSub'))
   if (open > 0) return Result(ctx, many(ctx.lang, 'toFix', open), isNow ? say(open === 1 ? 'toFixSubOne' : 'toFixSub') : '')
   if (sent > 0) return Result(ctx, many(ctx.lang, 'inFix', sent), isNow ? say('inFixSub') : '')
+  if (before > 0) return Result(ctx, many(ctx.lang, 'leftBefore', before), say('leftBeforeSub'))
   return Result(ctx, say('noneOpen'), all.length > 0 ? many(ctx.lang, 'foundFixed', all.length) : say('noneFound'))
 }
 
@@ -62,10 +66,10 @@ export async function ReviewResults($: any, ctx: ViewCtx, stage: StageModel, isN
   const fixed = all.filter(f => f.status === 'fixed')
   const tools = toolRows(ctx, r, all)
   return [
-    Head(ctx, r, open, left.length - open, all, isNow),
+    Head(ctx, r, all, isNow),
     <Box flexDirection="row" justifyContent="space-between" gap={1} alignItems="center">
       <Text color={C.muted}>{tr(ctx.lang, r.round > MAX_ROUNDS ? 'roundN' : 'roundOf', { n: r.round, m: MAX_ROUNDS })}</Text>
-      {open > 0 && <Button key="fix-all" variant="primary" onPress={() => void sendFixes($, ctx.main, stage.id, 'all', ctx.lang)}>{tr(ctx.lang, 'reviewFixAll')}</Button>}
+      {open > 0 && <Button key={`fix-all:${stage.id}`} variant="primary" onPress={() => void sendFixes($, ctx.main, stage.id, 'all', ctx.lang)}>{tr(ctx.lang, 'reviewFixAll')}</Button>}
     </Box>,
     ...left.sort(bySeverity).flatMap(f => FindingRow($, ctx, stage, f, r.round)),
     fixed.length > 0 || tools.length > 0 ? (
