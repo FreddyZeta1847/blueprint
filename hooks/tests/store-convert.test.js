@@ -155,8 +155,34 @@ test('the mod\'s way in answers JSON, for a refusal too', () => {
 });
 
 test('a project still in Markdown is read as it is, and never written', () => {
-  const home = homeOf(makeOld());
+  const home = homeOf(makeOld().dir);
   assert.match(read(home, {}), /still keeps its data in Markdown/);
   assert.doesNotMatch(read(home, { what: 'decisions' }), /No decision|none yet/);
   assert.equal(files.isStore(home.dir), false);
+});
+
+test('hundreds of blanks in a row freeze nothing', () => {
+  const { dir } = makeOld();
+  const wide = ' '.repeat(100_000);
+  write(at(dir, 'decisions.md'), `## T${wide}x\n### a${wide}b\n- **c${wide}d** — e${wide}f\n${'\n'.repeat(100_000)}g`);
+  write(at(dir, 'plans/site.md'), `# P${wide}x\n### A. t${wide}x\n- Test (a${wide}b): c\n#### A1. u${wide}x\n- [x] A1.1 v${wide}x`);
+  const t = Date.now();
+  assert.equal(convert(dir).plans.site.letters[0].tasks[0].steps[0].done, true);
+  assert.ok(Date.now() - t < 1500, `${Date.now() - t} ms`);
+});
+
+test('two documents whose names give the same id are both kept', () => {
+  const { dir } = makeOld();
+  for (const name of ['Costs.md', 'costs!.md']) write(at(dir, name), `# ${name}\n\nx\n`);
+  assert.ok(Object.keys(convert(dir).documents).filter((id) => /^costs/.test(id)).length >= 2);
+});
+
+test('for who only shows it, a value of the wrong type is left out and told', () => {
+  const { dir } = makeStore();
+  write(at(dir, 'plan.json'), JSON.stringify({ version: 4, project: { a: 1 }, stages: [{ id: 'site', name: ['x'], type: 'boat' }, { name: 'no id' }, 3] }));
+  write(at(dir, 'stages/site.json'), '{"topics":"none","goal":3}');
+  const data = files.sound(files.load(dir));
+  assert.deepEqual(data.plan, { version: 4, stages: [{ id: 'site', name: 'site', type: 'quick_task', status: 'todo' }] });
+  assert.deepEqual(data.stages.site, { goal: '3' });
+  assert.deepEqual(data.broken.map((b) => b.file), ['plan.json', 'stages/site.json']);
 });

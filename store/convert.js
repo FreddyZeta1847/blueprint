@@ -22,11 +22,14 @@ const T = require('./plan-text');
 const { isRecord, ID } = require('./rules');
 const files = require('./files');
 
-const read = (file) => { try { return fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n'); } catch { return ''; } };
+/** Hundreds of blanks in a row say nothing, and would keep the patterns below busy for minutes. */
+const calm = (text) => text.replace(/\s{200,}/g, (run) => (run.includes('\n') ? '\n\n' : ' '));
+const read = (file) => { try { return calm(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')); } catch { return ''; } };
 const json = (file) => { try { return JSON.parse(read(file)); } catch { return null; } };
 const DATE = /\d{4}-\d{2}-\d{2}/;
 const some = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== '' && !(Array.isArray(v) && !v.length)));
 const plain = (s) => String(s || '').replace(/\*\*([^*]+)\*\*/g, '$1').trim();
+const word = (v) => (typeof v === 'string' || typeof v === 'number' ? String(v) : '');
 const idOf = (text) => slug(String(text)).replace(/^-+|-+$/g, '') || 'senza-nome';
 
 /** Every Markdown file under a folder, as paths with `/`; links and the reader's page are left out. */
@@ -62,7 +65,15 @@ function fileParts(text) {
 function toDocument(rel, text) {
   const f = fileParts(text);
   const sections = [...(f.intro ? [{ text: f.intro }] : []), ...f.parts.map((p) => some(p))];
-  return { title: f.title || f.name || path.basename(rel, '.md'), ...(sections.length && { sections }) };
+  return { title: f.title || f.name || path.basename(rel, '.md') || rel, ...(sections.length && { sections }) };
+}
+
+/** Two names may give the same id: the second one takes a number, never the place of the first. */
+function addDocument(data, rel, text) {
+  const id = idOf(rel.replace(/\.md$/i, ''));
+  let free = id;
+  for (let n = 2; data.documents[free]; n++) free = `${id}-${n}`;
+  data.documents[free] = toDocument(rel, text);
 }
 
 // ---------------------------------------------------------------- the card
@@ -109,10 +120,11 @@ function readStages(plan) {
   const stages = {};
   for (const s of plan && Array.isArray(plan.stages) ? plan.stages : []) {
     if (!isRecord(s)) continue;
-    const id = ID.test(s.id || '') ? s.id : idOf(s.id || s.name); // an id becomes a file's name
-    short.push(some({ ...Object.fromEntries(SHORT.map((k) => [k, s[k]])), id }));
+    const id = ID.test(word(s.id)) ? word(s.id) : idOf(word(s.id) || word(s.name)); // an id becomes a file's name
+    short.push(some({ ...Object.fromEntries(SHORT.map((k) => [k, word(s[k])])), id }));
     const more = {};
     for (const [from, to] of Object.entries(LONG)) if (s[from] !== undefined) more[to] = s[from];
+    for (const name of ['topics', 'skipped']) if (more[name] && !Array.isArray(more[name])) delete more[name];
     if (more.topics) more.topics = more.topics.filter(isRecord).map((t) => ({ ...t, done: t.done === true }));
     if (more.skipped) more.skipped = more.skipped.filter(isRecord).map((k) => ({ id: k.id || k.phase, reason: k.reason || '—' }));
     // a field somebody added by hand is not lost
@@ -362,7 +374,7 @@ function convert(projectDir) {
 
   const old = json(path.join(dir, 'plan.json'));
   const { short, stages } = readStages(old);
-  data.plan = old ? { version: files.VERSION, project: old.project || path.basename(projectDir), stages: short } : null;
+  data.plan = old ? { version: files.VERSION, project: word(old.project) || path.basename(projectDir), stages: short } : null;
   data.stages = stages;
 
   const card = readCard(read(path.join(dir, 'context.md')));
@@ -391,7 +403,7 @@ function convert(projectDir) {
 
   for (const rel of markdownUnder(dir)) {
     const text = done.has(rel) ? '' : read(path.join(dir, rel));
-    if (text.trim()) data.documents[idOf(rel.replace(/\.md$/i, ''))] = toDocument(rel, text);
+    if (text.trim()) addDocument(data, rel, text);
   }
   return data;
 }
@@ -404,7 +416,7 @@ function readVault(vault, inside, data, done) {
     if (unitOf(rel) || rel === 'management-info.md') { claim(rel); readUnit(vault, rel, data); continue; }
     if (inside !== null) continue; // the loop on blueprint/ makes it a document
     const text = read(path.join(vault, rel));
-    if (text.trim()) data.documents[idOf(rel.replace(/\.md$/i, ''))] = toDocument(rel, text);
+    if (text.trim()) addDocument(data, rel, text);
   }
   data.history = readAudit(read(path.join(vault, '_audit.md')));
   const dismissed = json(path.join(vault, 'Vocabulary', 'dismissed.json'));

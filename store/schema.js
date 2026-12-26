@@ -73,6 +73,7 @@ const context = {
   pace: text('how calm or rushed, and what follows from it'),
   answers: many({
     id: id('the id of the question in data/context-questions.json, or a new one', need),
+    title: line('for a point of your own: what it is about, as people read it'),
     source: one(['user', 'deduced', 'not_needed', 'open'], 'who gave the answer; `open` while it is unknown', need),
     text: text('the answer', need),
   }, 'one answer for each thing that must be known', { key: 'id' }),

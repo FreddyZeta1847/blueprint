@@ -7,6 +7,6 @@
   "repository": { "type": "git", "url": "git+https://github.com/FreddyZeta1847/blueprint.git" },
   "author": "FreddyZeta1847",
   "bin": { "blueprint-reader": "reader/cli.js" },
-  "files": ["reader", "hooks/lib", "data"],
+  "files": ["reader", "store", "hooks/lib", "data"],
   "engines": { "node": ">=18" }
 }

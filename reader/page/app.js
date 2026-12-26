@@ -1,287 +1,246 @@
 /*
- * The reader in the browser: draws the list of files, the sheet being read, the index of the page,
- * «Cited by», the search and the two generated pages, from the JSON in #data (reader/build.js).
+ * The reader in the browser: which page the address asks for, what the person does, the search, and
+ * the page that keeps itself up to date. It draws with views.js and map.js.
  *
- * The address is `#<encoded path>`, or `#<encoded path>&l=<line>` from outside, so back, forward and bookmarks work. Every two seconds, while
+ * Esc shuts the last thing opened; a second click on what is open shuts it. Every two seconds, while
  * the page is visible, it measures the image stamp.svg next to it and reloads when the page was made
- * again, keeping the place and the search; a stamp already tried never reloads twice.
+ * again, keeping the place, what was open and the search; a stamp already tried never reloads twice.
  */
-(function () {
-  const md = window.BlueprintMarkdown;
-  const { search, highlight } = window.BlueprintSearch;
-  const { esc } = md;
-  const DATA = JSON.parse(document.getElementById('data').textContent);
-  const FILES = DATA.pages;
-  const $ = (s, r = document) => r.querySelector(s);
-  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-  const slot = (n) => $(`[data-slot="${n}"]`);
-  const w = (key, vars = {}) => (Object.hasOwn(DATA.words, key) ? DATA.words[key] : key).replace(/\{(\w+)\}/g, (hole, k) => (Object.hasOwn(vars, k) ? String(vars[k]) : hole));
-  const icon = (d) => `<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`;
-  const ICON = {
-    file: icon('M3.5 1.5h6l3 3v10h-9z M9.5 1.5v3h3'), stages: icon('M1.5 3.5h7v3h-7z M4.5 9.5h10v3h-10z'),
-    lock: md.LOCK, link: icon('M13.5 8h-11 M6.5 4l-4 4 4 4'),
-  };
-  const PATHS = FILES.map((f) => f.path);
-  const hrefOf = (p) => `#${esc(encodeURIComponent(p))}`;
-  const openAttr = (p, line) => `href="${hrefOf(p)}" data-open="${esc(p)}"${line ? ` data-line="${line}"` : ''}`;
-  const day = (iso, options) => { const d = new Date(iso.length === 10 ? `${iso}T12:00` : iso); return isNaN(d) ? iso : d.toLocaleDateString(DATA.lang, options); };
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const view = $('#view');
 
-  // what outlives a reload; in a private window the storage may refuse
-  const store = {
-    get(key) { try { return JSON.parse(sessionStorage.getItem(`blueprint:${location.pathname}:${key}`)); } catch { return null; } },
-    set(key, value) { try { sessionStorage.setItem(`blueprint:${location.pathname}:${key}`, JSON.stringify(value)); } catch { /* only a convenience */ } },
-  };
+// what outlives a reload; in a private window the storage may refuse
+const store = {
+  get(key) { try { return JSON.parse(sessionStorage.getItem(`blueprint:${location.pathname}:${key}`)); } catch { return null; } },
+  set(key, value) { try { sessionStorage.setItem(`blueprint:${location.pathname}:${key}`, JSON.stringify(value)); } catch { /* only a convenience */ } },
+};
 
-  // -------------------------------------------------------------- the generated pages
+// ---------------------------------------------------------------- where we are
 
-  function stageHtml(s) {
-    const bar = s.segments.map((seg, i) => `<i class="${seg}" title="${esc(`${w(`ph_${s.phases[i]}`)}: ${w(`seg_${seg}`)}`)}"></i>`).join('');
-    const done = s.topics.filter((t) => t.done).length;
-    const facts = [s.type && w(`type_${s.type}`), w(`st_${s.status}`) + (s.phase ? `: ${w(`ph_${s.phase}`)}` : ''),
-      s.topics.length ? w('topicsOf', { done, all: s.topics.length }) : '', s.deadline ? w('due', { d: day(s.deadline, { day: 'numeric', month: 'short' }) }) : ''];
-    const topics = s.status === 'in_progress' && s.topics.length
-      ? `<ul>${s.topics.map((t) => `<li><span aria-hidden="true">${t.done ? '✓' : '○'}</span> <span class="sr">${esc(t.done ? w('done') : w('todo'))}</span>${esc(t.name)}${t.postponed ? ` (${esc(w('st_postponed'))}: ${esc(t.postponed)})` : ''}</li>`).join('')}</ul>` : '';
-    const head = `<div class="bar" aria-hidden="true">${bar}</div><h2>${s.plan ? `<a ${openAttr(s.plan)}>${esc(s.name)}</a>` : esc(s.name)}</h2><p>${esc(facts.filter(Boolean).join(', '))}</p>`;
-    const body = topics + decisionsHtml(s.decisions || []);
-    if (!body) return `<li class="${esc(s.status)}">${head}</li>`;
-    // a drop-down: the stage at work starts open, the others shut; what the user opened or shut is kept
-    const open = (store.get('stagesOpen') || {})[s.name] ?? s.status === 'in_progress';
-    return `<li class="${esc(s.status)}"><details data-stage="${esc(s.name)}"${open ? ' open' : ''}><summary>${head}</summary>${body}</details></li>`;
+/** `#/stages/x/plan?hard` → { page, parts, asked } */
+function place() {
+  const [path, asked = ''] = location.hash.replace(/^#\/?/, '').split('?');
+  try { const [page = '', ...parts] = path.split('/').map(decodeURIComponent); return { page, parts, asked }; } catch { return { page: 'lost', parts: [], asked: '' }; }
+}
+const HAS_SECTIONS = ['stages', 'documents']; // their third part is a place in the page
+const isMap = (page) => page === 'contracts' || page === 'paths';
+
+function frame(p) {
+  const side = p.side && p.side.length > 2 ? `<aside class="on-page"><h3>${esc(w('onPage'))}</h3><ul>${p.side.map((x) => `<li><a href="#${esc(x.id)}" data-to="${esc(x.id)}">${esc(x.title)}</a></li>`).join('')}</ul></aside>` : '';
+  const paper = `<div class="paper${p.isWide ? ' wide' : ''}${side ? ' with-side' : ''}"><article class="doc">${p.html}</article>${side}</div>`;
+  if (!p.index) return `<div class="page">${paper}</div>`;
+  return `<div class="page indexed${p.isIndex ? ' at-index' : ''}"><nav class="index" aria-label="${esc(p.indexTitle || '')}"><h1>${esc(p.indexTitle || '')}</h1>${p.index}</nav><div class="body"><a class="back" href="${p.back}">${ICON.back}${esc(p.indexTitle || w('goBack'))}</a>${paper}</div></div>`;
+}
+
+function drawMenu(page) {
+  const here = UNDER[page] || page;
+  $('.menu').innerHTML = MENU.map(([to, key]) => `<a href="${to ? url(to) : '#/'}"${to === here ? ' aria-current="page"' : ''}>${esc(Object.hasOwn(DATA.words, key) ? w(key) : L(key))}</a>`).join('');
+}
+
+/** Rows opened or shut by the person stay so, here and after a reload. */
+function keepOpen() {
+  const kept = store.get('open') || {};
+  $$('details[data-keep]', view).forEach((d) => { if (Object.hasOwn(kept, d.dataset.keep)) d.open = kept[d.dataset.keep]; });
+}
+
+function goTo(id) {
+  const el = id && document.getElementById(id);
+  if (!el) return false;
+  if (el.tagName === 'DETAILS') el.open = true;
+  el.scrollIntoView({ block: 'start' });
+  return true;
+}
+
+const tops = new Map(); // where each page was left
+let shown = null;
+async function follow() {
+  const { page, parts, asked } = place();
+  const key = location.hash;
+  if (shown) tops.set(shown.key, scrollY);
+  const section = HAS_SECTIONS.includes(page) ? parts[1] : '';
+  const isSame = section && shown && shown.page === page && shown.id === parts[0];
+  const indexTop = $('.index') ? $('.index').scrollTop : 0;
+  shutMenu();
+  drawMenu(page);
+  document.body.classList.toggle('on-map', isMap(page));
+  if (isMap(page)) {
+    if (shown && !isMap(shown.page)) Object.assign(map, { el: '', pair: '', step: 0 });
+    shown = { key, page, id: parts[0] };
+    document.title = `${L('contracts')} · ${DATA.project}`;
+    window.READY = drawContracts(view, [page, ...parts]);
+    return window.READY;
   }
-  /** 3.8.0, mockup A: topic → choices; a choice changed later shows the old one struck, «changed in». */
-  function decisionsHtml(groups) {
-    const item = (d, path) => {
-      const was = d.before ? ` · ${esc(w('decBefore', { c: d.before }))}` : '';
-      const now = d.choice ? `${d.before && d.changedIn ? `<del>${esc(d.before)}</del> ` : ''}${esc(d.choice)}` : d.changedIn ? `<del>${esc(d.title)}</del>` : esc(d.title);
-      const marks = [d.hard ? `<span class="oneway">${ICON.lock}${esc(w('hard'))}</span>` : '', d.changedIn ? `<span class="was">${esc(w('decChangedIn', { s: d.changedIn }))}${d.titled ? was : ''}</span>` : '',
-        d.from ? `<span class="from">${esc(w('decFrom', { s: d.from }))}${was}</span>` : ''].join('');
-      if (d.titled) return `<li><a ${openAttr(path, d.line)}><span class="a">${esc(d.title)}</span>${marks}<span class="say">${esc(d.choice)}</span></a></li>`; // its own title and sentence
-      return `<li><a ${openAttr(path, d.line)}>${d.choice ? `<span class="q">${esc(d.title)}</span>` : ''}<span class="a">${now}</span>${marks}</a></li>`;
-    };
-    const group = (g) => `<div class="dt">${ICON.file}<span>${esc(g.topic || w('decGeneral'))}</span><em>${esc((byPath(g.path) || {}).label || g.path)}</em></div><ul class="dl">${g.items.map((d) => item(d, g.path)).join('')}</ul>`;
-    return groups.length ? `<div class="dec">${groups.map(group).join('')}</div>` : '';
+  const make = Object.hasOwn(VIEWS, page) ? VIEWS[page] : lostPage;
+  const p = make(parts, asked);
+  if (!isSame) view.innerHTML = frame(p);
+  shown = { key, page, id: parts[0] };
+  document.title = `${p.title} · ${DATA.project}`;
+  keepOpen();
+  const index = $('.index');
+  if (index) {
+    index.scrollTop = indexTop;
+    const here = $('[aria-current]', index);
+    if (here && index.scrollHeight > index.clientHeight) { const r = here.getBoundingClientRect(); const box = index.getBoundingClientRect(); if (r.top < box.top || r.bottom > box.bottom) index.scrollTop += r.top - box.top - box.height / 3; }
   }
-  function stagesHtml() {
-    if (!DATA.stages.length) return `<h1>${esc(w('stages'))}</h1><p>${esc(w('stagesNone'))}</p>`;
-    const done = DATA.stages.filter((s) => s.status === 'done').length;
-    return `<h1>${esc(w('stages'))}</h1><p>${esc(w('stagesIntro', { done, all: DATA.stages.length }))}</p><ol class="stages">${DATA.stages.map(stageHtml).join('')}</ol>`;
+  watchSections();
+  if (!goTo(section)) scrollTo(0, tops.get(key) || 0);
+}
+
+/** On «On this page», the section being read. */
+let watcher = null;
+function watchSections() {
+  if (watcher) watcher.disconnect();
+  const links = $$('.on-page a');
+  if (!links.length) return;
+  const seen = new Set();
+  watcher = new IntersectionObserver((list) => {
+    list.forEach((e) => (e.isIntersecting ? seen.add(e.target.id) : seen.delete(e.target.id)));
+    const first = links.find((a) => seen.has(a.dataset.to));
+    if (first) links.forEach((a) => a.toggleAttribute('data-here', a === first));
+  }, { rootMargin: '-80px 0px -40% 0px' });
+  $$('.doc section[id]').forEach((s) => watcher.observe(s));
+}
+
+// ---------------------------------------------------------------- the search
+
+const dialog = $('.search');
+const box = $('.search input');
+const hits = $('#hits');
+let entries = null;
+const hitRows = () => $$('a', hits);
+function select(i) {
+  hitRows().forEach((a, k) => a.setAttribute('aria-selected', String(k === i)));
+  const a = hitRows()[i];
+  if (a) { a.scrollIntoView({ block: 'nearest' }); box.setAttribute('aria-activedescendant', a.id); }
+}
+function showHits() {
+  const q = box.value.trim();
+  if (!entries) entries = self.BlueprintSearch.entriesOf(D);
+  if (!q) { hits.innerHTML = `<p>${esc(w('searchHint'))}</p>`; return; }
+  const found = self.BlueprintSearch.find(entries, q);
+  const line = (h, i) => `<a id="hit${i}" role="option" aria-selected="false" href="${h.to}"><small>${esc(w(`hit_${h.kind}`))}</small><strong>${self.BlueprintSearch.highlight(h.kind === 'context' && Object.hasOwn(DATA.words, `q_${h.title}`) ? w(`q_${h.title}`) : h.title, q)}</strong>${h.text ? `<span>${self.BlueprintSearch.highlight(h.text, q)}</span>` : ''}</a>`;
+  hits.innerHTML = found.total ? `${found.hits.map(line).join('')}${found.total > found.hits.length ? `<p>${esc(w('moreHits', { n: found.hits.length, total: found.total }))}</p>` : ''}` : `<p>${esc(w('noHits', { q }))}</p>`;
+  select(0);
+}
+function openSearch() { if (!dialog.open) dialog.showModal(); box.select(); showHits(); }
+box.addEventListener('input', showHits);
+box.addEventListener('keydown', (e) => {
+  const list = hitRows();
+  const now = list.findIndex((a) => a.getAttribute('aria-selected') === 'true');
+  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && list.length) { e.preventDefault(); select((now + (e.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length); }
+  if (e.key === 'Enter' && list[now]) { e.preventDefault(); list[now].click(); }
+  if (e.key === 'Escape') { e.preventDefault(); dialog.close(); } // the browser would only empty the box
+});
+
+// ---------------------------------------------------------------- what the person does
+
+function shutMenu() { document.body.classList.remove('menu-open'); $('.burger').setAttribute('aria-expanded', 'false'); }
+function redraw() { const { page, parts } = place(); window.READY = drawContracts(view, [page, ...parts]); }
+const go = (to) => { if (location.hash === to) redraw(); else location.hash = to; };
+
+/** The sheet of the map goes away: with its button, Esc, or a second click on the same thing. */
+function shutSheet() {
+  Object.assign(map, { el: '', pair: '', step: 0, of: '' });
+  const { page, parts } = place();
+  if (page === 'contracts' && parts[0]) go(url('contracts')); else redraw();
+}
+
+function onMap(t) {
+  const { group, el, pair, step, of, message } = t.dataset;
+  const { page, parts } = place();
+  map.isAuto = false;
+  if (t.matches('[data-close]')) return shutSheet();
+  if (t.matches('[data-groups]')) { map.open = map.open.size ? new Set() : new Set(GROUPS.map((g) => g.id)); return redraw(); }
+  if (group) { if (ELEMENTS.length > MANY) map.open.clear(); map.open.add(group); return redraw(); }
+  if (step) {
+    if (map.step === Number(step)) return shutSheet();
+    Object.assign(map, { step: Number(step), of, message, el: '', pair: '' });
+    return redraw();
   }
-  function hardHtml() {
-    if (!DATA.hard.length) return `<h1>${esc(w('hardPage'))}</h1><p>${esc(w('hardNone'))}</p>`;
-    const row = (d) => `<li><a ${openAttr(d.path, d.line)}><strong>${esc(d.title)}</strong>${d.choice ? `<span>${esc(d.choice)}</span>` : ''}<em>${esc((byPath(d.path) || {}).label || d.path)}${d.date ? `, ${esc(day(d.date, { day: 'numeric', month: 'short', year: 'numeric' }))}` : ''}</em></a></li>`;
-    return `<h1>${esc(w('hardPage'))}</h1><p>${esc(w('hardIntro'))}</p><ul class="ways">${DATA.hard.map(row).join('')}</ul>`;
+  if (el) {
+    if (map.el === el) return shutSheet();
+    Object.assign(map, { el, pair: '', step: 0 });
+    return page === 'contracts' && parts[0] ? go(url('contracts')) : redraw();
   }
+  const found = pairs().find((p) => p.id === pair);
+  if (!found) return undefined;
+  if (map.pair === pair || (found.list.length === 1 && parts[0] === found.list[0].id)) return shutSheet();
+  if (found.list.length === 1) { Object.assign(map, { el: '', pair: '', message: '' }); return go(url('contracts', found.list[0].id)); }
+  Object.assign(map, { el: '', pair });
+  return parts[0] ? go(url('contracts')) : redraw();
+}
+const ON_MAP = '[data-group],[data-el],[data-pair],[data-step],[data-close],[data-groups]';
 
-  const MADE = [
-    { path: ':tappe', label: w('stages'), icon: 'stages', html: stagesHtml, count: '' },
-    { path: ':vincoli', label: w('hardPage'), icon: 'lock', html: hardHtml, count: DATA.hard.length ? String(DATA.hard.length) : '' },
-  ].map((p) => ({ ...p, group: w('gProject') }));
-  const firstIsCard = FILES.length && FILES[0].path === 'context.md' ? 1 : 0;
-  const PAGES = [...FILES.slice(0, firstIsCard), ...MADE, ...FILES.slice(firstIsCard)];
-  const byPath = (p) => PAGES.find((f) => f.path === p);
+document.addEventListener('click', (e) => {
+  if (e.target === dialog) return dialog.close(); // on the dark around it
+  if (e.button || e.ctrlKey || e.metaKey || e.shiftKey) return undefined;
+  const t = e.target.closest(`a[href^="#"],[data-find],[data-close-search],[data-menu],${ON_MAP}`);
+  if (!t) { if (!e.target.closest('.top')) shutMenu(); return undefined; }
+  if (t.matches('[data-find]')) return openSearch();
+  if (t.matches('[data-close-search]')) return dialog.close();
+  if (t.matches('[data-menu]')) { const isOpen = document.body.classList.toggle('menu-open'); t.setAttribute('aria-expanded', String(isOpen)); return undefined; }
+  if (t.matches(ON_MAP)) return onMap(t);
+  if (dialog.open) dialog.close();
+  if (t.matches('[data-skip]')) { e.preventDefault(); view.focus(); return undefined; }
+  if (t.dataset.to) { e.preventDefault(); goTo(t.dataset.to); return undefined; }
+  if (t.getAttribute('href') === location.hash) { e.preventDefault(); follow(); }
+  return undefined;
+});
+document.addEventListener('change', (e) => { if (e.target.matches('[data-story]')) { map.step = 0; go(url('paths', e.target.value)); } });
+document.addEventListener('toggle', (e) => {
+  const keep = e.target.dataset && e.target.dataset.keep;
+  if (keep) store.set('open', { ...(store.get('open') || {}), [keep]: e.target.open });
+}, true);
+document.addEventListener('keydown', (e) => {
+  const isWriting = /^(?:INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName);
+  if ((e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey) && !e.altKey) || (e.key === '/' && !isWriting)) { e.preventDefault(); openSearch(); return; }
+  if (e.key === 'Escape' && !dialog.open) { if (document.body.classList.contains('menu-open')) shutMenu(); else if ($('.bench.shown')) shutSheet(); }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('.hit')) { e.preventDefault(); onMap(e.target.closest('.hit')); }
+});
+let later = 0;
+addEventListener('resize', () => { clearTimeout(later); later = setTimeout(() => { if (isMap(place().page)) redraw(); }, 150); });
 
-  // -------------------------------------------------------------- drawing
+// ---------------------------------------------------------------- staying up to date
 
-  let current = null;
-  // the work is ticked in the plain plan: a technical plan's boxes would look like work never done
-  const boxesOf = (f) => { const t = f.technical ? '' : f.text || ''; return { done: (t.match(/^[ \t]*[-*+] \[[xX]\] /gm) || []).length, all: (t.match(/^[ \t]*[-*+] \[[ xX]\] /gm) || []).length }; };
-  const GROUPS = [...new Set(PAGES.map((p) => p.group))];
+function newStamp(stamp) {
+  if (stamp === DATA.stamp.join() || store.get('tried') === stamp) return;
+  store.set('tried', stamp);
+  if (store.get('tried') !== stamp) return; // nothing is remembered here: reloading could go on forever
+  store.set('place', { at: location.hash, top: scrollY, q: dialog.open ? box.value : null, map: { open: [...map.open], el: map.el, pair: map.pair, step: map.step, of: map.of, message: map.message, isAuto: map.isAuto } });
+  location.reload();
+}
+setInterval(() => {
+  if (document.hidden) return;
+  const img = new Image();
+  img.onload = () => newStamp([img.naturalWidth, img.naturalHeight].join());
+  img.src = `stamp.svg?${Date.now()}`;
+}, 2000);
 
-  function treeRow(p) {
-    const b = boxesOf(p);
-    const count = b.all ? `${b.done}/${b.all}` : p.count || '';
-    return `<li><a ${openAttr(p.path)}${current === p.path ? ' aria-current="page"' : ''}>${ICON[p.icon || 'file']}<span>${esc(p.label)}</span>${count ? `<b>${count}</b>` : ''}</a></li>`;
-  }
-  const treeHtml = () => GROUPS.map((g) => `<section><h3>${esc(g)}</h3><ul>${PAGES.filter((p) => p.group === g).map(treeRow).join('')}</ul></section>`).join('');
+// ---------------------------------------------------------------- start
 
-  function tocHtml(toc) {
-    if (!toc.length) return '';
-    return `<h3>${esc(w('onPage'))}</h3><ul>${toc.map((t) => `<li class="l${t.n}"><a ${openAttr(current)} data-at="${esc(t.id)}">${esc(t.text)}</a></li>`).join('')}</ul>`;
-  }
-  function backHtml(f) {
-    if (f.html) return '';
-    const from = (Object.hasOwn(DATA.back, f.path) ? DATA.back[f.path] : []).map(byPath).filter(Boolean);
-    const rows = from.map((b) => `<li><a ${openAttr(b.path)}>${ICON.link}<span>${esc(b.label)}</span></a></li>`).join('');
-    return `<h3>${esc(w('citedBy'))}</h3>${rows ? `<ul>${rows}</ul>` : `<p>${esc(w('citedByNone'))}</p>`}`;
-  }
-  function factsOf(f) {
-    const b = boxesOf(f);
-    const values = {
-      path: f.html ? w('generated') : `blueprint/${f.path}`, boxes: b.all ? w('boxes', b) : w('boxesNone'),
-      date: f.date ? day(f.date, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '',
-    };
-    for (const [k, v] of Object.entries(values)) $$(`[data-val="${k}"]`).forEach((e) => { e.innerHTML = esc(v).replace(/\//g, '/<wbr>'); });
-    slot('facts').hidden = !!f.html;
-  }
+$('.brand').textContent = DATA.project;
+$('.skip').textContent = w('skip');
+$('.menu').setAttribute('aria-label', w('menu'));
+$('.find').insertAdjacentHTML('afterbegin', ICON.find);
+$('.find span').textContent = w('search');
+$('.find').setAttribute('aria-label', w('search'));
+$('.burger').innerHTML = ICON.menu;
+$('.burger').setAttribute('aria-label', w('menu'));
+$('.ask-box').insertAdjacentHTML('afterbegin', ICON.find);
+$('.search .close').innerHTML = ICON.x;
+$('.search .close').setAttribute('aria-label', w('close'));
+box.placeholder = w('search');
+box.setAttribute('aria-label', w('search'));
+if (!/Win|Linux|Android/.test(navigator.platform)) $('.find kbd').textContent = '⌘ K';
 
-  function render(f) {
-    if (f.html) return { html: f.html(), toc: [] };
-    const hard = DATA.hard.filter((d) => d.path === f.path).map((d) => d.line);
-    return md.render(f.text, { path: f.path, paths: PATHS, words: DATA.words, hard });
-  }
-
-  const missing = () => ({ path: '', label: w('noFile'), group: '', html: () => `<p>${esc(w(FILES.length ? 'noFile' : 'noFiles'))}</p>` });
-  const home = () => byPath('context.md') || FILES[0] || (DATA.stages.length ? byPath(':tappe') : missing());
-
-  function draw(f) {
-    current = f.path;
-    const r = render(f);
-    slot('doc').innerHTML = r.html;
-    slot('tree').innerHTML = treeHtml();
-    slot('toc').innerHTML = tocHtml(r.toc);
-    slot('back').innerHTML = backHtml(f);
-    factsOf(f);
-    document.title = `${f.label} · ${DATA.project}`;
-    const here = $('[aria-current]', slot('tree'));
-    if (here) here.scrollIntoView({ block: 'nearest' });
-  }
-
-  function menu(isOpen) {
-    document.body.classList.toggle('nav-open', isOpen);
-    $('.menu').setAttribute('aria-expanded', String(isOpen));
-  }
-
-  // -------------------------------------------------------------- going somewhere
-
-  function flash(el) {
-    if (!el) return;
-    el.scrollIntoView({ block: 'start' });
-    $$('.flash').forEach((e) => e.classList.remove('flash'));
-    el.classList.add('flash');
-    setTimeout(() => el.classList.remove('flash'), 1400);
-  }
-  /** The block that holds a line: the last one that starts at it or before. */
-  function blockAt(line) {
-    let best = null;
-    for (const el of $$('[data-l]', slot('doc'))) if (Number(el.dataset.l) <= line && (!best || Number(el.dataset.l) >= Number(best.dataset.l))) best = el;
-    return best;
-  }
-  function goTo({ line, id }) {
-    if (line) flash(blockAt(Number(line)));
-    else if (id) flash(md.titleAt($$('[id]', slot('doc')), id));
-  }
-
-  let pending = null; // where to go inside the page the address is about to show
-  function show(path, to = {}) {
-    menu(false);
-    if (path === current) return goTo(to);
-    pending = to;
-    location.hash = encodeURIComponent(path);
-  }
-  function placeInAddress() {
-    const [path, line] = location.hash.slice(1).split('&l=');
-    try { return { path: decodeURIComponent(path), line }; } catch { return { path: '' }; }
-  }
-  const places = new Map(); // where each page was left
-  function follow() {
-    const { path: wanted, line } = placeInAddress();
-    if (current !== null) places.set(current, slot('scroll').scrollTop);
-    const f = wanted ? byPath(wanted) || missing() : home();
-    draw(f);
-    const to = pending || (line && { line });
-    pending = null;
-    slot('scroll').scrollTop = to ? 0 : places.get(f.path) || 0;
-    if (to) goTo(to);
-  }
-
-  // -------------------------------------------------------------- the search
-
-  const q = slot('q');
-  const box = slot('hits');
-  const rows = () => $$('a', box);
-  function closeHits() { box.hidden = true; q.setAttribute('aria-expanded', 'false'); q.removeAttribute('aria-activedescendant'); }
-  function select(i) {
-    rows().forEach((a, k) => { a.classList.toggle('sel', k === i); a.setAttribute('aria-selected', String(k === i)); });
-    const a = rows()[i];
-    if (a) { a.scrollIntoView({ block: 'nearest' }); q.setAttribute('aria-activedescendant', a.id); }
-  }
-  function placeHits() {
-    const at = q.closest('.find').getBoundingClientRect();
-    const beside = innerWidth > 760; // on a phone the style gives it the whole width
-    box.style.left = beside ? `${at.left}px` : '';
-    box.style.width = beside ? `${at.width}px` : '';
-  }
-  function showHits() {
-    const asked = q.value.trim();
-    if (!asked) return closeHits();
-    const { hits, total } = search(FILES, asked);
-    placeHits();
-    box.hidden = false;
-    q.setAttribute('aria-expanded', 'true');
-    const row = (h, i) => `<a id="hit${i}" role="option" aria-selected="false" ${openAttr(h.path, h.line)}><strong>${esc(byPath(h.path).label)}${h.heading ? ` <i>${esc(h.heading)}</i>` : ''}</strong><span>${highlight(h.text, asked)}</span></a>`;
-    box.innerHTML = hits.map(row).join('') + (total > hits.length ? `<p>${esc(w('moreHits', { n: hits.length, total }))}</p>` : '') || `<p>${esc(w('noHits', { q: asked }))}</p>`;
-    select(0);
-  }
-
-  // -------------------------------------------------------------- what the person does
-
-  document.addEventListener('click', (e) => {
-    if (e.button || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    const a = e.target.closest('[data-open],[data-nav]');
-    if (!a) { if (!e.target.closest('[data-slot="hits"],.find')) closeHits(); return; }
-    e.preventDefault();
-    if (a.dataset.nav !== undefined) return menu(!document.body.classList.contains('nav-open'));
-    closeHits();
-    q.blur();
-    show(a.dataset.open, { line: a.dataset.line, id: a.dataset.at });
-  });
-  q.addEventListener('input', showHits);
-  q.addEventListener('focus', showHits);
-  window.addEventListener('resize', placeHits);
-  document.addEventListener('focusin', (e) => { if (!e.target.closest('[data-slot="hits"],.find')) closeHits(); });
-
-  function inSearch(e) {
-    const list = rows();
-    const at = list.findIndex((a) => a.classList.contains('sel'));
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      if (list.length) select((at + (e.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length);
-    } else if (e.key === 'Enter' && list[at]) { e.preventDefault(); list[at].click(); }
-  }
-  document.addEventListener('keydown', (e) => {
-    const wantsSearch = (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey) && !e.altKey) || (e.key === '/' && document.activeElement !== q);
-    if (wantsSearch) { e.preventDefault(); q.focus(); q.select(); } else if (e.key === 'Escape') { closeHits(); menu(false); q.blur(); } else if (document.activeElement === q && !box.hidden) inSearch(e);
-  });
-
-  // -------------------------------------------------------------- staying up to date
-
-  const sizeOf = (img) => [img.naturalWidth, img.naturalHeight].join();
-  function newStamp(stamp) {
-    if (stamp === DATA.stamp.join() || store.get('tried') === stamp) return;
-    store.set('tried', stamp);
-    if (store.get('tried') !== stamp) return; // nothing is remembered here: reloading could go on forever
-    store.set('place', { path: current, top: slot('scroll').scrollTop, q: q.value, focus: document.activeElement === q });
-    location.reload();
-  }
-  setInterval(() => {
-    if (document.hidden) return;
-    const img = new Image();
-    img.onload = () => newStamp(sizeOf(img));
-    img.src = `stamp.svg?${Date.now()}`;
-  }, 2000);
-
-  function restore() {
-    const place = store.get('place');
-    store.set('place', null);
-    if (!place || place.path !== current) return;
-    slot('scroll').scrollTop = place.top;
-    q.value = place.q;
-    if (place.focus) q.focus();
-  }
-
-  // -------------------------------------------------------------- start
-
-  $$('[data-icon]').forEach((e) => e.insertAdjacentHTML('afterbegin', ICON[e.dataset.icon]));
-  $$('[data-w]').forEach((e) => { e.textContent = w(e.dataset.w); });
-  $$('[data-w-label]').forEach((e) => { e.setAttribute('aria-label', w(e.dataset.wLabel)); });
-  q.placeholder = w('search');
-  $$('[data-val="project"]').forEach((e) => { e.textContent = DATA.project; });
-  window.addEventListener('hashchange', follow);
-  document.addEventListener('toggle', (e) => { // a stage opened or shut on «Le tappe» stays so after a reload
-    const name = e.target.dataset && e.target.dataset.stage;
-    if (name !== undefined) store.set('stagesOpen', { ...(store.get('stagesOpen') || {}), [name]: e.target.open });
-  }, true);
-  follow();
-  const ready = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
-  ready.then(restore);
-})();
+const left = store.get('place');
+store.set('place', null);
+if (left && left.map) Object.assign(map, left.map, { open: new Set(left.map.open) });
+addEventListener('hashchange', follow);
+follow();
+(document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(() => {
+  if (!left || left.at !== location.hash) return;
+  scrollTo(0, left.top);
+  if (left.q !== null) { box.value = left.q; openSearch(); }
+});

@@ -3,9 +3,9 @@
  * The `blueprint-reader` command: makes the page that reads a project's blueprint/ folder and opens
  * it in the browser. No Claude, no tokens, no dependencies.
  *
- *   blueprint-reader [folder] [--at=<file>[:<line>]] [--no-open] [--help]
+ *   blueprint-reader [folder] [--at=<page>] [--no-open] [--help]
  *
- * `--at` opens the page at a file of blueprint/, on one of its lines.
+ * `--at` opens it at one of its pages: stages/<id>, decision/<id>, contracts/<id>…
  * Without a folder it starts where you are and climbs to the project. It prints the page's path on
  * stdout and ends with 0; 1 when there is no project or the page cannot be made or opened; 2 for a
  * wrong folder or option. The panel's button runs this same file.

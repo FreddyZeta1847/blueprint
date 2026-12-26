@@ -18,7 +18,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { configDir } = require('../hooks/lib/common');
-const { markdownFiles } = require('./project');
+const { dataFiles } = require('./project');
 const pkg = require('../package.json');
 
 const sha = (text) => crypto.createHash('sha1').update(text).digest('hex');
@@ -96,7 +96,7 @@ const marksOf = (dir, names) => sha(names.map((n) => `${n} ${mark(path.join(dir,
 /** What the page is made from. */
 function sourceMark(projectDir) {
   const dir = path.join(projectDir, 'blueprint');
-  return `${pkg.version} ${marksOf(dir, ['plan.json', ...markdownFiles(dir).sort()])}`;
+  return `${pkg.version} ${marksOf(dir, dataFiles(dir).sort())}`;
 }
 const withPage = (projectDir, source) => `${source} ${marksOf(pageDir(projectDir), PAGE)}`;
 

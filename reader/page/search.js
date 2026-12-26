@@ -1,76 +1,84 @@
 /*
- * The reader's search and «Cited by», a plain script for the page (reader/page/app.js) and for Node
- * (reader/build.js, the tests).
- * - search(pages, q, limit) → { hits: { path, line, text, heading }, total }: the lines that hold
- *   every word of q (accents, case and underscores ignored), headings first.
+ * The reader's search, over everything the project knows: stages, decisions, plans, architecture,
+ * contracts, context and documents. A plain script for the page (reader/page/app.js) and for Node
+ * (the tests).
+ * - entriesOf(data, words) → [{ kind, title, text, to }]: what can be found, and the address of each.
+ * - find(entries, q, limit) → { hits, total }: those that hold every word of q (accents, case and
+ *   underscores ignored); first the ones whose title does.
  * - highlight(text, q) → safe HTML with the words in <mark>, cut around the first one.
- * - backlinks(pages) → for each file that is named, the files that name it.
  */
 (function (root) {
   const md = typeof module !== 'undefined' ? require('./markdown') : root.BlueprintMarkdown;
   const foldChar = (c) => c.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
-  const fold = (s) => foldChar(String(s));
-  const wordsOf = (q) => fold(q).replace(/_/g, ' ').split(/\s+/).filter(Boolean);
+  const fold = (s) => foldChar(String(s)).replace(/_/g, ' ');
+  const wordsOf = (q) => fold(q).split(/\s+/).filter(Boolean);
+  const address = (...parts) => `#/${parts.map(encodeURIComponent).join('/')}`;
 
-  /** A line as it is shown: without its list mark, box, heading marks, table bars, inline marks and decision id. */
-  function shown(whole) {
-    const t = whole.slice(0, 2000); // only what is shown: the whole line is searched
-    const body = t.replace(/^\s*(?:#{1,6}\s+|>\s*|(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)+/, '').replace(/^\s*\|/, '').replace(/\|\s*$/, '').replace(/\s*\|\s*/g, ' · ');
-    return md.plain(body).replace(/^[a-z0-9]+(?:-[a-z0-9]+)+ — /, '');
+  /** Every text inside a value, joined: nothing written in the data is out of reach. */
+  function textsIn(value) {
+    if (typeof value === 'string') return [value];
+    if (Array.isArray(value)) return value.flatMap(textsIn);
+    return value && typeof value === 'object' ? Object.values(value).flatMap(textsIn) : [];
   }
 
-  /** A line too long to be shown whole: the first part of it where a word asked for can be read. */
-  function around(l, words) {
-    const far = l.long ? words.find((w) => !fold(l.text).includes(w)) : undefined;
-    for (let at = 0; far !== undefined && at < l.long.length; at += 1000) {
-      const piece = l.long.slice(at, at + 2000);
-      const text = fold(piece).includes(far) ? shown(piece) : '';
-      if (fold(text).includes(far)) return text;
-    }
-    return l.text;
-  }
-
-  function linesOf(page) {
-    let heading = '';
-    return md.lines(page.text).map(({ t, n, code }) => {
-      const isHeading = !code && Boolean(md.headingOf(t));
-      const text = shown(t);
-      if (isHeading) heading = text;
-      return { n, text, long: t.length > 2000 ? t : '', isHeading, heading: isHeading ? '' : heading, key: fold(t).replace(/_/g, ' ') + ' ' + fold(text) };
-    });
-  }
-
-  // one search per key pressed: the lines of a file are prepared once
-  const cache = new WeakMap();
-  function prepared(page) {
-    if (!cache.has(page)) cache.set(page, linesOf(page));
-    return cache.get(page);
-  }
-
-  function search(pages, q, limit = 40) {
-    const words = wordsOf(q);
-    if (!words.length) return { hits: [], total: 0 };
-    const titles = []; const others = [];
-    for (const page of pages) {
-      for (const l of prepared(page)) {
-        if (!l.text || !words.every((w) => l.key.includes(w))) continue;
-        (l.isHeading ? titles : others).push({ page, l });
+  function entriesOf(data) {
+    const out = [];
+    const add = (kind, title, value, ...to) => { if (title) out.push({ kind, title: md.plain(String(title)), texts: textsIn(value), to: address(...to) }); };
+    for (const s of (data.plan && data.plan.stages) || []) {
+      add('stage', s.name, data.stages[s.id], 'stages', s.id);
+      for (const l of (data.plans[s.id] && data.plans[s.id].letters) || []) {
+        const { tasks, ...letter } = l;
+        add('letter', `${l.id}. ${l.title}`, [s.name, letter], 'stages', s.id, 'plan');
+        for (const t of tasks || []) add('task', `${t.id}. ${t.title}`, [s.name, t], 'stages', s.id, 'plan');
       }
     }
-    const all = [...titles, ...others];
-    const hit = ({ page, l }) => ({ path: page.path, line: l.n, text: around(l, words), heading: l.heading });
-    return { hits: all.slice(0, limit).map(hit), total: all.length };
+    for (const d of data.decisions.decisions) add('decision', d.title || d.question, d, 'decision', d.id);
+    for (const a of data.decisions.areas) add('area', a.name, a, 'decisions', 'behaviour', a.id);
+    for (const e of data.architecture.elements) add('element', e.name, e, 'architecture', e.id);
+    for (const c of data.contracts.contracts) add('contract', c.title, c, 'contracts', c.id);
+    for (const p of data.contracts.paths) add('path', p.name, p, 'paths', p.id);
+    for (const a of (data.context && data.context.answers) || []) add('context', a.id, a.text, 'context');
+    for (const [id, d] of Object.entries(data.documents)) {
+      add('document', d.title, [d.words, d.stage], 'documents', id);
+      (d.sections || []).forEach((s, i) => add('document', s.title ? `${d.title}: ${s.title}` : d.title, s.text, 'documents', id, `s${i}`));
+    }
+    return out;
+  }
+
+  // one search per key pressed: the texts are folded once
+  const cache = new WeakMap();
+  function prepared(e) {
+    if (!cache.has(e)) cache.set(e, { title: fold(e.title), whole: fold([e.title, ...e.texts].join('\n')) });
+    return cache.get(e);
+  }
+
+  /** The piece of text to show under a title: the one that holds most of the words asked for. */
+  function pieceOf(e, words) {
+    let best = ''; let most = 0;
+    for (const t of e.texts) for (const line of t.split('\n')) {
+      const n = words.filter((x) => fold(line).includes(x)).length;
+      if (n > most) { most = n; best = line; }
+    }
+    return md.plain((best || e.texts.find((t) => t.includes(' ')) || '').slice(0, 2000));
+  }
+
+  function find(entries, q, limit = 40) {
+    const words = wordsOf(q);
+    if (!words.length) return { hits: [], total: 0 };
+    const rank = (e) => { const p = prepared(e); return words.every((x) => p.title.includes(x)) ? (p.title.startsWith(words[0]) ? 0 : 1) : 2; };
+    const all = entries.filter((e) => words.every((x) => prepared(e).whole.includes(x))).map((e) => [rank(e), e]).sort((a, b) => a[0] - b[0]).map(([, e]) => e);
+    return { hits: all.slice(0, limit).map((e) => ({ kind: e.kind, title: e.title, to: e.to, text: pieceOf(e, words) })), total: all.length };
   }
 
   /** Where each word sits in the text, letter by letter: folding may shorten or lengthen a letter. */
   function marksOf(chars, words) {
     const on = new Array(chars.length).fill(false);
-    const folded = chars.map(foldChar);
+    const folded = chars.map((c) => fold(c));
     for (let i = 0; i < chars.length; i++) {
-      for (const w of words) {
+      for (const x of words) {
         let k = i; let got = '';
-        while (k < chars.length && got.length < w.length) got += folded[k++];
-        if (got === w && folded[i]) on.fill(true, i, k);
+        while (k < chars.length && got.length < x.length) got += folded[k++];
+        if (got === x && folded[i]) on.fill(true, i, k);
       }
     }
     return on;
@@ -94,14 +102,7 @@
     return to < chars.length ? `${out} …` : out;
   }
 
-  function backlinks(pages) {
-    const paths = pages.map((p) => p.path);
-    const found = new Map();
-    for (const page of pages) for (const to of md.links(page.text, page.path, paths)) found.set(to, [...(found.get(to) || []), page.path]);
-    return Object.fromEntries(found);
-  }
-
-  const api = { search, highlight, backlinks, fold };
+  const api = { entriesOf, find, highlight };
   if (typeof module !== 'undefined') module.exports = api;
   else root.BlueprintSearch = api;
 })(typeof self !== 'undefined' ? self : this);

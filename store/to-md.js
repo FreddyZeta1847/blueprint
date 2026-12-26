@@ -70,7 +70,7 @@ function decisionsText(data, lang) {
 function toMarkdown(data, lang) {
   const L = (k) => label(lang, k);
   const files = {};
-  if (data.context) files['context.md'] = `# ${L('context')} — ${data.context.project}\n\n${fieldsText(KIND.context, data.context, lang, ['project', 'answers'])}\n\n## ${L('answers')}\n${data.context.answers.map((a) => `- **${a.id}** · ${label(lang, a.source, true)} — ${indent(a.text, '  ')}`).join('\n')}`;
+  if (data.context) files['context.md'] = `# ${L('context')} — ${data.context.project}\n\n${fieldsText(KIND.context, data.context, lang, ['project', 'answers'])}\n\n## ${L('answers')}\n${data.context.answers.map((a) => `- **${a.id}**${a.title ? ` (${a.title})` : ''} · ${label(lang, a.source, true)} — ${indent(a.text, '  ')}`).join('\n')}`;
   if (data.plan) {
     files['plan.md'] = `# ${L('plan')} — ${data.plan.project}\n\n${data.plan.stages.map((s, i) => `${i + 1}. [${s.name}](stages/${s.id}.md) — ${label(lang, s.type, true)}, ${label(lang, s.status, true)}`).join('\n')}`;
     for (const s of data.plan.stages) files[`stages/${s.id}.md`] = stageText(data, s, lang);

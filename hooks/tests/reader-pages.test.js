@@ -1,7 +1,7 @@
 /*
- * Tests of the pages the reader makes by itself (reader/plan-pages.js): «The stages», with the same
- * phase rules as the panel, and «Hard to change», from the decisions folder, the single file and
- * the card.
+ * Tests of the reader's pages (reader/page/core.js, pieces.js, views.js) without a browser: every
+ * page of a full project, of an empty one, of a damaged one and of one still in Markdown is drawn;
+ * no link leads nowhere, no text of the data becomes code, no word is missing in either language.
  *
  * Run: node --test hooks/tests/reader-pages.test.js
  */
@@ -9,219 +9,147 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const { stagesOf, hardOf, HARD, NOT_HARD } = require('../../reader/plan-pages');
-const { loadLoops } = require('../lib/plan');
-const { parseDecisionBlocks } = require('../lib/decisions');
+const vm = require('vm');
+const { makeProject, write, read, cleanup } = require('./helpers');
+const { makeStore, makeOld, AREA, DECISION, PLAN, at } = require('./store.helpers');
+const { save, move, tick } = require('../../store/ops');
+const { buildPage } = require('../../reader/build');
+const { wordsOf } = require('../../reader/words');
+const labels = require('../../store/labels');
 
-const LOOPS = loadLoops();
-const one = (stage, pages = []) => stagesOf({ stages: [{ id: 's', name: 'S', ...stage }] }, LOOPS, pages)[0];
-const page = (p, text) => ({ path: p, label: p, text });
+test.after(cleanup);
 
-// ---------------------------------------------------------------- the decisions of each stage (3.8.0)
+const PAGE = path.join(__dirname, '..', '..', 'reader', 'page');
+const source = (...names) => names.map((n) => read(path.join(PAGE, n))).join('\n');
 
-const fixture = () => import('./decisions-by-stage.fixture.mjs').then((m) => m.default);
-const noLines = (groups) => groups.map((g) => ({ ...g, items: g.items.map(({ line, ...rest }) => rest) }));
-
-test('each stage holds its decisions by topic, with where they changed: the same as the panel finds', async () => {
-  const FIXTURE = await fixture();
-  const stages = stagesOf({ stages: FIXTURE.stages.map((s) => ({ ...s, type: 'discussion', status: 'done' })) }, LOOPS, FIXTURE.files.map((f) => page(f.path, f.text)));
-  for (const s of FIXTURE.stages) assert.deepEqual(noLines(stages.find((x) => x.name === s.name).decisions), FIXTURE.expected[s.id], s.id);
-});
-
-test('a decision knows its line, so a click opens the file there', async () => {
-  const FIXTURE = await fixture();
-  const stages = stagesOf({ stages: FIXTURE.stages }, LOOPS, FIXTURE.files.map((f) => page(f.path, f.text)));
-  const [single, , block] = stages[0].decisions;
-  assert.equal(single.items[0].line, 7);
-  assert.equal(block.items[0].line, 6);
-  assert.deepEqual(stagesOf({ stages: [{ id: 'x', name: 'X' }] }, LOOPS, [])[0].decisions, []);
-});
-
-// ---------------------------------------------------------------- the stages
-
-test('a stage done, running, to do, postponed', () => {
-  assert.deepEqual(one({ type: 'quick_task', status: 'done', phase: 'report' }).segments, ['done', 'done', 'done']);
-  const running = one({ type: 'implementation', status: 'in_progress', phase: 'build' });
-  assert.deepEqual(running.segments, ['done', 'now', 'todo', 'todo', 'todo', 'todo']);
-  assert.equal(running.phase, 'build');
-  const inContext = one({ type: 'implementation', status: 'in_progress', phase: 'clarify' }); // Claude's own phase, never shown
-  assert.deepEqual([inContext.phase, inContext.segments[0]], ['plan', 'now']);
-  assert.deepEqual(one({ type: 'quick_task', status: 'todo' }).segments, ['todo', 'todo', 'todo']);
-  assert.equal(one({ type: 'quick_task', status: 'postponed' }).status, 'postponed');
-});
-
-test('a skipped phase, and the phases after the one a done stage closed at', () => {
-  assert.deepEqual(one({ type: 'delivery', status: 'done', phase: 'feedback', skipped: [{ id: 'rehearse', reason: 'x' }] }).segments, ['done', 'skipped', 'done', 'done']);
-  assert.deepEqual(one({ type: 'implementation', status: 'done', phase: 'first_use' }).segments.at(-1), 'skipped');
-});
-
-test('a discussion shows the phases of the topic being discussed', () => {
-  const s = one({ type: 'discussion', status: 'in_progress', topics: [{ name: 'A', done: true, phase: 'recap' }, { name: 'B', done: false, phase: 'proposal' }, { name: 'C', done: false, postponed: 'dopo' }] });
-  assert.deepEqual(s.segments, ['now', 'todo', 'todo', 'todo']);
-  assert.equal(s.phase, 'proposal');
-  assert.deepEqual(s.topics, [{ name: 'A', done: true, postponed: '' }, { name: 'B', done: false, postponed: '' }, { name: 'C', done: false, postponed: 'dopo' }]);
-});
-
-test('the deadline and the plain plan, when there is one', () => {
-  const s = one({ type: 'quick_task', status: 'todo', deadline: '2026-11-20' }, [page('plans/s.md', '')]);
-  assert.equal(s.deadline, '2026-11-20');
-  assert.equal(s.plan, 'plans/s.md');
-  assert.equal(one({ type: 'quick_task', status: 'todo' }).plan, '');
-});
-
-test('no plan, a broken one, odd stages: never an error', () => {
-  for (const bad of [null, undefined, { unreadable: true }, {}, { stages: 'x' }, { stages: [null, 3] }]) assert.deepEqual(stagesOf(bad, LOOPS, []), []);
-  assert.equal(stagesOf({ stages: [{ id: 'x', topics: 'no', skipped: 'no' }] }, LOOPS, [])[0].name, 'x');
-  assert.deepEqual(one({ type: 'unknown', status: 'todo' }).segments, []);
-  assert.deepEqual(stagesOf({ stages: [{ id: 's', type: 'quick_task' }] }, null, [])[0].segments, []);
-});
-
-// ---------------------------------------------------------------- hard to change
-
-const BLOCK = (id, rev, by = 'utente (2026-11-04)') => `### ${id} — Quale ${id}?\n- **Scelta:** la ${id}\n- **Reversibilità:** ${rev}\n- **Deciso da:** ${by}\n- **Alternative scartate:** x — y\n- **Perché:** z\n`;
-
-test('a one-way dressed in backticks or stars is one-way, as for the checks (review round 2)', () => {
-  for (const rev of ['`one-way`', '**one-way**', '*one-way*']) assert.equal(hardOf([page('decisions/contracts/A.md', BLOCK('a-b', rev))]).length, 1, rev);
-});
-
-test('from the decisions folder: the one-way blocks, with their line', () => {
-  const text = `---\ntags: [foundation]\n---\n# DB\n\n${BLOCK('db-engine', 'one-way')}\n${BLOCK('db-pool', 'two-way')}`;
-  assert.deepEqual(hardOf([page('decisions/foundations/DB/DB.md', text)]), [
-    { path: 'decisions/foundations/DB/DB.md', line: 6, title: 'Quale db-engine?', choice: 'la db-engine', date: '2026-11-04' },
-  ]);
-});
-
-test('blocks are read only in the decisions folder; a block in a fence is an example', () => {
-  assert.deepEqual(hardOf([page('appunti.md', BLOCK('a-b', 'one-way'))]), []);
-  assert.deepEqual(hardOf([page('decisions/contracts/A.md', `\`\`\`\n${BLOCK('a-b', 'one-way')}\`\`\``)]), []);
-});
-
-test('from the single file: bold bullets that say it, not those that say two-way', () => {
-  const text = '# D\n\n## Tappa\n- **Dati in Italia** — vicini; one-way: i dati vivono lì; Federico; 2026-11-07\n- **Porta 3000** — two-way, non one-way\n- **Colore** — facile da cambiare\n- **Dominio** — Difficile da cambiare. Federico; 2026-11-08\n- ~~**Vecchia** — one-way~~\nuna riga one-way\n```\n- **Esempio** — one-way\n```\n';
-  assert.deepEqual(hardOf([page('decisions.md', text)]).map((d) => [d.line, d.title, d.date]), [[4, 'Dati in Italia', '2026-11-07'], [7, 'Dominio', '2026-11-08']]);
-});
-
-test('from the card: only under its decisions title', () => {
-  const text = '# Context\n- **fuori** — one-way\n## Decisioni\n- **dentro** — one-way\n### Sotto\n- **anche** — hard to change\n## Altro\n- **no** — one-way\n';
-  assert.deepEqual(hardOf([page('context.md', text)]).map((d) => d.title), ['dentro', 'anche']);
-});
-
-test('the title keeps its words and loses its marks', () => {
-  assert.equal(hardOf([page('decisions.md', '- **Il `db` è [[X]]** — one-way')])[0].title, 'Il db è X');
-});
-
-test('one-way with a note after it counts, as in the panel', () => {
-  assert.equal(hardOf([page('decisions/contracts/A.md', BLOCK('a-b', 'one-way (nota)'))]).length, 1);
-});
-
-test('fences of every kind: the example is left out, the real one after it stays', () => {
-  const text = '```\n```js\n- **Esempio** — one-way\n```\n- **Vera** — one-way\n';
-  assert.deepEqual(hardOf([page('decisions.md', text)]).map((d) => d.title), ['Vera']);
-});
-
-test('a decision in a comment is not one; two with the same id have each its line', () => {
-  assert.deepEqual(hardOf([page('decisions/contracts/A.md', `<!--\n${BLOCK('a-b', 'one-way')}-->\n`)]), []);
-  const two = hardOf([page('decisions/contracts/A.md', `${BLOCK('a-b', 'one-way')}\n${BLOCK('a-b', 'one-way')}`)]);
-  assert.deepEqual(two.map((d) => d.line), [1, 8]);
-});
-
-test('in the single file a «Reversibility: one-way» row gives its decision, under its title', () => {
-  const text = '## Tappa\n### Il database\n- **Scelta:** PostgreSQL\n- **Reversibilità:** one-way — i dati\n';
-  assert.deepEqual(hardOf([page('decisions.md', text)]).map((d) => [d.line, d.title]), [[4, 'Il database']]);
-});
-
-test('a discussion never has skipped phases, as in the panel; a skipped phase before the running one does', () => {
-  const d = one({ type: 'discussion', status: 'done', skipped: [{ id: 'recap', reason: 'x' }], topics: [{ name: 'A', done: true, phase: 'decision' }] });
-  assert.deepEqual(d.segments, ['done', 'done', 'done', 'done']);
-  assert.deepEqual(one({ type: 'delivery', status: 'in_progress', phase: 'deliver', skipped: [{ id: 'rehearse', reason: 'x' }] }).segments, ['done', 'skipped', 'now', 'todo']);
-});
-
-test('types and names that are objects, or keys every object has, never throw', () => {
-  for (const type of ['constructor', '__proto__', 'toString', { a: 1 }]) assert.deepEqual(one({ type, status: 'todo' }).segments, []);
-  const odd = { toString: 1, valueOf: 1 };
-  const s = stagesOf({ stages: [{ id: 's', name: odd, type: odd, status: odd, deadline: odd, topics: [{ name: odd, postponed: odd }] }] }, LOOPS, [])[0];
-  assert.equal(s.name, 's');
-  assert.deepEqual(s.topics, [{ name: '', done: false, postponed: '' }]);
-});
-
-test('the line of a decision is its own, whatever stands before it', () => {
-  const at = (text) => hardOf([page('decisions/contracts/A.md', text)]).map((d) => [d.line, d.title]);
-  assert.deepEqual(at(`### a-b — introduzione\n\ntesto\n${BLOCK('a-b', 'one-way')}`), [[4, 'Quale a-b?']]);
-  assert.equal(at(BLOCK('a-b', 'one-way').repeat(60)).at(-1)[0], 59 * 6 + 1);
-  assert.deepEqual(at(`\`\`\`npm i\`\`\` x\n${BLOCK('a-b', 'one-way')}`), [[2, 'Quale a-b?']]);
-  assert.deepEqual(at(`\`\`\`\`\n\`\`\`\n${BLOCK('a-b', 'one-way')}\`\`\`\`\n`), []);
-});
-
-test('the same one-way decisions as the checks, from the same text', () => {
-  const R = '- **Reversibility:** one-way';
-  const C = '- **Choice:** c';
-  const LS = String.fromCharCode(0x2028);
-  const texts = {
-    plain: BLOCK('a-b', 'one-way'), english: `### a-b — Q\n${C}\n${R}\n`, words: `### a-b — Q\n${C}\n- **Reversibility:** One Way\n`, under: `### a-b — Q\n${C}\n- **Reversibility:** one_way\n`,
-    two: `### a-b — Q\n${C}\n- **Reversibility:** two-way\n`, none: `### a-b — Q\n${R}\n`, prose: '### a-b — Q\ntesto\n', noId: `### Una scelta\n${C}\n${R}\n`,
-    capitals: `### Db_Engine — Q\n${C}\n${R}\n`, accents: `### perché — Q\n${C}\n${R}\n`, hyphens: `### a-b -- Q\n${C}\n${R}\n`, indented: `  ### a-b — Q\n${C}\n${R}\n`,
-    sub: `### a-b — Q\n${C}\n- **Reversibility:** two-way\n- **Why:** x\n  ${R}\n`, subKey: `### a-b — Q\n- **Why:** x\n  ${C}\n  ${R}\n`, items: `### a-b — Q\n- **Choice:**\n  - uno\n  - due\n${R}\n`,
-    wrapped: `### a-b — Q\n- **Choice:** c\n  d\n${R}\n`, other: `### a-b — Q\n${C}\n- una nota\n  ancora\n${R}\n`, unknown: `### a-b — Q\n${C}\n- **Nota:** x\n  y\n${R}\n`,
-    deeper: `### a-b — Q\n  ${C}\n  ${R}\n`, back: `### a-b — Q\n    ${C}\n  ${R}\n`, lone: `### a-b — Q\n${C}\n- \n  testo\n${R}\n`, plainKeys: '### a-b — Q\n- Choice: c\n- reversibility : one-way\n',
-    stars: `### a-b — Q\n- **Choice**: c\n- *Reversibility*: one-way\n- ***Choice:*** d\n`, colon: `### a-b — Q\n- **Choice:** c: d\n${R}\n`, note: `### a-b — Q\n${C}\n- **Reversibility:** one-way\n  - nota\n`,
-    fence: `### a-b — Q\n${C}\n\`\`\`\n${R}\n\`\`\`\n`, comment: `### a-b — Q\n${C}\n\n# commento\n${R}\n`, title: `### a-b — Q\n${C}\n## Note\n${R}\n`, empty: `### a-b — Q\n${C}\n### \n${R}\n`,
-    level: `#### a-b — Q
-${C}
-${R}
-`, single: `### a-b — Q\n- **Choice:** c\n d\n${R}\n`, twice: `### a-b — Q\n${C}\n- **Choice:** d\n${R}\n`, separator: `### a-b — Q${LS}\n${C}\n${R}\n`, quoted: `### a-b — Q\n> ${C}\n> ${R}\n`, sharps: `### a-b — Q ###\n${C}\n${R}\n`, tab: `### a-b — Q\n${C}\n\t${R}\n`,
+/** The pages of a project: draw('stages/site') → the HTML of the page, its list on the left included. */
+function pagesOf(dir, lang = 'en') {
+  const data = /<script id="data" type="application\/json">([\s\S]*?)<\/script>/.exec(read(buildPage(dir, { lang }).file))[1];
+  const box = { self: {}, document: { getElementById: () => ({ textContent: data }) } };
+  vm.createContext(box);
+  vm.runInContext(source('inline.js', 'markdown.js', 'search.js'), box);
+  const { VIEWS, MENU } = vm.runInContext(`(() => {${source('core.js', 'pieces.js', 'views.js')}\nreturn { VIEWS, MENU }; })()`, box);
+  const views = (address) => {
+    const [where, asked = ''] = address.split('?');
+    const [page, ...parts] = where.split('/').map(decodeURIComponent);
+    return Object.hasOwn(VIEWS, page) ? VIEWS[page](parts, asked) : null;
   };
-  const keys = /KEY_ALIASES = \{([^]*?)\n\};/.exec(fs.readFileSync(path.join(__dirname, '..', 'lib', 'decisions.js'), 'utf8'))[1];
-  for (const [, key] of keys.matchAll(/^\s+'?([^':]+)'?:/gm)) texts[`below ${key}`] = `### a-b — Q\n${C}\n- **${key}:** x\n  ${R}\n`;
-  assert.ok(Object.keys(texts).length > 55, 'every key of the parser is tried');
-  const flat = (s) => s.replace(/\s+/g, ' ').trim();
-  for (const [name, text] of Object.entries(texts)) {
-    const theirs = parseDecisionBlocks(text).atoms.filter((a) => a.reversibility === 'one-way').map((a) => [a.question, a.choice]);
-    const ours = hardOf([page('decisions/contracts/A.md', text)]).map((d) => [d.title, flat(d.choice)]);
-    if (name === 'note') assert.equal(ours.length, 1); // «one-way nota»: the panel counts it, the checks report it
-    else assert.deepEqual(ours, theirs, name);
+  const draw = (address) => { const p = views(address); return p && `${p.index || ''}${p.html}`; };
+  return { draw, menu: MENU.map(([to]) => to), data: JSON.parse(data) };
+}
+
+/** Follows every link from every page of the bar; the map (contracts, paths) is drawn in a browser only. */
+function walk({ draw, menu }) {
+  const drawn = new Map();
+  const todo = [...menu];
+  while (todo.length) {
+    const address = todo.pop();
+    if (drawn.has(address) || /^(?:contracts|paths)(?:\/|$)/.test(address)) continue;
+    const html = draw(address);
+    drawn.set(address, html);
+    for (const [, to] of html.matchAll(/href="#\/([^"]*)"/g)) todo.push(to);
   }
-  assert.ok(hardOf([page('decisions/contracts/A.md', texts.capitals)]).length, 'the comparison is not of two empty lists');
-  assert.equal(hardOf([page('decisions/contracts/A.md', `### a-b — Q${LS}x\n${C}\n${R}\n`)]).length, 1, 'a separator in the title does not hide it');
-  assert.equal(hardOf([page('decisions/contracts/A.md', `### a-b — Q\n${C}${'x'.repeat(5000)}\n${R}\n`)])[0].choice.length, 2000);
-  assert.equal(hardOf([page('decisions.md', `- **a${LS}b** — one-way`)])[0].title, `a${LS}b`);
-});
+  return drawn;
+}
 
-test('a decision in either language, with its value on more lines', () => {
-  const text = '### db-engine — Which database?\n- **Choice:** PostgreSQL\n  on Azure\n- **Reversibility:** one-way\n- **Decided by:** user (2026-11-04)\n';
-  assert.deepEqual(hardOf([page('decisions/foundations/DB/DB.md', text)]), [
-    { path: 'decisions/foundations/DB/DB.md', line: 1, title: 'Which database?', choice: 'PostgreSQL on Azure', date: '2026-11-04' },
-  ]);
-});
+const T = (x) => (typeof x === 'function' ? x : (s) => s);
+/** A project with something in every field a page shows. `t` may dress every text. */
+function full(dress) {
+  const t = T(dress);
+  const store = makeStore();
+  const { home } = store;
+  save(home, 'group', { id: 'ours', name: t('Our part') });
+  save(home, 'element', { id: 'server', group: 'ours', name: t('The server'), words: t('Gives the books.'), kind: 'ours', state: 'built', made_with: 'Node', where: ['src/server'], tests: 'npm test', unknowns: [t('how many readers')], notes: [{ title: t('Note'), text: t('slow at night') }] });
+  save(home, 'element', { id: 'page', group: 'ours', name: t('The page'), words: t('Shows them.'), kind: 'ours', state: 'planned', to_choose: true });
+  save(home, 'contract', { id: 'books', title: t('The books'), from: 'server', to: 'page', words: t('What the page reads.'), messages: [{ name: t('The list'), when: t('at the start') }] });
+  save(home, 'area', { ...AREA, name: t(AREA.name), words: t(AREA.words), elements: ['server'] });
+  save(home, 'decision', { ...DECISION, title: t(DECISION.title), short: t(DECISION.short), more: t(DECISION.more), question: t(DECISION.question), choice: t(DECISION.choice), why: t(DECISION.why), rejected: [{ what: t('A month'), why: t('too long') }], important: true, stage: 'rules' });
+  save(home, 'decision', { ...DECISION, id: 'server-kind', type: 'architecture', about: 'server', title: t('Made with Node'), depends_on: ['loan-length'], stage: 'site' });
+  save(home, 'decision', { ...DECISION, id: 'book-shape', type: 'contract', about: 'books', title: t('A title and an author'), hard: true, by: 'user', rejected: [{ what: t('only the title') }] });
+  save(home, 'stage', { id: 'rules', topics: [{ name: 'Loans', questions: [{ id: 'how-long', question: t('How long?'), options: [{ name: t('Short'), words: t('a week'), pros: t('books come back'), cons: t('a hurry') }, { name: t('Long') }], recommended: t('Short'), why: t('they come back'), risks: t('some will be late') }] }] });
+  save(home, 'plan', { stage: 'site', text: PLAN.replace('The list of books', t('The list of books')).replace('with its title.', t('with its title.')) });
+  for (const to of ['open', 'plan', 'build']) move(home, { stage: 'site', to });
+  save(home, 'decision', { id: 'loan-length', choice: t('Four weeks'), because: t('three were few') });
+  tick(home, { steps: ['A1.1'] });
+  save(home, 'stage', { id: 'site', goal: t('A list'), outcome: t('It opens'), how: t('in one session'), branch: 'feat/site', pull_request: 'https://example.com/pull/1', start: [t('npm start')], tries: [t('open it')], changes: [{ title: t('A list'), text: t('of books') }], checks: [{ what: t('open it'), how: t('on a phone'), outcome: 'failed' }], files: [{ name: t('The page'), at: 'src/page.js', words: t('all of it') }], release: { version: '1.2.0', date: '2026-01-05', at: 'https://example.com/r' }, notes: [{ text: t('slow') }] });
+  save(home, 'stage', { id: 'demo', audience: t('the staff'), format: t('live'), plan_b: t('a video'), pieces: [{ name: t('Slides'), words: t('ten'), state: 'doing' }], comments: [{ text: t('nice'), by: t('Ada'), then: 'done', answer: t('thanks') }] });
+  save(home, 'document', { title: t('Costs'), words: t('What it costs'), sections: [{ title: t('Hosting'), text: t('Ten euro') }], id: 'costs' });
+  write(at(store.dir, 'checks/site--main.json'), JSON.stringify({ v: 1, groups: { 'A. The list of books': { passed: 1, total: 2, failed: [t('the empty list')], source: 'seen', at: '2026-01-05T10:00:00Z' } } }));
+  write(at(store.dir, 'reviews/site.json'), JSON.stringify({ v: 1, round: 2, foundAt: '2026-01-05T10:00:00Z', tools: ['one'], findings: [{ id: 'a', text: t('It leaks'), severity: 'high', status: 'open', tool: 'one', letter: 'A' }], history: [{ round: 1, foundAt: '2026-01-04T10:00:00Z', tools: ['one'], findings: [] }] }));
+  write(at(store.dir, 'notes.json'), JSON.stringify({ notes: [{ stage: 'site', text: t('look at it'), read: false }] }));
+  return store;
+}
 
-test('a closed discussion with a topic still open is done in every phase', () => {
-  const s = one({ type: 'discussion', status: 'done', topics: [{ name: 'A', done: false, phase: 'proposal', postponed: 'dopo' }] });
-  assert.deepEqual(s.segments, ['done', 'done', 'done', 'done']);
-});
+const shown = (html) => html.replace(/<[^>]*>/g, ' ');
 
-test('the words of the phases and types are the panel\'s', () => {
-  const source = fs.readFileSync(path.join(__dirname, '..', 'panel', 'text.ts'), 'utf8');
-  const { wordsOf } = require('../../reader/words');
-  for (const [lang, at] of [['it', 0], ['en', 1]]) {
-    for (const [key, value] of Object.entries(wordsOf(lang)).filter(([k]) => /^(ph|type)_/.test(k))) {
-      const found = [...source.matchAll(new RegExp(`\\b${key}: '([^']*)'`, 'g'))].map((m) => m[1]);
-      assert.equal(found[at], value, `${lang} ${key}`);
+test('every page of a full project is drawn, in both languages, and no link leads nowhere', () => {
+  const { dir } = full();
+  for (const lang of ['en', 'it']) {
+    const drawn = walk(pagesOf(dir, lang));
+    assert.ok(drawn.size > 20, String(drawn.size));
+    for (const [address, html] of drawn) {
+      assert.doesNotMatch(shown(html), /undefined|\[object|\bNaN\b|\bnull\b/, address);
+      assert.ok(!html.includes(wordsOf(lang).lost), `${address} leads nowhere`);
     }
   }
 });
 
-test('a hostile decisions file is read in no time', () => {
-  const N = 100_000;
-  const texts = { rows: `### a-b — c\n${`- a${' '.repeat(7990)}\n`.repeat(800)}`, spaces: `### a-b — c${' '.repeat(N)}d\n- **Scelta:** x`, key: `### a-b — c\n- **${' '.repeat(N)}`, value: `### a-b — c\n- **Scelta:** x${' '.repeat(N)}y`, many: BLOCK('a-b', 'one-way').repeat(3000) };
-  for (const [name, text] of Object.entries(texts)) {
-    const t = Date.now();
-    hardOf([page('decisions/contracts/A.md', text)]);
-    assert.ok(Date.now() - t < 2000, `${name}: ${Date.now() - t} ms`);
+test('a stage tells its plan, tests, findings, first use, delivery and the choices made in it', () => {
+  const { draw } = pagesOf(full().dir);
+  const site = draw('stages/site');
+  for (const piece of ['The list of books', 'Every book with its title', '1 of 3', 'the empty list', 'It leaks', 'open it', 'feat/site', 'https://example.com/pull/1', '1.2.0', 'look at it', 'Made with Node', 'npm start']) assert.ok(site.includes(piece), piece);
+  assert.ok(site.includes('Length of a loan'), 'a choice changed here is told here');
+  const talk = draw('stages/rules');
+  for (const piece of ['How long?', 'a week', 'books come back', 'a hurry', 'some will be late']) assert.ok(talk.includes(piece), piece);
+  const demo = draw('stages/demo');
+  for (const piece of ['the staff', 'a video', 'Slides', 'nice', 'Ada', 'thanks']) assert.ok(demo.includes(piece), piece);
+});
+
+test('a decision tells what it is about, what was left out, and how it changed', () => {
+  const { draw } = pagesOf(full().dir);
+  const html = draw('decision/loan-length');
+  for (const piece of ['How long does a loan last?', 'Four weeks', 'Three weeks', 'three were few', 'A month', 'too long', '#/decisions/behaviour/loans', '#/stages/site']) assert.ok(html.includes(piece), piece);
+  assert.ok(draw('decisions?hard').includes('A title and an author'));
+  assert.ok(!shown(draw('decisions?hard').split('<h1>')[1]).includes('Length of a loan'), 'the filter leaves out the others');
+});
+
+test('no text of the data ever becomes code', () => {
+  const { dir } = full((s) => `${s} <img src>`);
+  for (const [address, html] of walk(pagesOf(dir))) assert.ok(!html.includes('<img'), address);
+});
+
+test('an empty project and one still in Markdown have every page too', () => {
+  const { dir: bare } = makeProject({ vault: null });
+  write(at(bare, 'plan.json'), '{"version":4,"project":"New","stages":[]}');
+  assert.ok(walk(pagesOf(bare)).size >= 6);
+  const old = pagesOf(makeOld().dir);
+  assert.ok(old.data.data.converted);
+  for (const [address, html] of walk(old)) assert.ok(!html.includes(wordsOf('en').lost), address);
+  assert.ok(old.draw('decision/loan-length').includes('two weeks'));
+  assert.ok(old.draw('documents/costs').includes('Ten euro a month.'));
+});
+
+test('a file spoiled by hand is named, and the rest is drawn all the same', () => {
+  for (const file of ['context.json', 'decisions.json', 'architecture.json', 'contracts.json', 'stages/site.json', 'plans/site.json']) {
+    const { dir } = full();
+    write(at(dir, file), '{ not json');
+    const pages = pagesOf(dir);
+    assert.ok(pages.draw('').includes(`blueprint/${file}`), file);
+    for (const address of pages.menu.filter((m) => m !== 'contracts')) assert.ok(pages.draw(address), `${file}: ${address}`);
   }
 });
 
-test('the rule for a bullet is the panel\'s, word by word', () => {
-  const source = fs.readFileSync(path.join(__dirname, '..', 'panel', 'plan-extras.ts'), 'utf8');
-  const [, hard, not] = /const hardToChange = .*? => (\/.+?\/i)\.test\(line\) && !(\/.+?\/i)\.test\(line\)/.exec(source);
-  assert.equal(String(HARD), hard);
-  assert.equal(String(NOT_HARD), not);
+test('an address that is not there says so, whatever it is made of', () => {
+  const { draw } = pagesOf(full().dir);
+  for (const address of ['stages/none', 'decision/none', 'architecture/none', 'documents/none', 'stages/constructor', 'decision/__proto__']) assert.ok(draw(address).includes(wordsOf('en').lost), address);
+});
+
+test('the two languages have the same words, and the pages ask for no other', () => {
+  const [it, en] = [wordsOf('it'), wordsOf('en')];
+  assert.deepEqual(Object.keys(it).sort(), Object.keys(en).sort());
+  assert.deepEqual(Object.keys(labels.EN).filter((k) => !Object.hasOwn(labels.IT, k)), [], 'English says what the name of the field does not');
+  const code = fs.readdirSync(PAGE).filter((n) => ['core.js', 'pieces.js', 'views.js', 'map.js', 'app.js'].includes(n)).map((n) => source(n)).join('\n');
+  const asked = [...code.matchAll(/\bw\('([\w]+)'/g), ...code.matchAll(/\b(?:empty|many)\((?:[^()'`]*|[^()]*\([^()]*\)[^()']*)'(\w+)'\)/g)].map((m) => m[1]);
+  assert.ok(asked.length > 80, String(asked.length));
+  for (const key of asked) assert.ok(Object.hasOwn(it, key), key);
 });

@@ -1,66 +1,122 @@
 /*
- * The reader's words, in Italian and English: the names of the files and groups (reader/project.js),
- * the texts of the page (sent to the browser as they are, see reader/build.js) and the lines of the
- * `blueprint-reader` command. `word(lang, key, vars)` fills `{name}` holes; an unknown key is
- * returned as it is. The phases and stage types use the same words as the panel (hooks/panel/text.ts).
+ * The reader's words, in Italian and English: the texts of the page (sent to the browser as they
+ * are, see reader/build.js) and the lines of the `blueprint-reader` command. `word(lang, key, vars)`
+ * fills `{name}` holes; an unknown key is returned as it is. The names of the data's fields are in
+ * store/labels.js; the phases and stage types use the same words as the panel (hooks/panel/text.ts).
+ * `one|more` holds the two forms of a counted word.
  */
 
 const IT = {
-  context: 'Scheda del progetto', decisions: 'Decisioni', details: '{name}: dettagli', techPlan: '{name}: piano tecnico',
-  _architecture: 'Architettura', _index: 'Mappa dei file', _sections: 'Elenco delle sezioni', _audit: 'Registro delle scelte',
-  '_current-task': 'Discussione in corso', '_doc-rules': 'Regole dei documenti',
-  gProject: 'Progetto', gPlans: 'Piani', gFoundations: 'Scelte di fondo', gContracts: 'Contratti', gSections: 'Sezioni', gService: 'Di servizio',
+  overview: 'Panoramica', skip: 'Vai al contenuto', menu: 'Pagine', search: 'Cerca', close: 'Chiudi', goBack: 'Indietro', onPage: 'In questa pagina', openIt: 'apri',
+  done: 'fatto', todo: 'da fare', hard: 'difficile da cambiare',
 
-  search: 'Cerca in tutti i file', files: 'File', openFiles: "Apri l'elenco dei file", onPage: 'In questa pagina', citedBy: 'Citata da',
-  citedByNone: 'Nessun altro file la nomina.', fFile: 'File', fDate: 'Modificato', fBoxes: 'Caselle', boxes: '{done} di {all}', boxesNone: 'nessuna',
-  generated: 'pagina creata dal piano', noFiles: 'Qui non ci sono ancora file da leggere.', noFile: 'Questo file non esiste più.',
-  noHits: 'Niente con «{q}». Prova con una parola sola, o controlla come è scritta nei file.', moreHits: 'Le prime {n} righe di {total}: aggiungi una parola per restringere.',
-  hard: 'difficile da cambiare', done: 'fatto', todo: 'da fare',
+  // the overview
+  stagesDone: '{done} tappe concluse su {all}', next: 'Le prossime tappe', lastDecisions: 'Le ultime decisioni', allDecisions: 'Tutte le {n} decisioni', inShort: 'Il progetto', contractsBetween: 'Contratti tra loro',
+  hardOnes: 'Difficili da cambiare', elements: 'Elementi dell’architettura', toFill: 'Da completare', broken: 'File che non si leggono',
+  miss_type: 'Decisioni senza tipo', miss_about: 'Decisioni messe sotto il tipo sbagliato', miss_rejected: 'Decisioni difficili senza alternative scritte', miss_nobody: 'Funzionamenti che nessun elemento realizza',
+  miss_choose: 'Elementi ancora da scegliere', miss_alone: 'Elementi che non parlano con nessuno', miss_path: 'Percorsi senza una fine', miss_contract: 'Contratti da completare', miss_lost: 'Rimandi a qualcosa che non c’è più',
 
-  stages: 'Le tappe', stagesShort: 'Tappe', stagesNone: 'Questo progetto non ha ancora un piano.', stagesIntro: 'Tappe concluse: {done} di {all}.',
-  decChangedIn: 'cambiata in «{s}»', decFrom: 'dalla tappa «{s}»', decBefore: 'prima {c}', decGeneral: 'Altre scelte',
-  hardPage: 'Difficili da cambiare', hardShort: 'Difficili', hardNone: 'Nessuna scelta difficile da cambiare, per ora.',
-  hardIntro: 'Le scelte che, cambiate dopo, costano una migrazione o rompono qualcosa fuori dal codice. Prima di toccarne una, leggi perché è stata presa.',
-  st_done: 'conclusa', st_in_progress: 'in corso', st_todo: 'da fare', st_postponed: 'rimandata', due: 'entro il {d}', topicsOf: 'argomenti {done} di {all}',
-  seg_done: 'fatta', seg_now: 'in corso', seg_todo: 'da fare', seg_skipped: 'saltata',
+  // the stages
+  st_done: 'conclusa', st_in_progress: 'in corso', st_todo: 'da fare', st_postponed: 'rimandata', doneOnes: 'concluse', due: 'entro il {d}', version: 'versione {v}', closedOn: 'conclusa il {d}',
   type_discussion: 'discussione', type_implementation: 'implementazione', type_delivery: 'consegna', type_quick_task: 'attività breve',
-  ph_plan: 'piano', ph_build: 'costruzione', ph_test: 'test', ph_review: 'revisione',
+  ph_clarify: 'preparazione', ph_plan: 'piano', ph_build: 'costruzione', ph_test: 'test', ph_review: 'revisione',
   ph_first_use: 'prova primo utente', ph_integrate: 'controllo e pubblicazione', ph_proposal: 'proposta', ph_convergence: 'scelta',
   ph_decision: 'decisione', ph_recap: 'rilettura', ph_do: 'fare', ph_check: 'controllo', ph_report: 'resoconto', ph_prepare: 'preparare',
-  ph_rehearse: 'prova generale', ph_deliver: 'consegna', ph_feedback: 'parere',
+  ph_rehearse: 'prova generale', ph_deliver: 'consegna', ph_feedback: 'parere', skippedPhase: 'Saltata la fase «{p}»:',
+  mark_done: 'fatto', mark_now: 'in corso', mark_todo: 'da fare', mark_fail: 'non riuscito', mark_skipped: 'saltato', mark_wait: 'non provato',
+  yourTurn: 'Tocca a te', claudeWorks: 'Claude sta lavorando', stepsDone: '{n} passi fatti su {all}', of: '{n} di {all}',
+  now_close: 'Tutti gli argomenti sono chiusi', now_clarify: 'Claude raccoglie quello che gli serve per cominciare.', now_proposal: 'Claude prepara le possibilità tra cui scegliere.', now_convergence: 'Rispondi in chat: Claude aspetta la tua scelta.',
+  now_decision: 'Claude scrive la decisione presa.', now_recap: 'Claude rilegge con te la decisione scritta.',
+  now_implementation_clarify: 'Claude controlla di avere tutto per cominciare', now_implementation_plan: 'Guarda il piano e rispondi in chat', now_implementation_build: 'La costruzione è completa', now_implementation_test: 'Claude rilancia tutti i test',
+  now_implementation_review: 'Claude cerca problemi e li corregge', now_implementation_first_use: 'Claude usa il lavoro come farebbe una persona', now_implementation_integrate: 'Prova il lavoro e scrivi «tutto ok, pubblica»',
+  now_delivery_clarify: 'Claude controlla di avere tutto per cominciare', now_delivery_prepare: 'Claude prepara la consegna', now_delivery_rehearse: 'Facciamo una prova generale', now_delivery_deliver: 'Guarda il risultato e di’ che cosa ne pensi', now_delivery_feedback: 'Claude segna i commenti ricevuti',
+  now_quick_task_clarify: 'Claude controlla di avere tutto per cominciare', now_quick_task_do: 'Claude fa il lavoro', now_quick_task_check: 'Claude controlla il risultato', now_quick_task_report: 'Claude racconta com’è andata',
+  brief: 'Che cosa serve', covers: 'Che cosa comprende', postponedFor: 'Rimandato:', chosen: 'scelta', recommended: 'consigliata', whyBest: 'Perché quella', risks: 'Rischi',
+  planTitle: 'Il piano', planFacts: 'Regole e contesto per chi scrive il codice', howBuilt: 'Come si costruisce', mainSession: 'Sessione principale', correction: 'correzione', letter: 'lettera {l}',
+  testsTitle: 'I test', notTried: 'non provato', failing: 'Non passano:', declared: 'numero detto da Claude, non letto dai test',
+  round: 'Giro {n}', nFindings: 'problema trovato|problemi trovati', openOnes: '{n} aperti', allFixed: 'tutti corretti', noFindings: 'Nessun problema', checkedWith: 'Controllato con {t}.',
+  sev_high: 'grave', sev_medium: 'medio', sev_low: 'lieve', fd_open: 'aperto', fd_sent: 'in correzione', fd_fixed: 'corretto',
+  firstUse: 'La prova da primo utente', checksTitle: 'I controlli', then_stage: 'Diventa una tappa', then_note: 'Diventa una nota', then_decision: 'Diventa una decisione', then_done: 'Già fatto', then_dropped: 'Lasciato cadere',
+  changedHere: 'Cambiate in questa tappa', yourNotes: 'Le tue note', record: 'La scheda della tappa', opened: 'Aperta', closed: 'Conclusa', phaseTimes: 'Le fasi',
 
-  help: 'Uso: blueprint-reader [cartella] [--at=<file>[:<riga>]] [--no-open]\n\nCrea la pagina che legge la cartella blueprint/ di un progetto e la apre nel browser.\nSenza cartella parte da quella in cui sei e risale fino al progetto.\n\n  --at=…      apre la pagina su un file di blueprint/, alla riga indicata\n  --no-open   crea la pagina senza aprirla\n  --help      questo aiuto',
-  noProject: 'Nessun progetto Blueprint in {dir}: manca una cartella blueprint/ con il piano, la scheda o le decisioni.',
+  // the decisions
+  kind_behaviour: 'Funzionamento', kind_architecture: 'Architettura', kind_contract: 'Contratti', kindWords_behaviour: 'Come si comporta, per chi lo usa.', kindWords_architecture: 'Con che cosa è fatto, elemento per elemento.', kindWords_contract: 'Che cosa si dicono due elementi.',
+  decisionsIntro: 'Ogni scelta presa, divisa per quello che riguarda. Dentro ognuna: perché, che cosa è stato scartato e com’è cambiata.', allOfThem: 'Tutte', noKind: 'Senza tipo', noDecisions: 'Qui non c’è ancora nessuna decisione.',
+  only_important: 'Importanti', only_hard: 'Difficili da cambiare', only_changed: 'Cambiate', important: 'importante', changed: 'cambiata', retired: 'non vale più',
+  question: 'La domanda', story: 'Com’è cambiata', chBefore: 'Prima', chBeforeWhy: 'Perché allora', chAfter: 'Dopo', chWhy: 'Perché è cambiata', usedBy: 'Ci si appoggiano', idOf: 'Nome nei dati', madeBy: 'La realizzano',
+  sameSubject: 'Le altre su «{p}»', history: 'Registro delle scelte', historyIntro: 'Ogni volta che una decisione è stata aggiunta, cambiata o tolta, dalla più recente.', nEntries: 'cambio|cambi', dismissed: 'Segnalazioni lasciate cadere',
+
+  // architecture and contracts
+  allElements: 'Tutti', makes: 'Realizza', talksWith: 'Con chi parla', sendsTo: 'manda a {e}', getsFrom: 'riceve da {e}', nDecisions: 'decisione|decisioni', nContracts: 'contratto|contratti', nElements: 'elemento|elementi',
+  map: 'Mappa', asStory: 'Percorso', chooseStory: 'Scegli il percorso', shutGroups: 'Chiudi i gruppi', openGroups: 'Apri i gruppi', openGroup: 'Apri il gruppo {g}', mapLabel: 'Mappa di chi parla con chi',
+  state_full: '{n} decisi', state_part: '{n} in parte', state_none: '{n} da decidere', toDecide: 'da decidere', fieldsToDecide: 'campi da decidere', noMessages: 'messaggi da decidere', toChoose: 'da scegliere',
+  sendsWord: 'manda a', sendsList: 'Manda', getsList: 'Riceve', openElement: 'Apri la scheda dell’elemento', inStories: 'Nei percorsi', repeat: 'Si ripete',
+
+  // context, search, empty pages
+  confirmedOn: 'Confermato il {d}', draft: 'Bozza da confermare', saidByUser: 'l’hai detto tu',
+  q_goal: 'Obiettivo', q_kind: 'Per chi è', q_approver: 'Chi approva', q_timing: 'Tempi', q_existing: 'Che cosa c’è già', q_risk: 'Quanto costa un errore', q_constraints: 'Vincoli', q_roles: 'Chi decide che cosa', q_parts: 'Le parti del lavoro', q_documentation: 'Dove restano le decisioni',
+  searchHint: 'Scrivi una o più parole: cerca in tappe, decisioni, piani, architettura, contratti e documenti.', noHits: 'Niente con «{q}». Prova con una parola sola.', moreHits: 'I primi {n} risultati di {total}: aggiungi una parola per restringere.',
+  hit_stage: 'Tappa', hit_letter: 'Piano', hit_task: 'Piano', hit_decision: 'Decisione', hit_area: 'Funzionamento', hit_element: 'Elemento', hit_contract: 'Contratto', hit_path: 'Percorso', hit_context: 'Contesto', hit_document: 'Documento',
+  noPlan: 'Questo progetto non ha ancora un piano. Appare qui appena lo approvi in chat.', noElements: 'L’architettura non è ancora scritta. Appare qui appena si decide con che cosa è fatto il progetto.', noContracts: 'Nessun contratto ancora. Appaiono qui appena si decide che cosa si dicono due elementi.',
+  noContext: 'Il contesto non è ancora scritto. È la prima cosa che Claude raccoglie con te.', noDocuments: 'Nessun documento. Qui stanno i testi che non sono tappe né decisioni.', lost: 'Questa pagina non c’è', lostWords: 'Forse il suo nome è cambiato. Cercala, o torna alla panoramica.',
+
+  help: 'Uso: blueprint-reader [cartella] [--at=<pagina>] [--no-open]\n\nCrea la pagina che mostra i dati di un progetto Blueprint e la apre nel browser.\nSenza cartella parte da quella in cui sei e risale fino al progetto.\n\n  --at=…      apre a una pagina, per esempio stages/<tappa> o decision/<nome>\n  --no-open   crea la pagina senza aprirla\n  --help      questo aiuto',
+  noProject: 'Nessun progetto Blueprint in {dir}: manca una cartella blueprint/ con il piano, il contesto o le decisioni.',
   noFolder: 'La cartella {dir} non esiste.', badOption: 'Opzione sconosciuta: {option}. Prova blueprint-reader --help.',
   notOpened: 'Non riesco ad aprire il browser. Apri la pagina a mano.', failed: 'La pagina non è stata creata: {why}',
 };
 
 const EN = {
-  context: 'Project card', decisions: 'Decisions', details: '{name}: details', techPlan: '{name}: technical plan',
-  _architecture: 'Architecture', _index: 'File map', _sections: 'List of sections', _audit: 'Decision log',
-  '_current-task': 'Discussion in progress', '_doc-rules': 'Document rules',
-  gProject: 'Project', gPlans: 'Plans', gFoundations: 'Foundations', gContracts: 'Contracts', gSections: 'Sections', gService: 'Housekeeping',
+  overview: 'Overview', skip: 'Skip to the content', menu: 'Pages', search: 'Search', close: 'Close', goBack: 'Back', onPage: 'On this page', openIt: 'open',
+  done: 'done', todo: 'to do', hard: 'hard to change',
 
-  search: 'Search every file', files: 'Files', openFiles: 'Open the list of files', onPage: 'On this page', citedBy: 'Cited by',
-  citedByNone: 'No other file names it.', fFile: 'File', fDate: 'Changed', fBoxes: 'Boxes', boxes: '{done} of {all}', boxesNone: 'none',
-  generated: 'page made from the plan', noFiles: 'There are no files to read here yet.', noFile: 'This file is gone.',
-  noHits: 'Nothing with “{q}”. Try a single word, or check how the files spell it.', moreHits: 'The first {n} lines of {total}: add a word to narrow them.',
-  hard: 'hard to change', done: 'done', todo: 'to do',
+  stagesDone: '{done} of {all} stages completed', next: 'The next stages', lastDecisions: 'The latest decisions', allDecisions: 'All {n} decisions', inShort: 'The project', contractsBetween: 'Contracts between them',
+  hardOnes: 'Hard to change', elements: 'Elements of the architecture', toFill: 'To complete', broken: 'Files that cannot be read',
+  miss_type: 'Decisions with no kind', miss_about: 'Decisions filed under the wrong kind', miss_rejected: 'Hard decisions with no option left out', miss_nobody: 'Behaviour no element makes real',
+  miss_choose: 'Elements still to choose', miss_alone: 'Elements that talk with nobody', miss_path: 'Paths with no end', miss_contract: 'Contracts to complete', miss_lost: 'References to something that is gone',
 
-  stages: 'The stages', stagesShort: 'Stages', stagesNone: 'This project has no plan yet.', stagesIntro: 'Stages completed: {done} of {all}.',
-  decChangedIn: 'changed in «{s}»', decFrom: 'from stage «{s}»', decBefore: 'was {c}', decGeneral: 'Other choices',
-  hardPage: 'Hard to change', hardShort: 'Hard', hardNone: 'No hard-to-change decision so far.',
-  hardIntro: 'The decisions that, changed later, cost a migration or break something outside the code. Before touching one, read why it was made.',
-  st_done: 'completed', st_in_progress: 'in progress', st_todo: 'to do', st_postponed: 'postponed', due: 'by {d}', topicsOf: 'topics {done} of {all}',
-  seg_done: 'done', seg_now: 'in progress', seg_todo: 'to do', seg_skipped: 'skipped',
+  st_done: 'completed', st_in_progress: 'in progress', st_todo: 'to do', st_postponed: 'postponed', doneOnes: 'completed', due: 'by {d}', version: 'version {v}', closedOn: 'completed on {d}',
   type_discussion: 'discussion', type_implementation: 'implementation', type_delivery: 'delivery', type_quick_task: 'quick task',
-  ph_plan: 'plan', ph_build: 'build', ph_test: 'test', ph_review: 'review',
+  ph_clarify: 'getting ready', ph_plan: 'plan', ph_build: 'build', ph_test: 'test', ph_review: 'review',
   ph_first_use: 'first use', ph_integrate: 'check and publish', ph_proposal: 'proposal', ph_convergence: 'choice',
   ph_decision: 'decision', ph_recap: 'read-back', ph_do: 'do', ph_check: 'check', ph_report: 'report', ph_prepare: 'prepare',
-  ph_rehearse: 'rehearsal', ph_deliver: 'delivery', ph_feedback: 'feedback',
+  ph_rehearse: 'rehearsal', ph_deliver: 'delivery', ph_feedback: 'feedback', skippedPhase: 'Skipped the phase “{p}”:',
+  mark_done: 'done', mark_now: 'in progress', mark_todo: 'to do', mark_fail: 'failed', mark_skipped: 'skipped', mark_wait: 'not tried',
+  yourTurn: 'Your turn', claudeWorks: 'Claude is working', stepsDone: '{n} of {all} steps done', of: '{n} of {all}',
+  now_close: 'Every topic is closed', now_clarify: 'Claude gathers what it needs to begin.', now_proposal: 'Claude prepares the options to choose from.', now_convergence: 'Answer in the chat: Claude is waiting for your choice.',
+  now_decision: 'Claude writes the decision down.', now_recap: 'Claude reads the written decision back to you.',
+  now_implementation_clarify: 'Claude checks it has everything to begin', now_implementation_plan: 'Read the plan and answer in the chat', now_implementation_build: 'The build is complete', now_implementation_test: 'Claude runs every test again',
+  now_implementation_review: 'Claude looks for problems and fixes them', now_implementation_first_use: 'Claude uses the work as a person would', now_implementation_integrate: 'Try the work and write “all fine, publish”',
+  now_delivery_clarify: 'Claude checks it has everything to begin', now_delivery_prepare: 'Claude prepares the delivery', now_delivery_rehearse: 'Time for a rehearsal', now_delivery_deliver: 'Look at the result and say what you think', now_delivery_feedback: 'Claude writes down the comments',
+  now_quick_task_clarify: 'Claude checks it has everything to begin', now_quick_task_do: 'Claude does the work', now_quick_task_check: 'Claude checks the result', now_quick_task_report: 'Claude tells how it went',
+  brief: 'What is needed', covers: 'What it covers', postponedFor: 'Postponed:', chosen: 'chosen', recommended: 'recommended', whyBest: 'Why that one', risks: 'Risks',
+  planTitle: 'The plan', planFacts: 'Rules and context for who writes the code', howBuilt: 'How it is built', mainSession: 'Main session', correction: 'correction', letter: 'letter {l}',
+  testsTitle: 'The tests', notTried: 'not tried', failing: 'Failing:', declared: 'a count Claude gave, not read from the tests',
+  round: 'Round {n}', nFindings: 'problem found|problems found', openOnes: '{n} open', allFixed: 'all fixed', noFindings: 'No problem', checkedWith: 'Checked with {t}.',
+  sev_high: 'serious', sev_medium: 'medium', sev_low: 'minor', fd_open: 'open', fd_sent: 'being fixed', fd_fixed: 'fixed',
+  firstUse: 'The first-use trial', checksTitle: 'The checks', then_stage: 'Becomes a stage', then_note: 'Becomes a note', then_decision: 'Becomes a decision', then_done: 'Already done', then_dropped: 'Left out',
+  changedHere: 'Changed in this stage', yourNotes: 'Your notes', record: 'The record of the stage', opened: 'Opened', closed: 'Completed', phaseTimes: 'The phases',
 
-  help: 'Usage: blueprint-reader [folder] [--at=<file>[:<line>]] [--no-open]\n\nMakes the page that reads a project\'s blueprint/ folder and opens it in the browser.\nWithout a folder it starts where you are and climbs up to the project.\n\n  --at=…      open the page at a file of blueprint/, on that line\n  --no-open   make the page without opening it\n  --help      this help',
-  noProject: 'No Blueprint project in {dir}: there is no blueprint/ folder with a plan, a card or decisions.',
+  kind_behaviour: 'Behaviour', kind_architecture: 'Architecture', kind_contract: 'Contracts', kindWords_behaviour: 'How it behaves, for who uses it.', kindWords_architecture: 'What it is made with, element by element.', kindWords_contract: 'What two elements say to each other.',
+  decisionsIntro: 'Every choice made, by what it is about. Inside each one: why, what was left out and how it changed.', allOfThem: 'All', noKind: 'With no kind', noDecisions: 'No decision here yet.',
+  only_important: 'Important', only_hard: 'Hard to change', only_changed: 'Changed', important: 'important', changed: 'changed', retired: 'no longer holds',
+  question: 'The question', story: 'How it changed', chBefore: 'Before', chBeforeWhy: 'Why then', chAfter: 'After', chWhy: 'Why it changed', usedBy: 'Resting on it', idOf: 'Name in the data', madeBy: 'Made real by',
+  sameSubject: 'The others about “{p}”', history: 'Register of choices', historyIntro: 'Every time a decision was added, changed or taken away, newest first.', nEntries: 'change|changes', dismissed: 'Findings let go',
+
+  allElements: 'All', makes: 'Makes real', talksWith: 'Who it talks with', sendsTo: 'sends to {e}', getsFrom: 'receives from {e}', nDecisions: 'decision|decisions', nContracts: 'contract|contracts', nElements: 'element|elements',
+  map: 'Map', asStory: 'Path', chooseStory: 'Choose the path', shutGroups: 'Close the groups', openGroups: 'Open the groups', openGroup: 'Open the group {g}', mapLabel: 'Map of who talks with whom',
+  state_full: '{n} decided', state_part: '{n} in part', state_none: '{n} to decide', toDecide: 'to decide', fieldsToDecide: 'fields to decide', noMessages: 'messages to decide', toChoose: 'to choose',
+  sendsWord: 'sends to', sendsList: 'Sends', getsList: 'Receives', openElement: 'Open the page of the element', inStories: 'In the paths', repeat: 'Repeats',
+
+  confirmedOn: 'Confirmed on {d}', draft: 'Draft, to be confirmed', saidByUser: 'you said so',
+  q_goal: 'Goal', q_kind: 'Who it is for', q_approver: 'Who approves', q_timing: 'Timing', q_existing: 'What is already there', q_risk: 'What a mistake costs', q_constraints: 'Constraints', q_roles: 'Who decides what', q_parts: 'The parts of the work', q_documentation: 'Where the decisions stay',
+  searchHint: 'Write one or more words: it searches stages, decisions, plans, architecture, contracts and documents.', noHits: 'Nothing with “{q}”. Try a single word.', moreHits: 'The first {n} results of {total}: add a word to narrow them.',
+  hit_stage: 'Stage', hit_letter: 'Plan', hit_task: 'Plan', hit_decision: 'Decision', hit_area: 'Behaviour', hit_element: 'Element', hit_contract: 'Contract', hit_path: 'Path', hit_context: 'Context', hit_document: 'Document',
+  noPlan: 'This project has no plan yet. It appears here as soon as you approve it in the chat.', noElements: 'The architecture is not written yet. It appears here as soon as you decide what the project is made with.', noContracts: 'No contract yet. They appear here as soon as you decide what two elements say to each other.',
+  noContext: 'The context is not written yet. It is the first thing Claude gathers with you.', noDocuments: 'No document. Here go the texts that are neither stages nor decisions.', lost: 'This page is not here', lostWords: 'Its name may have changed. Search for it, or go back to the overview.',
+
+  help: 'Usage: blueprint-reader [folder] [--at=<page>] [--no-open]\n\nMakes the page that shows a Blueprint project\'s data and opens it in the browser.\nWithout a folder it starts where you are and climbs up to the project.\n\n  --at=…      open at a page, for example stages/<stage> or decision/<name>\n  --no-open   make the page without opening it\n  --help      this help',
+  noProject: 'No Blueprint project in {dir}: there is no blueprint/ folder with a plan, a context or decisions.',
   noFolder: 'The folder {dir} does not exist.', badOption: 'Unknown option: {option}. Try blueprint-reader --help.',
   notOpened: 'The browser could not be opened. Open the page by hand.', failed: 'The page was not made: {why}',
 };

@@ -8,6 +8,8 @@
  *     type     the stage's type, for the fields that only some types have
  *     outside  the value comes from Claude: fields the tool writes by itself are refused
  *   ordered(fields, value) -> the same value with its fields in the schema's order, empty ones out
+ *   fitting(fields, value) -> { value, wrong }   for who only shows it: the same value without what is
+ *                                                not of its type, and a line for each thing left out
  *   describe(fields, { type }) -> string   the fields of a kind, one line each
  */
 
@@ -93,6 +95,31 @@ function ordered(fields, value) {
   return out;
 }
 
+/** One value for who shows it, or undefined when it is not of its type. */
+function fitted(name, spec, value, wrong) {
+  const no = (why) => { wrong.push(`"${name}" ${why}`); return undefined; };
+  if (isEmpty(value)) return undefined;
+  if (spec.type === 'record') { if (!isRecord(value)) return no('must hold fields'); const inner = fitting(spec.fields, value); wrong.push(...inner.wrong.map((x) => `${name}: ${x}`)); return inner.value; }
+  if (spec.type === 'list') return Array.isArray(value) ? value.map((item, i) => fitted(`${name}[${i + 1}]`, spec.of, item, wrong)).filter((x) => x !== undefined) : no('must be a list');
+  if (spec.type === 'bool') return typeof value === 'boolean' ? value : no('must be true or false');
+  if (spec.type === 'version' || spec.type === 'any') return value;
+  if (typeof value !== 'string' && typeof value !== 'number') return no('must be text');
+  const text = String(SPELLINGS[value] || value);
+  return spec.type === 'enum' && !spec.values.includes(text) ? no(`must be one of ${spec.values.join(', ')}`) : text;
+}
+
+function fitting(fields, value) {
+  const wrong = [];
+  const out = {};
+  for (const [name, spec] of Object.entries(fields)) {
+    const good = fitted(name, spec, value[name], wrong);
+    if (good !== undefined) out[name] = good;
+  }
+  // what has an id is always linked by it, and shown with a name
+  if (out.id) for (const name of ['name', 'title']) if (fields[name] && fields[name].need && !out[name]) out[name] = out.id;
+  return { value: out, wrong };
+}
+
 function kindOf(spec) {
   if (spec.type === 'enum') return spec.values.join(' | ');
   if (spec.type === 'ref') return `id of a ${spec.to === 'about' ? 'area, element or contract' : spec.to}`;
@@ -111,4 +138,4 @@ function describe(fields, { type, depth = 0 } = {}) {
   }).join('\n');
 }
 
-module.exports = { problems, ordered, describe, isEmpty, isRecord, ID };
+module.exports = { problems, ordered, fitting, describe, isEmpty, isRecord, ID };

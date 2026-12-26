@@ -4,6 +4,8 @@
  *   isStore(projectDir)   the project keeps its data in JSON (plan.json version 4, or a JSON card)
  *   load(projectDir)      everything in memory: { dir, context, plan, stages, plans, decisions,
  *                         architecture, contracts, documents, reviews, checks, notes, broken }
+ *   sound(data)           the same, for who only shows it: every value is of the type the schema says;
+ *                         what was not is left out and told in `broken`
  *   write(projectDir, rel, value)   one file, fields in the schema's order, whole or not at all
  *   locked(projectDir, work)        two sessions never write at the same moment
  *   fullPlan(data)        the plan as the rules of hooks/lib/plan.js read it: each stage with what
@@ -15,7 +17,7 @@
 const fs = require('fs');
 const path = require('path');
 const { FILES } = require('./schema');
-const { ordered, isRecord, ID } = require('./rules');
+const { ordered, fitting, isRecord, ID } = require('./rules');
 
 const VERSION = 4;
 const FOLDERS = { stages: 'stages', plans: 'plans', documents: 'documents', reviews: 'reviews', checks: 'checks' };
@@ -69,6 +71,23 @@ function load(projectDir) {
     }
   }
   return data;
+}
+
+/** Lists of things found by their id or name: one without it cannot be shown, nor linked. */
+const NAMED = { plan: ['stages'], decisions: ['areas', 'decisions'], architecture: ['groups', 'elements'], contracts: ['contracts', 'paths'] };
+
+function sound(data) {
+  const out = { ...data, broken: [...data.broken] };
+  const fit = (rel, value) => {
+    const { value: good, wrong } = fitting(fieldsOf(rel), value);
+    if (wrong.length) out.broken.push({ file: rel, why: wrong.slice(0, 3).join('; ') + (wrong.length > 3 ? `; and ${wrong.length - 3} more` : '') });
+    return good;
+  };
+  for (const [name, rel] of Object.entries(SINGLE)) if (data[name] && fieldsOf(rel)) out[name] = { ...(EMPTY[name] ? EMPTY[name]() : {}), ...fit(rel, data[name]) };
+  for (const [name, lists] of Object.entries(NAMED)) for (const list of lists) if (out[name]) out[name][list] = (out[name][list] || []).filter((x) => x.id);
+  for (const name of ['stages', 'plans', 'documents']) out[name] = Object.fromEntries(Object.entries(data[name]).map(([id, v]) => [id, fit(`${name}/${id}.json`, v)]));
+  for (const s of out.plan ? out.plan.stages : []) { s.type = s.type || 'quick_task'; s.status = s.status || 'todo'; }
+  return out;
 }
 
 const fieldsOf = (rel) => FILES[rel] || FILES[rel.replace(/\/[^/]+$/, '/*.json')] || null;
@@ -147,4 +166,4 @@ function readLog(projectDir) {
   return text.split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
 }
 
-module.exports = { VERSION, SINGLE, FOLDERS, LOG, root, isStore, load, write, writeWhole, locked, fullPlan, log, readLog };
+module.exports = { VERSION, SINGLE, FOLDERS, LOG, root, isStore, load, sound, write, writeWhole, locked, fullPlan, log, readLog };
