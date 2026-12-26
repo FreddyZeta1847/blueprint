@@ -34,10 +34,18 @@ const root = (projectDir) => path.join(projectDir, 'blueprint');
 
 const isLink = (p) => { const s = fs.lstatSync(p, { throwIfNoEntry: false }); return Boolean(s && s.isSymbolicLink()); };
 
-/** Up to blueprint/ (or the old vault-*), nothing is a link: a downloaded project may hold some to files elsewhere, or on the network. */
+const inBlueprint = (at) => path.dirname(at).split(path.sep).includes('blueprint');
+
+/**
+ * From the file up to blueprint/ (or to a vault-* of the old days, outside it), nothing is a link: a
+ * downloaded project may hold some to files elsewhere, or on the network.
+ */
 function isOwn(file) {
-  for (let at = file; !/^(?:blueprint$|vault-)/.test(path.basename(at)) && path.dirname(at) !== at; at = path.dirname(at)) if (isLink(at)) return false;
-  return true;
+  for (let at = path.resolve(file); !isLink(at); at = path.dirname(at)) {
+    const name = path.basename(at);
+    if (name === 'blueprint' || (name.startsWith('vault-') && !inBlueprint(at)) || path.dirname(at) === at) return true;
+  }
+  return false;
 }
 
 function textOf(file) {

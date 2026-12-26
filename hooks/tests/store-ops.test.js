@@ -250,6 +250,19 @@ test('a review: a new round keeps the one before', () => {
 
 // ---------------------------------------------------------------- files
 
+test('a link is found wherever it is, whatever its name', () => {
+  const { dir } = makeStore();
+  const { dir: other } = makeProject({ vault: null });
+  const link = (to, from) => fs.symlinkSync(to, from, process.platform === 'win32' ? 'junction' : 'dir');
+  const mine = path.join(dir, 'blueprint');
+  link(other, path.join(mine, 'vault-x'));
+  link(other, path.join(mine, 'documents'));
+  for (const rel of ['vault-x', 'vault-x/a.json', 'documents/vault-a.json', 'documents/a/b.json']) assert.equal(files.isOwn(path.join(mine, rel)), false, rel);
+  link(mine, path.join(other, 'blueprint'));
+  assert.equal(files.isOwn(path.join(other, 'blueprint', 'plan.json')), false);
+  for (const own of [path.join(mine, 'plan.json'), path.join(dir, 'vault-old', 'a.md')]) assert.equal(files.isOwn(own), true, own);
+});
+
 test('nothing is written, nor read, through a link', () => {
   const { dir, home } = makeStore();
   const { dir: other } = makeProject({ vault: null });
