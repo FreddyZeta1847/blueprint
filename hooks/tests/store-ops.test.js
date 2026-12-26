@@ -268,7 +268,7 @@ test('the words of a decision that is the user\'s, or hard to change, do not cha
 
 test('a review: a new round keeps the one before', () => {
   const { home, dir, load } = building();
-  const finding = { id: 'f1', tool: 'code-review', severity: 'high', text: 'it breaks', status: 'open' };
+  const finding = { id: 'f1', tool: 'code-review', severity: 'high', text: 'it breaks', status: 'open', letter: 'A' };
   assert.match(save(home, 'review', { stage: 'site', tools: ['code-review'], findings: [finding] }).text, /round 1: 1 open/);
   save(home, 'review', { stage: 'site', findings: [{ id: 'f1', status: 'fixed', fix: 'a check' }] });
   assert.match(fs.readFileSync(at(dir, '.gitignore'), 'utf8'), /^stages\/\*\*\/review\.json$/m, 'out of git');

@@ -6,7 +6,7 @@
  */
 import { findRepo } from './repo'
 
-const KINDS = ['stage', 'stages', 'plan', 'decision', 'change', 'area', 'element', 'group', 'architecture', 'contract', 'path', 'context', 'document', 'note', 'review']
+const KINDS = ['stage', 'stages', 'plan', 'decision', 'change', 'area', 'element', 'group', 'architecture', 'contract', 'path', 'context', 'document', 'note', 'review', 'tests']
 const text = (description: string) => ({ type: 'string', description })
 const STAGE = text('stage id; the one in progress when left out')
 

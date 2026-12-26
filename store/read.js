@@ -177,7 +177,7 @@ function readContracts(data) {
 function readChecks(data, { id }) {
   const of = Object.entries(data.checks).filter(([name]) => !id || name.startsWith(`${id}--`) || name === id);
   if (!of.length) return 'No test was recorded.';
-  return of.map(([name, c]) => `${name}\n${Object.entries(c.groups || {}).map(([g, r]) => `- ${g}: ${r.passed}/${r.total}${(r.failed || []).length ? `, failing: ${r.failed.join('; ')}` : ''}`).join('\n')}`).join('\n');
+  return of.map(([name, c]) => `${name}\n${Object.entries(c.groups || {}).map(([g, r]) => `- ${g === 'all' ? 'every test together' : g}: ${r.passed}/${r.total}${(r.failed || []).length ? `, failing: ${r.failed.join('; ')}` : ''}`).join('\n')}`).join('\n');
 }
 
 const readHistory = (entries, { id }) => entries.filter((e) => !id || e.id === id).slice(-40)
@@ -220,7 +220,8 @@ const EXTRA = {
   stages: 'project, and stages: a list of `stage`. When every stage is in it, its order is the new one.',
   plan: 'stage, then text: the plan as text (plain or technical: blueprint:implementation-planning), or the fields. remove: ["A1.2"].',
   note: 'on: "stage <id>", "decision <id>", "area <id>", "element <id>", "contract <id>", "plan <id>", "context" or "architecture".',
-  review: 'stage; new_round: true for the round after a correction.',
+  review: 'stage; each finding names its "letter"; new_round: true for the round after a correction.',
+  tests: 'only for counts the panel could not read by itself: it takes those of the commands you run.',
   context: 'answers are merged by id: send only the ones that change.',
 };
 

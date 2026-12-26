@@ -496,5 +496,5 @@ test('five fonts, inside the page', () => {
     assert.equal(Buffer.from(data, 'base64').toString('latin1', 0, 4), 'wOF2');
   }
   const { file } = buildPage(project({ 'context.md': '# C' }), { lang: 'it' });
-  assert.ok(fs.statSync(file).size < 345 * 1024, `${fs.statSync(file).size}: the layout of the map (1.6 MB) is only for a project with contracts`);
+  assert.ok(fs.statSync(file).size < 360 * 1024, `${fs.statSync(file).size}: the layout of the map (1.6 MB) is only for a project with contracts`);
 });

@@ -248,7 +248,7 @@ const buildPlan = {
       more: text('anything else a developer needs for this task'),
     }, 'the tasks, each small enough to be accepted or refused alone', { key: 'id' }),
     more: text('anything else that holds for the whole letter'),
-    commit: line('the git commit where its last sub-task was ticked', auto),
+    commit: line('the last git commit there was when its last sub-task was ticked', auto),
   }, 'the work, letter by letter', { key: 'id' }),
   test_all: line('the command that runs every test together; its counts are the total, of no letter'),
   notes: NOTES,
@@ -456,6 +456,15 @@ const tests = {
   groups: { type: 'any', words: 'by letter of the plan («A»), and «all» for the command that runs everything: {passed, total, failed: [names], source: seen or told, at}' },
 };
 
+/** The counts of one letter, as Claude gives them when nobody could read them from the output. */
+const testCounts = {
+  stage: ref('stage', 'the stage in progress when left out'),
+  letter: line('the letter of the plan they are of, or «all» for the command that runs everything', need),
+  passed: { ...F('count')('how many passed'), ...need },
+  total: { ...F('count')('how many ran'), ...need },
+  failed: list(line('its name'), 'the ones that fail'),
+};
+
 /** One line of decisions-history.jsonl, written by the tool at every change of a decision. */
 const history = {
   at: time('when', need), what: one(['added', 'changed', 'reworded', 'removed', 'retired', 'refused'], 'what happened', need), id: line('the decision', need),
@@ -492,7 +501,7 @@ const FILES = {
 const KIND = {
   context, stage, plan: buildPlan, letter: buildPlan.letters.of.fields, task: buildPlan.letters.of.fields.tasks.of.fields,
   decision, area, element, group: architecture.groups.of.fields, architecture, contract, message, path: contracts.paths.of.fields, step,
-  document, review, question: QUESTIONS.of.fields, stages: SHORT,
+  document, review, tests: testCounts, question: QUESTIONS.of.fields, stages: SHORT,
 };
 
 module.exports = { FILES, KIND, FILL, KINDS, STATUSES, TECHNICAL, HISTORY: history };

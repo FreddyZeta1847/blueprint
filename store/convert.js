@@ -22,6 +22,7 @@ const { findVaultRoot, slug } = require('../hooks/lib/common');
 const T = require('./plan-text');
 const { isRecord, ID } = require('./rules');
 const files = require('./files');
+const { byLetter } = require('./letters');
 
 /** Hundreds of blanks in a row say nothing, and would keep the patterns below busy for minutes. */
 const calm = (text) => text.replace(/\s{200,}/g, (run) => (run.includes('\n') ? '\n\n' : ' '));
@@ -433,7 +434,7 @@ function readOldJson(dir, data) {
   data.notes = { notes: [], ...take('notes.json') };
   for (const folder of ['reviews', 'checks']) for (const name of markdownUnder(path.join(dir, folder), '', (n) => n.endsWith('.json'))) {
     const value = take(`${folder}/${name}`);
-    if (value) data[folder][name.slice(0, -5)] = folder === 'reviews' ? { findings: [], ...value } : value;
+    if (value) data[folder][name.slice(0, -5)] = folder === 'reviews' ? { findings: [], ...value } : { ...value, groups: byLetter(value.groups) };
   }
 }
 

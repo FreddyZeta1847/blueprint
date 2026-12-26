@@ -151,7 +151,7 @@ test('counts, findings and rounds spoiled by hand never stop a page', () => {
   write(at(dir, 'stages/02-the-site/tests.json'), '{"groups":{"A. X":null,"B. Y":{"passed":1,"total":2,"failed":"a name"}}}');
   for (const review of ['{"round":1,"tools":"one","findings":{}}', '{"round":2,"findings":[null],"history":[null,{"round":1,"findings":[null]}]}', '{"findings":[{"id":"a","text":"It leaks"}],"history":{}}']) {
     write(at(dir, 'stages/02-the-site/review.json'), review);
-    assert.ok(pagesOf(dir).draw('stages/site').includes('B. Y'), review);
+    assert.ok(pagesOf(dir).draw('stages/site').includes('B. The books'), review);
   }
 });
 
@@ -165,7 +165,7 @@ test('rounds from the last, tests by letter, one note for them all; the exact wo
   const stage = draw('stages/site');
   const inOrder = (...texts) => texts.map((x) => stage.indexOf(x)).every((n, i, all) => n > 0 && (!i || n > all[i - 1]));
   assert.ok(inOrder('Giro 3', 'Giro 2', 'Giro 1'), 'rounds');
-  assert.ok(inOrder('>A. One<', '>B. Two<'), 'tests');
+  assert.ok(inOrder('>A. The list of books<', '>B. The books<'), 'tests, by the name the plan gives');
   assert.equal(stage.split('Numeri detti da Claude').length, 2);
   assert.ok(stage.includes('1 aperto') && !stage.includes('1 aperti'));
   assert.match(draw('decision/loan-length'), /Com’è scritta per Claude[^]*Four weeks/);

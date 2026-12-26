@@ -23,7 +23,7 @@ const only = (item, keys) => Object.fromEntries(keys.filter((k) => item[k] !== u
 function plainPlan(plan) {
   const task = (t) => only(t, ['id', 'title', 'words', 'steps']);
   const letter = (l) => ({ ...only(l, ['id', 'title', 'words', 'session', 'tests', 'no_tests', 'done_when']), tasks: (l.tasks || []).map(task) });
-  return { letters: (plan.letters || []).map(letter) };
+  return { ...only(plan, ['test_all']), letters: (plan.letters || []).map(letter) };
 }
 
 /** Whether a child has its worktree: a removal on Windows may leave the folder behind, empty. */

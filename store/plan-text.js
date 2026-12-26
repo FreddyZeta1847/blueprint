@@ -4,7 +4,8 @@
  * plans a stage had before 4.0.0.
  *
  *   readPlain(text)      `## session`, `### A. letter`, `#### A1. task`, `- [ ] A1.1 sub-task`, plain
- *                        words, `- Test (command): …`, `- Done when: …`
+ *                        words, `- Test (command): …` or `- No tests: why`, `- Done when: …`; on top
+ *                        `- All tests (command)`
  *   readTechnical(text)  Goal, Approach, Rules, Review focus, then the tasks with Files / Uses / Gives
  *                        and their numbered steps
  *   merge(plain, technical)   one plan: each task holds its words and its technical part
@@ -24,6 +25,8 @@ const TASK = /^([A-Z]{1,2}\d+)[.:]?\s+(.+)$/;
 const STEP = /^([A-Z]{1,2}\d+(?:\.\d+)+|\d+(?=\.))\.?\s+(.+)$/;
 const TEST = /^[-*+]\s+\**Tests?\**\s*(?:\((.+)\)|\(\))?\s*:\**\s*(.*)$/i;
 const DONE = /^[-*+]\s+\**(?:Finita quando|Finito quando|Done when)\**\s*:\**\s*(.*)$/i;
+const NO_TEST = /^[-*+]\s+\**(?:No tests?|Senza test)\**\s*:\**\s*(.+)$/i;
+const ALL_TESTS = /^[-*+]\s+\**(?:All tests|Tutti i test)\**\s*(?:\((.+)\))?\s*:?\**\s*(.*)$/i;
 const MAIN = /^(?:madre|mother|main)$/i;
 
 const linesOf = (text) => proseLines(text, { keepCode: true });
@@ -62,12 +65,18 @@ function readWords(body, holder, { letter, task }) {
     const box = BOX.exec(line);
     const test = !box && TEST.exec(line);
     const done = !box && !test && DONE.exec(line);
+    const all = !box && !letter && ALL_TESTS.exec(line);
+    const none = !box && letter && NO_TEST.exec(line);
     if (box) {
       const named = STEP.exec(box[3]);
       last = { ...(named ? { id: named[1], title: named[2] } : { title: box[3] }), ...(box[2] !== ' ' && { done: true }) };
       (task ? task.steps : holder.loose).push(last);
     } else if (test && letter) {
       letter.tests.push({ ...(test[1] && { run: test[1] }), ...(test[2] && { covers: test[2] }) });
+      last = null;
+    } else if (all) holder.test_all = (all[1] || all[2]).replace(/`/g, '');
+    else if (none) {
+      letter.no_tests = none[1];
       last = null;
     } else if (done && letter) {
       letter.done_when.push(done[1]);
@@ -336,8 +345,8 @@ function number(plan) {
 // ---------------------------------------------------------------- back to text
 
 const WORD = {
-  en: { test: 'Test', done: 'Done when', main: 'Main', files: 'Files', uses: 'Uses', gives: 'Gives', goal: 'Goal', approach: 'Approach', tools: 'Tools', sources: 'Sources', decisions: 'Decisions', rules: 'Rules for every task', watch: 'Review focus' },
-  it: { test: 'Test', done: 'Finita quando', main: 'Madre', files: 'File', uses: 'Usa', gives: 'Dà', goal: 'Obiettivo', approach: 'Approccio', tools: 'Strumenti', sources: 'Fonti', decisions: 'Decisioni', rules: 'Regole per ogni task', watch: 'Punti da sorvegliare nella review' },
+  en: { test: 'Test', none: 'No tests', all: 'All tests', done: 'Done when', main: 'Main', files: 'Files', uses: 'Uses', gives: 'Gives', goal: 'Goal', approach: 'Approach', tools: 'Tools', sources: 'Sources', decisions: 'Decisions', rules: 'Rules for every task', watch: 'Review focus' },
+  it: { test: 'Test', none: 'Senza test', all: 'Tutti i test', done: 'Finita quando', main: 'Madre', files: 'File', uses: 'Usa', gives: 'Dà', goal: 'Obiettivo', approach: 'Approccio', tools: 'Strumenti', sources: 'Fonti', decisions: 'Decisioni', rules: 'Regole per ogni task', watch: 'Punti da sorvegliare nella review' },
 };
 const indent = (text, pad) => text.split('\n').map((l) => (l ? pad + l : l)).join('\n');
 const named = (x) => (x.id ? `${x.id}${/\./.test(x.id) ? '' : '.'} ${x.title}` : x.title);
@@ -351,6 +360,7 @@ function writeLetter(letter, lang = 'en') {
   const out = [`### ${named(letter)}`];
   if (letter.words) out.push(letter.words);
   for (const t of letter.tests || []) out.push(`- ${w.test}${t.run ? ` (${t.run})` : ''}: ${t.covers || ''}`.trimEnd());
+  if (letter.no_tests) out.push(`- ${w.none}: ${letter.no_tests}`);
   for (const d of letter.done_when || []) out.push(`- ${w.done}: ${d}`);
   for (const task of letter.tasks || []) out.push('', `#### ${named(task)}`, ...(task.words ? [task.words] : []), ...writeSteps(task));
   return out.join('\n');
@@ -371,7 +381,8 @@ function writePlain(plan, { title = '', lang = 'en' } = {}) {
   const sessions = sessionsOf(plan);
   const parallel = sessions.some((s) => s.name);
   const body = sessions.flatMap((s) => [...(parallel ? [`## ${s.name || (WORD[lang] || WORD.en).main}`] : []), ...s.letters.map((l) => writeLetter(l, lang))]);
-  return [...(title ? [`# ${title}`] : []), ...(plan.words ? [plan.words] : []), ...body].join('\n\n') + '\n';
+  const all = plan.test_all ? [`- ${(WORD[lang] || WORD.en).all} (${plan.test_all})`] : [];
+  return [...(title ? [`# ${title}`] : []), ...(plan.words ? [plan.words] : []), ...all, ...body].join('\n\n') + '\n';
 }
 
 function writeTask(task, lang = 'en') {

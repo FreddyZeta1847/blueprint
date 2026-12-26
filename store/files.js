@@ -29,6 +29,7 @@ const path = require('path');
 const { FILES, KIND } = require('./schema');
 const { ordered, fitting, oneLine, isRecord, ID } = require('./rules');
 const layout = require('./layout');
+const { byLetter } = require('./letters');
 
 const VERSION = 4;
 
@@ -103,6 +104,7 @@ function withLists(rel, value) {
   else if (rel.endsWith('/context.json')) list(value, 'answers');
   else if (rel.endsWith('/plan.json')) each(list(value, 'letters'), (l) => each(list(l, 'tasks'), (t) => list(t, 'steps')));
   else if (rel.endsWith('/review.json')) list(value, 'findings');
+  else if (/\/tests(?:--[^/]+)?\.json$/.test(rel)) value.groups = byLetter(value.groups);
   return value;
 }
 

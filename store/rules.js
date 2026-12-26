@@ -37,6 +37,7 @@ function wrongValue(spec, value) {
     case 'id': return isText && ID.test(value) ? '' : 'must be lowercase words with dashes, like db-engine';
     case 'ref': return isText && value.trim() ? '' : `must be the id of a ${spec.to}`;
     case 'enum': return spec.values.includes(spelled(value)) ? '' : `must be one of ${spec.values.join(', ')}`;
+    case 'count': return Number.isInteger(value) && value >= 0 ? '' : 'must be a whole number';
     case 'letter': case 'task': case 'step': return isText && SHAPES[spec.type].test(value) ? '' : `must be like ${{ letter: 'A', task: 'A1', step: 'A1.1' }[spec.type]}`;
     default: return '';
   }

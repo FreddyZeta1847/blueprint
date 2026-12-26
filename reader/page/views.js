@@ -104,7 +104,7 @@ function roundHtml(r, isLast, s) {
   const open = list.filter((f) => f.status !== 'fixed');
   const one = (f) => `<li>${mark(f.status === 'fixed' ? 'done' : 'fail', w(`fd_${f.status}`))}<div>${inline(f.text)}<small>${esc(comma([w(`sev_${f.severity}`), f.tool, f.letter && w('letter', { l: f.letter }), w(`fd_${f.status}`)]))}</small>${f.fix ? `<p class="under">${inline(f.fix)}</p>` : ''}</div></li>`;
   const head = `<span class="say"><b>${esc(w('round', { n: r.round }))}</b><span>${esc(list.length ? comma([many(list.length, 'nFindings'), open.length ? many(open.length, 'nOpen') : w('allFixed')]) : w('noFindings'))}</span></span><em>${esc(day(r.foundAt))}</em>`;
-  return fold(`r:${s.id}:${r.round}`, head, `${list.length ? `<ul class="topics">${[...open, ...list.filter((f) => f.status === 'fixed')].map(one).join('')}</ul>` : ''}${(r.tools || []).length ? `<p class="under">${esc(w('checkedWith', { t: r.tools.join(', ') }))}</p>` : ''}`, { open: isLast && open.length > 0 });
+  return fold(`r:${s.id}:${r.round}`, head, `${list.length ? `<ul class="topics">${[...open, ...list.filter((f) => f.status === 'fixed')].map(one).join('')}</ul>` : ''}${(r.tools || []).length ? `<p class="under">${esc(comma([w('checkedWith', { t: r.tools.join(', ') }), r.commit && `${low(L('commit'))} ${r.commit}`]))}</p>` : ''}`, { open: isLast && open.length > 0 });
 }
 function reviewHtml(s) {
   const last = D.reviews[s.id];

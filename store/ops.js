@@ -20,9 +20,10 @@ const { spelled, problems, isEmpty, isRecord, ID } = require('./rules');
 const files = require('./files');
 const T = require('./plan-text');
 const { atOpening, askFirst } = require('./known');
+const { ALL, countsOf, runsOf, sharedCommands, untested, uncounted, red } = require('./letters');
 const { readPlanFile } = require('./convert');
 const { loadLoops, validatePlan } = require('../hooks/lib/plan');
-const { projectDirOf, worktreeOf, formatOf, slug, auditWho, asShown } = require('../hooks/lib/common');
+const { projectDirOf, worktreeOf, formatOf, slug, auditWho, asShown, runGit } = require('../hooks/lib/common');
 const QUESTIONS = require('../data/context-questions.json').questions;
 
 class Refusal extends Error {}
@@ -518,20 +519,43 @@ function saveNote(data, input) {
 }
 
 /** A round of the review, or what became of its findings. */
-function saveReview(data, input) {
+function saveReview(data, input, { dir }) {
   const { stage, new_round: isNew, ...given } = input;
   needStage(data, stage);
   const old = data.reviews[stage];
   const starts = !old || isNew;
+  checkFindings(data.plans[stage], given.findings, starts ? [] : old.findings);
   let whole;
   if (starts) {
     const last = old ? old.round || 1 : 0;
-    whole = { v: 1, round: last + 1, foundAt: now(), tools: given.tools, findings: given.findings || [], ...(old && { history: [...(old.history || []), { round: old.round, foundAt: old.foundAt, tools: old.tools, findings: old.findings }] }) };
+    whole = { v: 1, round: last + 1, foundAt: now(), commit: headOf(dir), tools: given.tools, findings: given.findings || [], ...(old && { history: [...(old.history || []), { round: old.round, foundAt: old.foundAt, commit: old.commit, tools: old.tools, findings: old.findings }] }) };
   } else whole = merge(KIND.review, old, given);
   check('review', KIND.review, given, whole, starts);
   data.reviews[stage] = whole;
   const count = (s) => whole.findings.filter((f) => f.status === s).length;
   return { text: `${DONE}: review of ${stage}, round ${whole.round}: ${count('open')} open, ${count('sent')} being fixed, ${count('fixed')} fixed.` };
+}
+
+/** A problem belongs to a letter of the plan: so the letter tells how good its work is. */
+function checkFindings(plan, given, old) {
+  const letters = ((plan && plan.letters) || []).map((l) => l.id);
+  if (!letters.length || !Array.isArray(given)) return;
+  const isNew = (f) => !old.some((o) => o.id === f.id);
+  const wrong = given.filter((f) => isRecord(f) && !f.remove && (f.letter ? !letters.includes(f.letter) : isNew(f))).map((f) => f.id);
+  if (wrong.length) refuse(`Not saved: say in "letter" which letter of the plan each problem belongs to, the one whose work it is in: ${quoted(wrong)}. The plan has: ${quoted(letters, 60)}.`);
+}
+
+/** The counts of one letter, given by hand: what the panel does by itself when it can read the output. */
+function saveTests(data, input) {
+  const { stage: id, letter, passed, total, failed = [] } = input;
+  const stage = (id ? needStage(data, id) : theOne(data) || refuse('Say which stage.')).id;
+  const letters = ((data.plans[stage] || {}).letters || []).map((l) => l.id);
+  check('tests', KIND.tests, input, input, true);
+  if (letter !== ALL && !letters.includes(letter)) refuse(`Not saved: the plan of ${stage} has no letter «${letter}». It has: ${quoted(letters, 60)}; or "${ALL}", for the command that runs everything.`);
+  if (!total || passed > total) refuse('Not saved: "total" is how many tests ran, at least one, and "passed" how many of them passed.');
+  const name = `${stage}--main`;
+  data.checks[name] = { v: 1, groups: { ...(data.checks[name] || {}).groups, [letter]: { passed, total, failed, source: 'told', at: now() } } };
+  return { text: `${DONE}: tests of ${letter === ALL ? 'everything' : letter} in ${stage}, ${passed} of ${total} pass.` };
 }
 
 // ---- the build plan
@@ -544,6 +568,7 @@ function saveBuildPlan(data, input) {
   const at = needStage(data, stage);
   if (at.type !== 'implementation') refuse(`Not saved: only a building stage has a plan of letters; «${at.name}» is ${at.type}.`);
   const old = data.plans[stage] || { letters: [] };
+  const sharedBefore = sharedCommands(old);
   const incoming = text ? (isTechnical(text) ? T.readTechnical(text) : T.readPlain(text)) : given;
   let plan = old;
   if (text && isTechnical(text)) {
@@ -551,13 +576,15 @@ function saveBuildPlan(data, input) {
     if (plan.decisionsText) { plan.decisions = plan.decisionsText.split(/[,;]\s*/).map((d) => d.replace(/`/g, '').trim()).filter(Boolean); delete plan.decisionsText; }
   } else {
     const { title, ...rest } = incoming;
-    plan = merge(KIND.plan, old, { ...rest, letters: withNames(old.letters, rest.letters || []).map(noEmpty) });
+    plan = merge(KIND.plan, old, { ...rest, letters: withNames(old.letters, rest.letters || []).map(noEmpty).map(oneWay) });
   }
   for (const id of [].concat(remove || [])) takeOut(plan, id);
   plan = T.number(clean(plan));
   plan.letters.sort((a, b) => a.id.length - b.id.length || (a.id < b.id ? -1 : 1));
   const wrong = problems(KIND.plan, plan, { fresh: true });
   if (wrong.length) refuse([`Not saved: the plan of ${stage}.`, ...wrong]);
+  const shared = sharedCommands(plan).filter((s) => !sharedBefore.includes(s));
+  if (shared.length) refuse([`Not saved: the plan of ${stage}. Each letter has tests of its own, or its counts would say nothing of it:`, ...shared, 'Give each the test files it adds; the command that runs everything is the plan\'s "test_all" (as text, on top: - All tests (command)). A letter checked by looking has "no_tests" with why (as text: - No tests: why).']);
   checkRefs('plan', KIND.plan, plan, data);
   data.plans[stage] = plan;
   const steps = plan.letters.flatMap((l) => l.tasks.flatMap((t) => t.steps));
@@ -570,6 +597,13 @@ function withNames(old, given) {
     const was = old.find((o) => (x.id ? o.id === x.id : o.title === x.title)) || {};
     return { ...x, ...(was.id && { id: was.id }), ...(x.tasks && { tasks: withNames(was.tasks || [], x.tasks) }), ...(x.steps && { steps: withNames(was.steps || [], x.steps) }) };
   });
+}
+
+/** A letter has tests or the reason why it has none: the one that comes takes the place of the other. */
+function oneWay(letter) {
+  const hasRun = runsOf(letter).length > 0;
+  if (hasRun && letter.no_tests) refuse(`Not saved: ${letter.id || letter.title} has a test command and "no_tests": keep one.`);
+  return hasRun ? { ...letter, no_tests: null } : letter.no_tests ? { tests: null, ...letter } : letter;
 }
 
 /** An empty list read from a text says nothing: it must not wipe what is there. */
@@ -589,7 +623,7 @@ function holesOf(plan, stage) {
   const holes = [];
   const parts = new Map(((stage && stage.parts) || []).map((p) => [slug(p), p]));
   for (const l of plan.letters) {
-    if (!(l.tests || []).length) holes.push(`${l.id}: no line on how it is tested`);
+    if (untested({ letters: [l] }).length) holes.push(`${l.id}: no test command of its own, nor why it has none`);
     if (!(l.done_when || []).length) holes.push(`${l.id}: no «done when»`);
     if (l.session && !parts.has(slug(l.session))) holes.push(`${l.id}: «${l.session}» is no part of the stage (${quoted([...parts.values()])})`);
     for (const t of l.tasks) if (t.steps.length && !t.words) holes.push(`${t.id}: no plain words`);
@@ -613,6 +647,7 @@ const SAVE = {
   document: saveDocument,
   note: saveNote,
   review: saveReview,
+  tests: saveTests,
 };
 
 // ---------------------------------------------------------------- writing
@@ -646,7 +681,7 @@ function save(home, kind, input, opts = {}) {
   if (!work) refuse(`Nothing is called «${kind}». You can save: ${Object.keys(SAVE).join(', ')}.`);
   const items = Array.isArray(input) ? input : [input];
   if (!items.length || !items.every(isRecord)) refuse(`Not saved: give the fields of one ${kind}, or a list of them. (read fields ${kind})`);
-  const { results } = change(home, (data) => items.map((item) => work(data, item, opts)), opts);
+  const { results } = change(home, (data) => items.map((item) => work(data, item, { ...opts, dir: home.dir })), opts);
   return { text: results.map((r) => r.text).join('\n') };
 }
 
@@ -754,7 +789,20 @@ function checkBuild(data, short, more, to, home) {
   const order = phasesOf(short.type).map((p) => p.id);
   const [from, at, build] = [short.phase, to, 'build'].map((p) => order.indexOf(p));
   if (from <= build && at >= build && !stepsOf(data.plans[short.id]).length) refuse(`Not moved: ${named(short)} has no sub-tasks to build yet. Save its plan first (save plan).`);
+  if (from <= build && at >= build) checkLetters(data.plans[short.id]);
   if (at > build) checkBuilt(data, short, more, home);
+  if (from <= order.indexOf('test') && at > order.indexOf('test')) checkTested(data, short);
+}
+
+function checkLetters(plan) {
+  const none = untested(plan);
+  if (none.length) refuse(`Not moved: ${quoted(none)} ${none.length > 1 ? 'have' : 'has'} no test of ${none.length > 1 ? 'their' : 'its'} own. Give each the command that runs only its tests (- Test (command): what they prove), or why it has none (- No tests: why): save plan.`);
+}
+
+/** Each letter that has tests says how they went, before anybody reviews it. */
+function checkTested(data, short) {
+  const left = uncounted(data.plans[short.id] || { letters: [] }, countsOf(data, short.id));
+  if (left.length) refuse([`Not moved: ${named(short)} has letters whose tests were not run, or not counted:`, ...left.map((l) => `- ${l.id}: ${runsOf(l).join(' · ')}`), 'Run each command as it is written. If the counts are not taken by themselves: save tests {letter, passed, total, failed}.']);
 }
 
 function move(home, input) {
@@ -774,7 +822,7 @@ function move(home, input) {
       return [{ plan: true }];
     }
     if (to === 'done' && !topic) {
-      if (short.type === 'implementation') checkBuilt(all, short, more, home);
+      if (short.type === 'implementation') { checkBuilt(all, short, more, home); if (['build', 'test'].includes(short.phase)) checkTested(all, short); }
       closeStage(all, short, more, outcome);
     } else {
       opens = short.status !== 'in_progress';
@@ -834,9 +882,10 @@ function moved(data, short, topic, to, told, opens) {
 function doubts(data, short) {
   const { findings = [] } = data.reviews[short.id] || {};
   const { checks = [] } = data.stages[short.id] || {};
+  const failing = ['review', 'first_use', 'integrate'].includes(short.phase) ? red(countsOf(data, short.id)) : [];
   const bad = short.phase === 'first_use' ? findings.filter((f) => f.severity === 'high' && f.status !== 'fixed').map((f) => f.id)
     : short.phase === 'integrate' ? checks.filter((c) => c.outcome === 'failed').map((c) => c.what) : [];
-  return bad.length ? [`Look first: ${short.phase === 'first_use' ? 'serious problems of the review not fixed' : 'checks that failed'}: ${quoted(bad)}. Fix them and write it, or tell the user.`] : [];
+  return [...(failing.length ? [`Look first: tests that fail in ${quoted(failing)}.`] : []), ...(bad.length ? [`Look first: ${short.phase === 'first_use' ? 'serious problems of the review not fixed' : 'checks that failed'}: ${quoted(bad)}. Fix them and write it, or tell the user.`] : [])];
 }
 
 // ---------------------------------------------------------------- ticking
@@ -852,6 +901,16 @@ function mark(plan, names, done) {
   }
   for (const step of hit) { if (done) { if (!step.done) step.at = now(); step.done = true; } else { delete step.done; delete step.at; } }
   return hit.size;
+}
+
+const finished = (plan) => plan.letters.filter((l) => { const steps = stepsOf({ letters: [l] }); return steps.length && steps.every((s) => s.done); });
+const headOf = (dir) => { try { return runGit(dir, ['rev-parse', '--short', 'HEAD']).trim() || undefined; } catch { return undefined; } }; // no git, or no commit yet
+
+/** A letter just finished keeps the commit it was finished at; one opened again loses it. */
+function signLetters(plan, before, dir) {
+  const after = finished(plan);
+  const commit = after.some((l) => !before.includes(l)) ? headOf(dir) : undefined;
+  for (const l of plan.letters) if (after.includes(l) !== before.includes(l)) { if (after.includes(l) && commit) l.commit = commit; else delete l.commit; }
 }
 
 function told(plan) {
@@ -885,6 +944,7 @@ function tick(home, input) {
       return [];
     }
     if (!plan) refuse(`${named(short)} has no plan yet (save plan).`);
+    const before = finished(plan);
     if (from) {
       const ticks = ticksIn(childDir(home.dir, from), short.id);
       if (!ticks.size) refuse(`The session of «${from}» has ticked nothing yet (its copy of the plan is in ${childDir('.', from).replace(/\\/g, '/')}/blueprint/).`);
@@ -893,6 +953,7 @@ function tick(home, input) {
       if (!steps || !steps.length) refuse('Say which: steps: ["A1.1"].');
       mark(plan, [].concat(steps), !undo);
     }
+    signLetters(plan, before, home.dir);
     text += told(plan);
     return [];
   }, { session });

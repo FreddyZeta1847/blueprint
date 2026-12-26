@@ -69,7 +69,9 @@ function testsOf(stageId) {
     if (name.replace(/--[^]*$/, '') !== stageId) continue;
     for (const [group, r] of Object.entries(file.groups || {})) if (!found[group] || String(found[group].at) < String(r.at)) found[group] = r;
   }
-  return Object.entries(found).map(([name, r]) => ({ name, ...r, letter: (/^([A-Z]+)\./.exec(name) || [])[1], isGreen: r.total > 0 && r.passed === r.total }));
+  const letters = lettersOf(planOf(stageId));
+  const nameOf = (id) => { const l = by(letters, id); return l ? `${id}. ${l.title}` : id === 'all' ? w('allTests') : id; };
+  return Object.entries(found).map(([letter, r]) => ({ name: nameOf(letter), ...r, letter, isGreen: r.total > 0 && r.passed === r.total }));
 }
 const testState = (r) => (r.isGreen ? 'done' : r.total ? 'fail' : 'wait');
 const testCount = (r) => (r.total ? w('of', { n: r.passed, all: r.total }) : w('notTried'));
@@ -97,7 +99,7 @@ function letterHtml(l, stageId, now, tests) {
   const isNow = Boolean(now) && stepsOf([l]).includes(now);
   const runs = (l.tests || []).map((t) => `<li>${t.run ? `<code>${esc(t.run)}</code>` : ''}${t.covers ? `<span>${inline(t.covers)}</span>` : ''}</li>`).join('');
   const seen = tests.filter((r) => r.letter === l.id).map((r) => `<p class="seen">${mark(testState(r))}${esc(testCount(r))}</p>`).join('');
-  const facts = rows([[L('done_when'), bullets(l.done_when)], [L('tests'), runs || seen ? `${runs ? `<ul class="plain runs">${runs}</ul>` : ''}${seen}` : ''], [L('more'), l.more && text(l.more)]]);
+  const facts = rows([[L('done_when'), bullets(l.done_when)], [L('tests'), runs || seen || l.no_tests ? `${runs ? `<ul class="plain runs">${runs}</ul>` : ''}${l.no_tests ? inline(l.no_tests) : ''}${seen}` : ''], [L('commit'), l.commit && `<code>${esc(l.commit)}</code>`], [L('more'), l.more && text(l.more)]]);
   const head = `${mark(stateOf(count, isNow))}<span class="say"><b><i>${esc(l.id)}</i>${inline(l.title)}</b>${l.words ? `<span>${inline(l.words)}</span>` : ''}${l.correction ? `<span class="tags"><span class="tag was">${esc(w('correction'))}</span></span>` : ''}</span><em>${count.all ? esc(w('of', { n: count.done, all: count.all })) : ''}</em>`;
   return fold(`l:${stageId}:${l.id}`, head, `${facts}${(l.tasks || []).map((t) => taskHtml(t, stageId, now)).join('')}`, { cls: 'letter', open: isNow });
 }
@@ -119,7 +121,7 @@ function planTree(plan, stageId, isRunning) {
 /** What holds for the whole plan: for who writes the code. */
 function planFacts(plan, stageId) {
   const body = rows([
-    [L('goal'), plan.goal && text(plan.goal)], [L('approach'), plan.approach && text(plan.approach)], [L('tools'), plan.tools && text(plan.tools)],
+    [L('goal'), plan.goal && text(plan.goal)], [L('approach'), plan.approach && text(plan.approach)], [L('tools'), plan.tools && text(plan.tools)], [L('test_all'), plan.test_all && `<code>${esc(plan.test_all)}</code>`],
     [L('sources'), plan.sources && text(plan.sources)], [L('decisions'), listOf((plan.decisions || []).map(decisionLink))],
     [L('rules'), bullets(plan.rules)], [L('watch'), bullets(plan.watch)], [L('notes'), notesHtml(plan.notes)],
   ]);
