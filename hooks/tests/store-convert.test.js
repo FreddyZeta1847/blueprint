@@ -153,3 +153,11 @@ test('the mod\'s way in answers JSON, for a refusal too', () => {
   assert.equal(files.readLog(dir)[0].session, 's1');
   assert.match(call('read', {}).text, /0 of 4 stages done, 1 decisions/);
 });
+
+test('a project still in Markdown is read as it is, and never written', () => {
+  const dir = makeOld();
+  const home = { dir };
+  assert.match(read(home, {}), /still keeps its data in Markdown/);
+  assert.match(read(home, { what: 'decisions' }), /\w/);
+  assert.equal(fs.existsSync(path.join(dir, 'blueprint', 'decisions.json')), false);
+});

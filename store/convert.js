@@ -4,6 +4,7 @@
  * command, which saves the result, and by the reader, which shows an old project with today's pages.
  *
  *   convert(projectDir) -> { …the data of files.load, history, converted: true }
+ *   loadAny(projectDir) -> the same data, from the JSON files when the project has them
  *
  * What it reads: context.md, plan.json (version 1 to 3), plans/*.md, the decisions folder (or an
  * older vault), the single decisions.md, the card's `## Decisions`, notes.json, reviews/, checks/,
@@ -413,4 +414,7 @@ function readVault(vault, inside, data, done) {
   for (const place of [...data.decisions.areas, ...data.contracts.contracts]) if (!place.notes.length) delete place.notes;
 }
 
-module.exports = { convert, markdownUnder, readAudit, changesOf };
+/** The data of any project: as it is, or read from its Markdown, in memory (then `converted` is true). */
+const loadAny = (projectDir) => (files.isStore(projectDir) ? files.load(projectDir) : convert(projectDir));
+
+module.exports = { convert, loadAny, markdownUnder, readAudit, changesOf };

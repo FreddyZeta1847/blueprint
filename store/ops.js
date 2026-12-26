@@ -120,10 +120,16 @@ function checkRefs(kind, fields, given, data, self) {
   if (lost.length) refuse([`Not saved: ${kind}${self ? ` ${self}` : ''}.`, ...lost.map((r) => `${r.at}: there is no ${r.to === 'about' ? 'area, element or contract' : r.to} «${r.id}». There are: ${quoted(idsOf[r.to](data), 40)}.${HOW_TO_ADD[r.to] ? ` To add it first: ${HOW_TO_ADD[r.to]}.` : ''}`)]);
 }
 
+/** What a decision of each type is about. */
+const TARGET = { behaviour: 'area', architecture: 'element', contract: 'contract' };
+
 /** Where an id is used, before it is taken out. */
 function usesOf(data, to, id) {
   const uses = [];
-  const look = (kind, items, name = (x) => x.id) => items.forEach((x) => { if (refsIn(KIND[kind], x).some((r) => r.id === id && (r.to === to || r.to === 'about'))) uses.push(`${kind} ${name(x)}`); });
+  // an area, an element and a contract may share an id: a decision's type says which one it is about
+  const shared = Object.values(TARGET).filter((k) => idsOf[k](data).includes(id)).length > 1;
+  const isIt = (r, x) => r.id === id && (r.to === to || (r.to === 'about' && (r.at === 'about' && x.type ? TARGET[x.type] === to : !shared)));
+  const look = (kind, items) => items.forEach((x) => { if (refsIn(KIND[kind], x).some((r) => isIt(r, x))) uses.push(`${kind} ${x.id}`); });
   look('decision', data.decisions.decisions);
   look('area', data.decisions.areas);
   look('element', elementsOf(data));
@@ -254,7 +260,6 @@ function saveStages(data, input, opts) {
 
 // ---- decisions
 
-const TARGET = { behaviour: 'area', architecture: 'element', contract: 'contract' };
 const same = (a, b) => String(a || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim() === String(b || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 function saveDecision(data, input, opts) {
@@ -280,7 +285,7 @@ function saveDecision(data, input, opts) {
   const isChange = old && !same(old.choice, whole.choice);
   if (isChange) {
     if (!because) refuse(`Not saved: the choice of «${given.id}» changes. Say why in "because"; the old one is kept by itself.`);
-    whole.changes = [...(old.changes || []), { ...(stage && { stage }), date: today(), by: whole.by, before: old.choice, why: because }];
+    whole.changes = [...(old.changes || []), { ...(stage && { stage }), date: today(), by: whole.by, before: old.choice, ...(!same(old.why, whole.why) && !isEmpty(old.why) && { before_why: old.why }), why: because }];
     delete whole.retired;
   }
   const notes = notesOn(data, whole, old);
@@ -302,7 +307,7 @@ function checkHard(old, whole, given) {
     e.log = [{ what: 'refused', id: whole.id, choice: whole.choice, why: whole.why, by: 'claude', hard: true, about: whole.about }];
     throw e;
   }
-  if (whole.hard && isEmpty(whole.rejected)) refuse(`Not saved: «${whole.id}» is hard to change: "rejected" must hold the options it beat, each with its why.`);
+  if (whole.hard && isEmpty(whole.rejected) && (!old || 'hard' in given || 'choice' in given || 'rejected' in given)) refuse(`Not saved: «${whole.id}» is hard to change: "rejected" must hold the options it beat, each with its why.`);
   if (old && old.hard && !whole.hard && 'hard' in given && isEmpty(given.change_cost)) refuse(`Not saved: «${whole.id}» was hard to change. Say in "change_cost" why it no longer is.`);
   if (old && old.hard && given.by === 'claude') refuse(`Not saved: «${whole.id}» was the user's, and hard to change: only the user changes it.`);
 }
@@ -704,4 +709,4 @@ function tickOwn(home, id, steps, undo) {
   });
 }
 
-module.exports = { save, move, tick, homeOf, Refusal, SAVE, KINDS, refsIn, idsOf, usesOf, stepsOf, holesOf, currentOf, childCopy, phasesOf, isTopical, STAGE_FIELDS };
+module.exports = { TARGET, save, move, tick, homeOf, Refusal, SAVE, KINDS, refsIn, idsOf, usesOf, stepsOf, holesOf, currentOf, childCopy, phasesOf, isTopical, STAGE_FIELDS };

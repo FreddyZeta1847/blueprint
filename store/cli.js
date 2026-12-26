@@ -10,6 +10,8 @@
  *   node store/cli.js tick A1.1 A1.2 [--stage x] [--from <part>] [--undo true]
  *   node store/cli.js convert                                     Markdown data → JSON, old files kept
  *   node store/cli.js to-md                                       readable copies in blueprint/md/
+ *   node store/cli.js data                                        everything as JSON, for the pages and the panel;
+ *                                                                 a project in Markdown is converted in memory
  *   node store/cli.js call < {"tool","input","cwd","session"}     the mod's way in; answers JSON
  *
  * It exits with 1 and says why when something was not saved.
@@ -103,6 +105,7 @@ function run(tool, input, home) {
   }
   if (tool === 'move') return move(home, input);
   if (tool === 'tick') return tick(home, input);
+  if (tool === 'data') return { text: JSON.stringify(require('./convert').loadAny(home.dir)) };
   if (tool === 'convert') return convertProject(home);
   return tool === 'to-md' ? toMd(home, input.lang) : refuse('Use read, save, move, tick, convert or to-md.');
 }
@@ -117,7 +120,7 @@ function answer(tool, input, cwd) {
   const home = homeOf(cwd);
   const out = run(tool, input, home);
   if (tool === 'move') out.text = [out.text, ...rulesOf(out.stage, home, input.session)].join('\n\n');
-  if (tool !== 'read') require('../hooks/lib/reader-refresh').refreshReader(home.dir);
+  if (!['read', 'data'].includes(tool)) require('../hooks/lib/reader-refresh').refreshReader(home.dir);
   return out;
 }
 

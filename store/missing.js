@@ -8,10 +8,9 @@
  * makes real; elements that talk with no contract, or stand alone; contracts with a field still
  * empty; paths with no end; references to what no longer exists.
  */
-const { refsIn, idsOf } = require('./ops');
+const { refsIn, idsOf, TARGET } = require('./ops');
 const { KIND } = require('./schema');
 
-const TARGET = { behaviour: 'area', architecture: 'element', contract: 'contract' };
 
 function lostRefs(data) {
   const out = [];

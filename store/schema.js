@@ -115,6 +115,7 @@ const QUESTIONS = many({
 
 const notDiscussion = { only: ['implementation', 'delivery', 'quick_task'] };
 const building = { only: ['implementation'] };
+const publishing = { only: ['implementation', 'quick_task'] };
 const delivering = { only: ['delivery'] };
 
 const stage = {
@@ -136,7 +137,7 @@ const stage = {
     questions: { ...QUESTIONS, only: ['discussion'] },
   }, 'what the stage is about', { key: 'name' }),
   parts: list(line('the name of a topic'), 'the topics that can be built at the same time, each by its own session', building),
-  branch: line('the git branch of the work', building),
+  branch: line('the git branch of the work', publishing),
   // --- how to try it, and what changes
   start: list(text('one action'), 'how to start the thing, step by step, as given to the user: only steps really run', notDiscussion),
   tries: list(text('one thing to try, and what should happen'), 'what the user should try before saying yes', notDiscussion),
@@ -147,8 +148,8 @@ const stage = {
     at: line('path in the project, or address', need),
     words: text('what to look at in it'),
   }, 'what was made or used: mockups, videos, documents', { key: 'name' }),
-  pull_request: line('address of the pull request', building),
-  release: { type: 'record', fields: { version: line('for example 3.12.0'), at: line('address of the release'), date: date('when') }, words: 'the version it was published as', ...building },
+  pull_request: line('address of the pull request', publishing),
+  release: { type: 'record', fields: { version: line('for example 3.12.0'), at: line('address of the release'), date: date('when') }, words: 'the version it was published as', ...publishing },
   // --- a delivery
   audience: line('who it is for', delivering),
   format: line('in what form: video, page, slides', delivering),
@@ -282,6 +283,7 @@ const decision = {
     date: date('when'),
     by: one(DECIDERS, 'who changed it'),
     before: text('the choice before this change', need),
+    before_why: text('why it had been chosen'),
     why: text('why it changed'),
   }, 'every time the choice changed, oldest first', auto),
   depends_on: list(ref('decision', 'a decision'), 'decisions it rests on'),

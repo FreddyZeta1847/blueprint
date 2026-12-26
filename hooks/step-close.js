@@ -43,7 +43,8 @@ const MAX_REMEMBERED = 50;
 const MAX_LISTED = 5;
 
 function git(args, cwd) {
-  return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 32 * 1024 * 1024 });
+  // from this folder: on Windows a git.exe left in the project's one would run instead
+  return execFileSync('git', ['-C', cwd, ...args], { cwd: __dirname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 32 * 1024 * 1024 });
 }
 
 /** { files, gitDir }: project-relative POSIX paths of every changed source file, or null without git. */

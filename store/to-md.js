@@ -52,14 +52,15 @@ function stageText(data, short, lang) {
 }
 
 function decisionsText(data, lang) {
-  const names = new Map([...data.decisions.areas, ...data.architecture.elements].map((x) => [x.id, x.name]).concat(data.contracts.contracts.map((c) => [c.id, c.title])));
+  const names = { behaviour: data.decisions.areas, architecture: data.architecture.elements, contract: data.contracts.contracts };
+  const nameOf = (type, id) => { const x = (names[type] || []).find((y) => y.id === id); return x ? x.name || x.title : id; };
   const out = [`# ${label(lang, 'decisions')}`];
   for (const type of [...KINDS, undefined]) {
     const of = data.decisions.decisions.filter((d) => d.type === type);
     if (!of.length) continue;
     out.push(`## ${type ? label(lang, type) : '—'}`);
     for (const about of [...new Set(of.map((d) => d.about))]) {
-      out.push(`### ${names.get(about) || about}`);
+      out.push(`### ${nameOf(type, about)}`);
       for (const d of of.filter((x) => x.about === about)) out.push(`#### ${d.title}\n${fieldsText(KIND.decision, d, lang, ['title', 'type', 'about', 'id'])}`);
     }
   }

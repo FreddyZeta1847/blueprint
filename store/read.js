@@ -22,6 +22,7 @@ const { describe, isEmpty, isRecord } = require('./rules');
 const files = require('./files');
 const T = require('./plan-text');
 const { missing } = require('./missing');
+const { loadAny } = require('./convert');
 const { stepsOf, currentOf, phasesOf, isTopical, idsOf, usesOf, Refusal, SAVE, STAGE_FIELDS } = require('./ops');
 
 const no = (text) => { throw new Refusal(text); };
@@ -171,7 +172,7 @@ function readChecks(data, { id }) {
   return of.map(([name, c]) => `${name}\n${Object.entries(c.groups || {}).map(([g, r]) => `- ${g}: ${r.passed}/${r.total}${(r.failed || []).length ? `, failing: ${r.failed.join('; ')}` : ''}`).join('\n')}`).join('\n');
 }
 
-const readHistory = (home, { id }) => files.readLog(home.dir).filter((e) => !id || e.id === id).slice(-40)
+const readHistory = (entries, { id }) => entries.filter((e) => !id || e.id === id).slice(-40)
   .map((e) => `${e.at.slice(0, 10)} ${e.what} ${e.id}${e.before ? `: ${e.before} → ${e.choice}` : e.choice ? `: ${e.choice}` : ''}${e.why ? `\n  ${e.why}` : ''}`).join('\n') || 'Nothing recorded.';
 
 // ---------------------------------------------------------------- search
@@ -232,7 +233,8 @@ function read(home, input = {}) {
   const { what = 'now', id } = input;
   if (what === 'fields') return readFields(input);
   if (what === 'rules') return readRules(input);
-  const data = files.load(home.dir);
+  const data = loadAny(home.dir);
+  const old = data.converted && ['now', 'missing'].includes(what) && (data.plan || data.context) ? 'This project still keeps its data in Markdown: it can be read, not written. Propose to the user to move it to the new format (command `convert`): nothing is lost, the old files are kept in blueprint/archive/.\n' : '';
   const lang = /[àèéìòù]|\b(?:il|che|della|per)\b/i.test(JSON.stringify(data.context || data.plan || '')) ? 'it' : 'en';
   const broken = data.broken.length ? `These files are not valid JSON and were left out: ${data.broken.map((b) => `blueprint/${b.file} (${b.why})`).join('; ')}.\n` : '';
   const parts = {
@@ -254,12 +256,12 @@ function read(home, input = {}) {
     document: () => (data.documents[id] ? [`# ${data.documents[id].title}`, data.documents[id].words, ...(data.documents[id].sections || []).map((s) => `${s.title ? `## ${s.title}\n` : ''}${s.text || ''}`)].filter(Boolean).join('\n\n') : no(`There is no document «${id || ''}». There are: ${quoted(Object.keys(data.documents))}.`)),
     review: () => (data.reviews[id || (currentOf(data) || {}).id] ? toText(data.reviews[id || currentOf(data).id]) : 'No review yet.'),
     checks: () => readChecks(data, input),
-    history: () => readHistory(home, input),
+    history: () => readHistory(data.converted ? data.history : files.readLog(home.dir), input),
     missing: () => missing(data).map((m) => `- ${m.text}`).join('\n') || 'Nothing is missing.',
     search: () => search(data, id || input.text),
   };
   if (!Object.hasOwn(parts, what)) no(`Nothing is called «${what}». You can read: ${[...Object.keys(parts), 'fields', 'rules'].join(', ')}.`);
-  return broken + parts[what]();
+  return broken + old + parts[what]();
 }
 
 module.exports = { read, toText, textsOf, idsOf };

@@ -166,7 +166,8 @@ function writeJson(file, value) {
 function auditWho(projectDir) {
   const tryGit = (args) => {
     try {
-      const out = execFileSync('git', args, { cwd: projectDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+      // from this folder: on Windows a git.exe left in the project's one would run instead
+      const out = execFileSync('git', ['-C', projectDir, ...args], { cwd: __dirname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
       return out || null;
     } catch {
       return null;
