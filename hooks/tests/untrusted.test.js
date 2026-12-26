@@ -12,7 +12,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { makeProject, write, read, runHook, touchFuture, cleanup } = require('./helpers');
 const { makeStore, makeOld, PLAN, at } = require('./store.helpers');
-const { save, move, tick, withChildTicks, childCopy } = require('../../store/ops');
+const { save, move, tick, withChildTicks, childDir } = require('../../store/ops');
 const files = require('../../store/files');
 const { panelData } = require('../../store/panel');
 const { otherFiles } = require('../../store/convert');
@@ -149,13 +149,13 @@ test('the copy of a child session is read only when it is really in the project'
   save(home, 'plan', { stage: 'site', text: PLAN });
   for (const to of ['open', 'plan', 'build']) move(home, { stage: 'site', to });
   const { dir: other } = makeProject({ vault: null });
-  const theirs = JSON.parse(read(at(dir, 'plans/site.json')));
+  const theirs = JSON.parse(read(at(dir, 'stages/02-the-site/plan.json')));
   theirs.letters.forEach((l) => l.tasks.forEach((t) => t.steps.forEach((s) => { s.done = true; })));
-  write(path.join(other, 'server', 'blueprint', 'plans', 'site.json'), JSON.stringify(theirs));
+  write(path.join(other, 'server', 'blueprint', 'stages', '02-the-site', 'plan.json'), JSON.stringify(theirs));
   const done = () => files.load(dir) && withChildTicks(dir, files.load(dir)).plans.site.letters.flatMap((l) => l.tasks.flatMap((t) => t.steps)).filter((s) => s.done).length;
   const copies = path.join(dir, '.claude', 'worktrees');
   const nothing = (why) => {
-    assert.equal(files.isOwn(childCopy(dir, 'Server', 'site')), false, why);
+    assert.equal(files.isOwn(files.root(childDir(dir, 'Server'))), false, why);
     assert.equal(done(), 0, why);
     assert.deepEqual(childPlans(copies), [], why);
     assert.equal(panelData(dir).children && (panelData(dir).children.site || {}).Server, undefined, why);

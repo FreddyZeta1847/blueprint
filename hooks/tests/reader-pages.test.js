@@ -74,9 +74,9 @@ function full(dress) {
   save(home, 'stage', { id: 'site', goal: t('A list'), outcome: t('It opens'), how: t('in one session'), branch: 'feat/site', pull_request: 'https://example.com/pull/1', start: [t('npm start')], tries: [t('open it')], changes: [{ title: t('A list'), text: t('of books') }], checks: [{ what: t('open it'), how: t('on a phone'), outcome: 'failed' }], files: [{ name: t('The page'), at: 'src/page.js', words: t('all of it') }], release: { version: '1.2.0', date: '2026-01-05', at: 'https://example.com/r' }, notes: [{ text: t('slow') }] });
   save(home, 'stage', { id: 'demo', audience: t('the staff'), format: t('live'), plan_b: t('a video'), pieces: [{ name: t('Slides'), words: t('ten'), state: 'doing' }], comments: [{ text: t('nice'), by: t('Ada'), then: 'done', answer: t('thanks') }] });
   save(home, 'document', { title: t('Costs'), words: t('What it costs'), sections: [{ title: t('Hosting'), text: t('Ten euro') }], id: 'costs' });
-  write(at(store.dir, 'checks/site--main.json'), JSON.stringify({ v: 1, groups: { 'A. The list of books': { passed: 1, total: 2, failed: [t('the empty list')], source: 'seen', at: '2026-01-05T10:00:00Z' } } }));
-  write(at(store.dir, 'reviews/site.json'), JSON.stringify({ v: 1, round: 2, foundAt: '2026-01-05T10:00:00Z', tools: ['one'], findings: [{ id: 'a', text: t('It leaks'), severity: 'high', status: 'open', tool: 'one', letter: 'A' }], history: [{ round: 1, foundAt: '2026-01-04T10:00:00Z', tools: ['one'], findings: [] }] }));
-  write(at(store.dir, 'notes.json'), JSON.stringify({ notes: [{ stage: 'site', text: t('look at it'), read: false }] }));
+  write(at(store.dir, 'stages/02-the-site/tests.json'), JSON.stringify({ v: 1, groups: { 'A. The list of books': { passed: 1, total: 2, failed: [t('the empty list')], source: 'seen', at: '2026-01-05T10:00:00Z' } } }));
+  write(at(store.dir, 'stages/02-the-site/review.json'), JSON.stringify({ v: 1, round: 2, foundAt: '2026-01-05T10:00:00Z', tools: ['one'], findings: [{ id: 'a', text: t('It leaks'), severity: 'high', status: 'open', tool: 'one', letter: 'A' }], history: [{ round: 1, foundAt: '2026-01-04T10:00:00Z', tools: ['one'], findings: [] }] }));
+  write(at(store.dir, 'project/notes.json'), JSON.stringify({ notes: [{ stage: 'site', text: t('look at it'), read: false }] }));
   return store;
 }
 
@@ -116,7 +116,7 @@ test('a decision tells what it is about, what was left out, and how it changed',
 test('no text of the data ever becomes code', () => {
   const { dir } = full((s) => `${s} <img src>`);
   // the dates too: the tools refuse such values, a file changed by hand holds them
-  for (const file of ['decisions.json', 'stages/site.json', 'plan.json', 'context.json', 'architecture.json']) {
+  for (const file of ['project/behaviour.json', 'stages/02-the-site/stage.json', 'plan.json', 'project/context.json', 'project/architecture.json']) {
     const own = at(dir, file);
     write(own, read(own).replace(/"\d{4}-\d{2}-\d{2}[^"]*"/g, '"<img src>"'));
   }
@@ -135,7 +135,7 @@ test('an empty project and one still in Markdown have every page too', () => {
 });
 
 test('a file spoiled by hand is named, and the rest is drawn all the same', () => {
-  for (const file of ['context.json', 'decisions.json', 'architecture.json', 'contracts.json', 'stages/site.json', 'plans/site.json']) {
+  for (const file of ['project/context.json', 'project/behaviour.json', 'project/architecture.json', 'project/contracts.json', 'stages/02-the-site/stage.json', 'stages/02-the-site/plan.json']) {
     const { dir } = full();
     write(at(dir, file), '{ not json');
     const pages = pagesOf(dir);
@@ -146,9 +146,9 @@ test('a file spoiled by hand is named, and the rest is drawn all the same', () =
 
 test('counts, findings and rounds spoiled by hand never stop a page', () => {
   const { dir } = full();
-  write(at(dir, 'checks/site--main.json'), '{"groups":{"A. X":null,"B. Y":{"passed":1,"total":2,"failed":"a name"}}}');
+  write(at(dir, 'stages/02-the-site/tests.json'), '{"groups":{"A. X":null,"B. Y":{"passed":1,"total":2,"failed":"a name"}}}');
   for (const review of ['{"round":1,"tools":"one","findings":{}}', '{"round":2,"findings":[null],"history":[null,{"round":1,"findings":[null]}]}', '{"findings":[{"id":"a","text":"It leaks"}],"history":{}}']) {
-    write(at(dir, 'reviews/site.json'), review);
+    write(at(dir, 'stages/02-the-site/review.json'), review);
     assert.ok(pagesOf(dir).draw('stages/site').includes('B. Y'), review);
   }
 });
@@ -156,9 +156,9 @@ test('counts, findings and rounds spoiled by hand never stop a page', () => {
 test('rounds from the last, tests by letter, one note for them all; the exact words of a decision apart', () => {
   const { dir } = full();
   const old = (round) => ({ round, findings: [] });
-  write(at(dir, 'reviews/site.json'), JSON.stringify({ v: 1, round: 3, findings: [{ id: 'a', text: 'It leaks', status: 'open' }], history: [old(1), old(2)] }));
+  write(at(dir, 'stages/02-the-site/review.json'), JSON.stringify({ v: 1, round: 3, findings: [{ id: 'a', text: 'It leaks', status: 'open' }], history: [old(1), old(2)] }));
   const told = { passed: 2, total: 2, source: 'told', at: '2026-01-05T10:00:00Z' };
-  write(at(dir, 'checks/site--main.json'), JSON.stringify({ groups: { 'B. Two': told, 'A. One': told } }));
+  write(at(dir, 'stages/02-the-site/tests.json'), JSON.stringify({ groups: { 'B. Two': told, 'A. One': told } }));
   const { draw } = pagesOf(dir, 'it');
   const stage = draw('stages/site');
   const inOrder = (...texts) => texts.map((x) => stage.indexOf(x)).every((n, i, all) => n > 0 && (!i || n > all[i - 1]));
@@ -183,7 +183,7 @@ test('decisions with no subject have a page of their own, and no «others about 
 
 test('an element whose group is not there is shown all the same', () => {
   const { dir } = full();
-  const file = at(dir, 'architecture.json');
+  const file = at(dir, 'project/architecture.json');
   write(file, read(file).replace(/"group": "ours"/, '"group": "gone"'));
   const html = pagesOf(dir).draw('architecture');
   assert.ok(html.includes(wordsOf('en').noGroup) && html.includes('#/architecture/server'), html);
@@ -194,9 +194,9 @@ test('whose turn it is: in the plan the user is waited for on the letters alone;
   const now = (phase, change) => {
     const { dir } = full();
     write(at(dir, 'plan.json'), read(at(dir, 'plan.json')).replace('"phase": "build"', `"phase": "${phase}"`));
-    const plan = JSON.parse(read(at(dir, 'plans/site.json')));
+    const plan = JSON.parse(read(at(dir, 'stages/02-the-site/plan.json')));
     change(plan);
-    write(at(dir, 'plans/site.json'), JSON.stringify(plan));
+    write(at(dir, 'stages/02-the-site/plan.json'), JSON.stringify(plan));
     return pagesOf(dir).draw('stages/site');
   };
   const bare = (plan) => plan.letters.forEach((l) => delete l.tasks);
@@ -208,11 +208,11 @@ test('whose turn it is: in the plan the user is waited for on the letters alone;
 
 test('what a child session ticked in its own copy counts, before it is joined', () => {
   const { dir } = full();
-  const plan = JSON.parse(read(at(dir, 'plans/site.json')));
+  const plan = JSON.parse(read(at(dir, 'stages/02-the-site/plan.json')));
   assert.ok(pagesOf(dir).draw('stages/site').includes('1 of 3'));
   // it ticks a letter of another session too: that one does not count
   plan.letters.forEach((l) => l.tasks.forEach((t) => t.steps.forEach((s) => { s.done = true; })));
-  write(path.join(dir, '.claude', 'worktrees', 'server', 'blueprint', 'plans', 'site.json'), JSON.stringify(plan));
+  write(path.join(dir, '.claude', 'worktrees', 'server', 'blueprint', 'stages', '02-the-site', 'plan.json'), JSON.stringify(plan));
   assert.ok(pagesOf(dir).draw('stages/site').includes('2 of 3'));
 });
 

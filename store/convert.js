@@ -375,7 +375,7 @@ const SERVICE = /(?:^|\/)(?:_index|_audit|README)\.md$/i; // lists that say noth
 
 function convert(projectDir) {
   const dir = files.root(projectDir);
-  const data = files.load(projectDir); // reviews, checks and notes are already JSON
+  const data = files.load(projectDir);
   Object.assign(data, { stages: {}, plans: {}, documents: {}, history: [], converted: true, context: null });
   data.decisions = { areas: [], decisions: [], dismissed: [] };
   data.architecture = { groups: [], elements: [] };
@@ -401,6 +401,8 @@ function convert(projectDir) {
     data.plans[id] = readBuildPlan(read(path.join(dir, 'plans', `${id}.md`)), technical ? read(path.join(dir, 'plans', technical)) : '', stages[id] && stages[id].parts);
   }
 
+  readOldJson(dir, data);
+
   const vault = findVaultRoot(projectDir);
   const inside = vault ? path.relative(dir, vault).replace(/\\/g, '/') : '';
   if (vault) readVault(vault, inside.startsWith('..') ? null : inside, data, done);
@@ -419,6 +421,20 @@ function convert(projectDir) {
     if (text.trim()) addDocument(data, rel, text);
   }
   return data;
+}
+
+/** Notes, findings and test counts were JSON already, each in a place of its own. */
+function readOldJson(dir, data) {
+  const take = (rel) => {
+    const { value, broken } = files.readFile(path.join(dir, rel));
+    if (broken) data.broken.push({ file: rel, why: broken, local: true });
+    return value;
+  };
+  data.notes = { notes: [], ...take('notes.json') };
+  for (const folder of ['reviews', 'checks']) for (const name of markdownUnder(path.join(dir, folder), '', (n) => n.endsWith('.json'))) {
+    const value = take(`${folder}/${name}`);
+    if (value) data[folder][name.slice(0, -5)] = folder === 'reviews' ? { findings: [], ...value } : value;
+  }
 }
 
 /** Two files could use the same id: the second decision takes a number, in the links of its own file too. */

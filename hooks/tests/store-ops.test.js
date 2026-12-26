@@ -9,7 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const { makeProject, cleanup, write } = require('./helpers');
 const { ANSWERS, makeStore, refused, at, AREA, DECISION, PLAN, TECHNICAL } = require('./store.helpers');
-const { save, move, tick, homeOf, childCopy } = require('../../store/ops');
+const { save, move, tick, homeOf, childDir } = require('../../store/ops');
 const files = require('../../store/files');
 const { problems } = require('../../store/rules');
 const { HISTORY } = require('../../store/schema');
@@ -32,7 +32,7 @@ test('a missing field is told with what goes in it', () => {
   save(home, 'area', AREA);
   const { title, more, ...rest } = DECISION;
   const said = refused(() => save(home, 'decision', rest));
-  assert.match(said, /"title" is missing: what it is about/);
+  assert.match(said, /"title" is missing: the subject, never the answer/);
   assert.match(said, /"more" is missing/);
 });
 
@@ -168,7 +168,7 @@ test('a discussion: a topic crosses Claude\'s phases at once, never the user\'s'
 
 test('opening a stage tells what the user wrote for it, once', () => {
   const { home, dir } = makeStore();
-  write(at(dir, 'notes.json'), JSON.stringify({ notes: [{ stage: 'prices', text: 'ask Anna first' }] }));
+  write(at(dir, 'project/notes.json'), JSON.stringify({ notes: [{ stage: 'prices', text: 'ask Anna first' }] }));
   assert.match(move(home, { stage: 'prices', to: 'open' }).text, /ask Anna first/);
   assert.doesNotMatch(move(home, { stage: 'prices', to: 'do' }).text, /ask Anna/);
 });
@@ -267,11 +267,11 @@ test('the words of a decision that is the user\'s, or hard to change, do not cha
 });
 
 test('a review: a new round keeps the one before', () => {
-  const { home, load } = building();
+  const { home, dir, load } = building();
   const finding = { id: 'f1', tool: 'code-review', severity: 'high', text: 'it breaks', status: 'open' };
   assert.match(save(home, 'review', { stage: 'site', tools: ['code-review'], findings: [finding] }).text, /round 1: 1 open/);
   save(home, 'review', { stage: 'site', findings: [{ id: 'f1', status: 'fixed', fix: 'a check' }] });
-  assert.equal(fs.readFileSync(at(home.dir || dir, 'reviews/.gitignore'), 'utf8'), '*\n', 'out of git');
+  assert.match(fs.readFileSync(at(dir, '.gitignore'), 'utf8'), /^stages\/\*\*\/review\.json$/m, 'out of git');
   save(home, 'review', { stage: 'site', new_round: true, tools: ['code-review'], findings: [] });
   const { site } = load().reviews;
   assert.equal(site.round, 2);
@@ -296,16 +296,20 @@ test('a link is found wherever it is, whatever its name', () => {
 test('nothing is written, nor read, through a link', () => {
   const { dir, home } = makeStore();
   const { dir: other } = makeProject({ vault: null });
-  for (const name of ['contracts.json', 'stages']) {
-    const mine = path.join(dir, 'blueprint', name);
-    const theirs = path.join(other, name);
-    if (name === 'stages') { fs.renameSync(mine, theirs); fs.symlinkSync(theirs, mine, process.platform === 'win32' ? 'junction' : 'dir'); }
-    else { fs.writeFileSync(theirs, '{}'); try { fs.symlinkSync(theirs, mine, 'file'); } catch { continue; } }
-  }
-  const before = fs.readFileSync(path.join(other, 'stages', 'site.json'), 'utf8');
-  refused(() => save(home, 'stage', { id: 'site', goal: 'Changed' }));
-  assert.throws(() => files.write(dir, 'stages/site.json', { goal: 'Changed' }), /link/);
-  assert.equal(fs.readFileSync(path.join(other, 'stages', 'site.json'), 'utf8'), before);
+  const [mine, theirs] = [path.join(dir, 'blueprint', 'stages'), path.join(other, 'stages')];
+  fs.renameSync(mine, theirs);
+  fs.symlinkSync(theirs, mine, process.platform === 'win32' ? 'junction' : 'dir');
+  const read = () => fs.readFileSync(path.join(theirs, '02-the-site', 'stage.json'), 'utf8');
+  const before = read();
+  assert.match(refused(() => save(home, 'stage', { id: 'site', goal: 'Changed' })), /blueprint\/stages cannot be read \(it is a link/);
+  assert.throws(() => files.writeWhole(dir, 'stages/02-the-site/stage.json', '{}'), /link/);
+  assert.equal(read(), before);
+  // the folder of one stage alone
+  fs.rmSync(mine, { recursive: true });
+  fs.mkdirSync(mine);
+  fs.symlinkSync(path.join(theirs, '02-the-site'), path.join(mine, '02-the-site'), process.platform === 'win32' ? 'junction' : 'dir');
+  assert.match(refused(() => save(home, 'stage', { id: 'site', goal: 'Changed' })), /02-the-site\/stage\.json cannot be read \(it is a link/);
+  assert.equal(read(), before);
 });
 
 test('a topic closes with its sentence, and never with a question that became no decision', () => {
@@ -362,36 +366,39 @@ test('the panel gets the plain half of the plans, and what each child session ti
   move(home, { stage: 'site', to: 'open', ok: true });
   const part = load().stages.site.parts[0];
   assert.deepEqual(panelData(dir).children, {}); // nobody launched yet
-  const copy = childCopy(dir, part, 'site');
-  write(copy, JSON.stringify({ letters: [{ id: 'A', title: 'x', tasks: [{ id: 'A1', title: 'y', steps: [{ id: 'A1.1', title: 'z', done: true }, { id: 'A1.2', title: 'z' }] }] }] }));
+  const copy = at(childDir(dir, part), 'stages/07-another-name/plan.json');
+  write(copy, JSON.stringify({ stage: 'site', letters: [{ id: 'A', title: 'x', tasks: [{ id: 'A1', title: 'y', steps: [{ id: 'A1.1', title: 'z', done: true }, { id: 'A1.2', title: 'z' }] }] }] }));
   const data = panelData(dir);
   assert.deepEqual(data.children, { site: { [part]: ['A1.1'] } });
   assert.ok(data.loops.implementation.phases.length > 4);
   for (const l of data.plans.site.letters) for (const t of l.tasks) assert.ok(!t.work && !t.files);
   fs.renameSync(copy, copy.replace(/json$/, 'old'));
-  write(copy.replace(/json$/, 'md'), '### A. x\n#### A1. y\n- [ ] A1.1 z\n- [x] A1.2 z\n');
+  write(at(childDir(dir, part), 'plans/site.md'), '### A. x\n#### A1. y\n- [ ] A1.1 z\n- [x] A1.2 z\n');
   assert.deepEqual(panelData(dir).children.site[part], ['A1.2']);
 });
 
 test('a broken file is never written over', () => {
   const { home, dir } = withDecision();
-  write(at(dir, 'decisions.json'), '{ "areas": [');
-  assert.match(refused(() => save(home, 'area', AREA)), /cannot be read/);
-  assert.equal(fs.readFileSync(at(dir, 'decisions.json'), 'utf8'), '{ "areas": [');
+  write(at(dir, 'project/behaviour.json'), '{ "areas": [');
+  // nor is anything else: what it holds is not in memory, and other files are made from it
+  for (const work of [() => save(home, 'area', AREA), () => save(home, 'stage', { id: 'demo', goal: 'x' })]) assert.match(refused(work), /project\/behaviour\.json cannot be read/);
+  assert.equal(fs.readFileSync(at(dir, 'project/behaviour.json'), 'utf8'), '{ "areas": [');
 });
 
 test('what a newer version wrote is kept', () => {
   const { home, dir, load } = withDecision();
-  const all = load().decisions;
+  const file = at(dir, 'project/behaviour.json');
+  const all = JSON.parse(fs.readFileSync(file, 'utf8'));
   all.decisions[0].colour = 'red';
-  write(at(dir, 'decisions.json'), JSON.stringify(all));
+  write(file, JSON.stringify(all));
   save(home, 'decision', { id: 'loan-length', title: 'How long' });
   assert.equal(load().decisions.decisions[0].colour, 'red');
 });
 
 test('no id becomes a path outside the folder', () => {
-  const { dir } = makeStore();
-  for (const rel of ['../x.json', 'stages/../../x.json', 'stages/A b.json', 'x.json']) assert.throws(() => files.write(dir, rel, {}));
+  const { dir, load } = makeStore();
+  for (const rel of ['../x.json', 'stages/../../x.json']) assert.throws(() => files.writeWhole(dir, rel, '{}'));
+  for (const id of ['../../x', 'A b', '..']) { const data = load(); data.stages[id] = { goal: 'x' }; assert.throws(() => files.save(dir, data), /lowercase words/); }
 });
 
 test('a lock left by a crash goes after a while; a fresh one is waited for', () => {

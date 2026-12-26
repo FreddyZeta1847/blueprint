@@ -100,12 +100,18 @@ function convertProject(home) {
   const gone = lost(home.dir, data);
   const old = markdownUnder(dir);
   const others = otherFiles(home.dir);
+  const unread = data.broken;
   const vault = findVaultRoot(home.dir);
   return files.locked(home.dir, () => {
-    const putBack = archive(dir, ['plan.json', 'decisions', ...old.filter((f) => !f.startsWith('decisions/'))]);
-    const written = [];
-    try { writeAll(home.dir, data, written); } catch (e) {
-      written.forEach((rel) => fs.rmSync(path.join(dir, rel), { force: true }));
+    const putBack = archive(dir, ['plan.json', 'notes.json', 'reviews', 'checks', 'decisions', ...old.filter((f) => !f.startsWith('decisions/'))]);
+    const made = [];
+    const fresh = ['project', 'stages'].map((f) => path.join(dir, f)).filter((f) => !fs.existsSync(f));
+    try {
+      files.save(home.dir, data, {}, made);
+      data.history.forEach((e) => files.log(home.dir, e));
+    } catch (e) {
+      made.forEach((rel) => fs.rmSync(path.join(dir, rel), { force: true }));
+      fresh.filter((f) => fs.existsSync(f)).forEach(dropEmpty);
       putBack();
       dropArchive(dir);
       throw e;
@@ -115,25 +121,13 @@ function convertProject(home) {
       ...(vault && path.dirname(vault) === path.resolve(home.dir) ? [`${path.basename(vault)}/ stays where it is, and is read no more: propose to the user to put it away.`] : []),
       gone.length ? `Lines of the old files not found in the new data (${gone.length}), to be looked at one by one:\n${listed(gone.map((g) => `${g.file}:${g.line} ${asShown(g.text, 160)}`), 40)}` : 'Every line of the old files was found in the new data.',
       ...(data.renamed.length ? [`Two decisions had the same id, and the second has a new one:\n${listed(data.renamed.map(([from, to, about]) => `${from} → ${to} (${about})`), 20)}`] : []),
+      ...(unread.length ? [`Not readable, so only in the archive:\n${listed(unread.map((b) => `${b.file} (${b.why})`), 20)}`] : []),
       ...(others.length ? [`Not text, so not carried over: look whether they hold something to save by hand (which files an element has, old decisions):\n${listed(others, 20)}`] : []),
       ...(holes.length ? [`Still to write: ${holes.length} things (read missing). First give each decision its type, dividing them into areas (behaviour), elements (architecture) and contracts.`] : [])].join('\n') };
   });
 }
 
 const listed = (lines, max) => [...lines.slice(0, max), ...(lines.length > max ? [`(+${lines.length - max} more)`] : [])].map((l) => `- ${l}`).join('\n');
-
-/** `written` gets the name of every file made here, so that a failure can take them away. */
-function writeAll(projectDir, data, written) {
-  const put = (rel, value) => {
-    if (!fs.existsSync(path.join(files.root(projectDir), rel))) written.push(rel);
-    files.write(projectDir, rel, value);
-  };
-  if (data.context) put('context.json', data.context);
-  for (const name of ['decisions', 'architecture', 'contracts']) put(files.SINGLE[name], data[name]);
-  for (const folder of ['stages', 'plans', 'documents']) for (const [id, value] of Object.entries(data[folder])) put(`${folder}/${id}.json`, value);
-  if (data.plan) put('plan.json', data.plan); // last: it is what says «this is the new format»
-  data.history.forEach((e) => files.log(projectDir, e));
-}
 
 function toMd(home, lang) {
   const { toMarkdown } = require('./to-md');

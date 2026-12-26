@@ -54,7 +54,7 @@ test('the plans, the card, the stages and every other document come along', () =
   assert.deepEqual(steps.map((s) => Boolean(s.done)), [true, false]);
   assert.equal(data.documents.costs.title, 'What it costs');
   assert.equal(data.contracts.contracts[0].id, 'books-api');
-  for (const [rel, value] of [['decisions.json', data.decisions], ['contracts.json', data.contracts], ['context.json', data.context], ['plan.json', data.plan]]) assert.deepEqual(problems(FILES[rel], value), [], rel);
+  for (const [rel, value] of [['project/behaviour.json', data.decisions], ['project/contracts.json', data.contracts], ['project/context.json', data.context], ['plan.json', data.plan]]) assert.deepEqual(problems(FILES[rel], value), [], rel);
 });
 
 test('the proof finds a line that went missing, and only that', () => {
@@ -202,9 +202,9 @@ test('two documents whose names give the same id are both kept', () => {
 test('for who only shows it, a value of the wrong type is left out and told', () => {
   const { dir } = makeStore();
   write(at(dir, 'plan.json'), JSON.stringify({ version: 4, project: { a: 1 }, stages: [{ id: 'site', name: ['x'], type: 'boat' }, { name: 'no id' }, 3] }));
-  write(at(dir, 'stages/site.json'), '{"topics":"none","goal":3}');
+  write(at(dir, 'stages/02-the-site/stage.json'), '{"id":"site","topics":"none","goal":3}');
   const data = files.sound(files.load(dir));
   assert.deepEqual(data.plan, { version: 4, stages: [{ id: 'site', name: 'site', type: 'quick_task', status: 'todo' }] });
   assert.deepEqual(data.stages.site, { goal: '3' });
-  assert.deepEqual(data.broken.map((b) => b.file), ['plan.json', 'stages/site.json']);
+  assert.deepEqual(data.broken.map((b) => b.file), ['plan.json', 'stages/02-the-site/stage.json']);
 });

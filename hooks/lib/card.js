@@ -1,5 +1,5 @@
 /*
- * Blueprint hooks — reading the context card written by get-context: blueprint/context.json, or
+ * Blueprint hooks — reading the context card written by get-context: blueprint/project/context.json, or
  * context.md in a project not converted yet.
  *
  * The card is a draft until it holds the day of the user's yes (`confirmed`; in Markdown, the line
@@ -30,7 +30,7 @@ function jsonCard(projectDir) {
   const card = sound(load(projectDir)).context;
   if (!card) return null;
   const open = (card.answers || []).filter((a) => ID.test(a.id) && a.source === 'open').map((a) => a.id.slice(0, 60));
-  return { file: 'context.json', text: JSON.stringify(card), confirmed: Boolean(card.confirmed), open };
+  return { file: 'project/context.json', text: JSON.stringify(card), confirmed: Boolean(card.confirmed), open };
 }
 
 function markdownCard(projectDir) {

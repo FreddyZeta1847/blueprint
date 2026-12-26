@@ -51,7 +51,7 @@ test('isStale: what the page does not show does not count; the data and any Mark
     write(path.join(dir, 'blueprint', f), 'x');
     assert.equal(isStale(dir), false, f);
   }
-  for (const f of ['reviews/nota.md', 'checks/b.json', 'stages/a.json', 'decisions.json', 'history.jsonl']) {
+  for (const f of ['decisions/nota.md', 'stages/01-a/tests.json', 'stages/01-a/stage.json', 'project/behaviour.json', 'project/decisions-history.jsonl']) {
     write(path.join(dir, 'blueprint', f), '{}');
     assert.equal(isStale(dir), true, f);
     buildPage(dir);

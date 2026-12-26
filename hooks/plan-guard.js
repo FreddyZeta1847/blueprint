@@ -61,9 +61,9 @@ function mendProblems(plan, projectDir, loops) {
   if (!isRecord(plan) || !Array.isArray(plan.stages)) return ['the plan needs "version", "project" and the list "stages".'];
   const wrong = problems(FILES['plan.json'], plan, { fresh: true });
   if (wrong.length) return wrong;
-  const lost = Object.keys(load(projectDir).stages).filter((id) => !plan.stages.some((s) => s.id === id));
+  const lost = Object.entries(load(projectDir).stages).filter(([id, s]) => !s.removed && !plan.stages.some((x) => x.id === id)).map(([id]) => id);
   const phases = plan.stages.filter((s) => s.phase && !loops.types[s.type].phases.some((p) => p.id === s.phase));
-  return [...lost.map((id) => `the stage «${id}» has its file in stages/ and is not in the list.`), ...phases.map((s) => `stage «${s.id}»: a ${s.type} has no phase «${s.phase}».`)];
+  return [...lost.map((id) => `the stage «${id}» has its folder in stages/ and is not in the list.`), ...phases.map((s) => `stage «${s.id}»: a ${s.type} has no phase «${s.phase}».`)];
 }
 
 function main() {

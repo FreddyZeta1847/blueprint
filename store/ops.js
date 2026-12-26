@@ -45,13 +45,14 @@ function homeOf(cwd) {
   return { dir: !files.isStore(near) && own && files.isStore(own.main) ? own.main : near };
 }
 
-const unread = (b) => `blueprint/${b.file} cannot be read (${b.why}): it is not written over. Restore it from git, or fix it by hand.`;
+const unread = (b) => `blueprint/${b.file} cannot be read (${b.why}): nothing is written until it is mended. Restore it from git, or fix it by hand.`;
 
 function open(home) {
   if (home.child) refuse(`This session builds the part «${home.child}»: it only ticks its own sub-tasks (tick). Tell the main session what else must be written.`);
   const data = files.load(home.dir);
-  if (formatOf(home.dir) !== 'markdown') return data;
-  const bad = data.broken.find((b) => b.file === 'plan.json');
+  // with one file unread its content is not in memory: nothing at all is written until it is mended
+  const bad = data.broken.find((b) => !b.local);
+  if (formatOf(home.dir) !== 'markdown') return bad ? refuse(unread(bad)) : data;
   return refuse(bad ? unread(bad) : 'This project still keeps its data in Markdown. Propose to the user to move it to the new format (command `convert`): nothing is lost, the old files are kept in blueprint/archive/.');
 }
 
@@ -194,8 +195,6 @@ const currentOf = (data) => runningOf(data)[0] || null;
 
 /** The same for who writes and names none: with two at once, they have to say it. */
 function theOne(data) {
-  const bad = data.broken.find((b) => b.file === 'plan.json');
-  if (bad) refuse(unread(bad));
   const running = runningOf(data);
   if (running.length > 1) refuse(`Say which stage: ${quoted(running.map((s) => s.id))} are both in progress.`);
   return running[0] || null;
@@ -223,9 +222,9 @@ function upsert(list, kind, input, data) {
   return { old, whole };
 }
 
-const simple = (kind, rel, listOf) => (data, input) => {
+const simple = (kind, listOf) => (data, input) => {
   const { old, removed } = upsert(listOf(data), kind, input, data);
-  return { write: [rel], text: `${removed ? 'Removed' : old ? 'Changed' : 'Added'}: ${kind} ${input.id}.` };
+  return { text: `${removed ? 'Removed' : old ? 'Changed' : 'Added'}: ${kind} ${input.id}.` };
 };
 
 function saveContext(data, input) {
@@ -237,7 +236,7 @@ function saveContext(data, input) {
   const unsaid = QUESTIONS.map((q) => q.id).filter((q) => !(whole.answers || []).some((a) => a.id === q));
   if (input.confirmed && (open_.length || bare.length || unsaid.length)) refuse(['Not confirmed.', ...(open_.length ? [`Still open: ${quoted(open_)}.`] : []), ...(unsaid.length ? [`With no answer yet: ${unsaid.join(', ')} (one that does not apply: source not_needed, and why).`] : []), ...(bare.length ? [`Still to be drawn: ${bare.join(', ')}.`] : [])]);
   data.context = whole;
-  return { write: ['context.json'], text: `${DONE}: the context card.${open_.length ? ` Still open: ${open_.join(', ')}.` : ''}${whole.confirmed ? '' : ' It is a draft until the user confirms it (confirmed: "YYYY-MM-DD").'}` };
+  return { text: `${DONE}: the context card.${open_.length ? ` Still open: ${open_.join(', ')}.` : ''}${whole.confirmed ? '' : ' It is a draft until the user confirms it (confirmed: "YYYY-MM-DD").'}` };
 }
 
 const INDEX = ['id', 'name', 'type', 'status', 'deadline'];
@@ -297,7 +296,7 @@ function putStage(data, input, ok) {
 
 function saveStage(data, input, opts) {
   const text = putStage(data, input, opts.ok);
-  return { write: ['plan.json', `stages/${input.id}.json`], text, plan: true };
+  return { text, plan: true };
 }
 
 /** The first plan, or a new one: every stage in one write. When all of them are named, theirs is the new order. */
@@ -308,7 +307,7 @@ function saveStages(data, input, opts) {
   input.stages.forEach((s) => putStage(data, s, opts.ok));
   const ids = [...new Set(input.stages.filter((s) => !s.remove).map((s) => s.id))];
   if (data.plan.stages.every((s) => ids.includes(s.id))) data.plan.stages = ids.map((n) => stageOf(data, n));
-  return { write: ['plan.json', ...input.stages.map((s) => `stages/${s.id}.json`)], text: `${DONE}: ${ids.length} stages, in this order: ${quoted(data.plan.stages.map((s) => s.id), 60)}.`, plan: true };
+  return { text: `${DONE}: ${ids.length} stages, in this order: ${quoted(data.plan.stages.map((s) => s.id), 60)}.`, plan: true };
 }
 
 // ---- decisions
@@ -342,7 +341,7 @@ function saveDecision(data, input, opts) {
     if (!old) refuse(`There is no decision «${given.id}» to retire.`);
     checkWho(old, given, 'says it no longer holds');
     old.retired = { ...(stage && { stage }), date: today(), why: retire };
-    return { write: ['decisions.json'], text: `Retired: ${given.id}. It stays in the history of its stage.`, log: [{ what: 'retired', id: old.id, choice: old.choice, why: retire, by: given.by || old.by, hard: old.hard }] };
+    return { text: `Retired: ${given.id}. It stays in the history of its stage.`, log: [{ what: 'retired', id: old.id, choice: old.choice, why: retire, by: given.by || old.by, hard: old.hard }] };
   }
   if (old && given.stage && given.stage !== old.stage && old.stage && !opts.ok) refuse(`Not saved: «${given.id}» was born in ${old.stage}. Leave "stage" out: a change takes the stage in progress. If that was wrong, ask the user; with their yes: ok: true.`);
   const whole = merge(KIND.decision, old || { ...(stage && { stage }), date: given.date || today() }, given);
@@ -368,7 +367,6 @@ function saveDecision(data, input, opts) {
   if (old) list[at] = whole; else list.push(whole);
   const entry = !old ? { what: 'added' } : isChange ? { what: 'changed', before: old.choice } : other.length ? { what: 'reworded', before: saying(old, other) } : null;
   return {
-    write: ['decisions.json'],
     text: [`${old ? (isChange ? 'Changed (the old choice is kept)' : 'Updated') : 'Added'}: decision ${whole.id}.`, ...notes].join('\n'),
     log: entry ? [{ ...entry, id: whole.id, choice: other.length ? saying(whole, other) : whole.choice, why: because || (other.length ? undefined : whole.why), by: whole.by, hard: whole.hard, about: whole.about, stage }] : [],
   };
@@ -427,7 +425,7 @@ function checkPath(data, whole) {
 function saveContract(data, input) {
   const lostNow = () => data.contracts.paths.flatMap((p) => lostMessages(data, p).map((w) => `${p.id}: ${w.split('; it has')[0]}`));
   const before = lostNow();
-  const out = simple('contract', 'contracts.json', (d) => d.contracts.contracts)(data, input);
+  const out = simple('contract', (d) => d.contracts.contracts)(data, input);
   const lost = lostNow().filter((w) => !before.includes(w));
   if (lost.length) refuse([`Not saved: contract ${input.id}. These paths would lose a message, change them first:`, ...lost]);
   return out;
@@ -436,7 +434,7 @@ function saveContract(data, input) {
 function savePath(data, input) {
   const { old, whole, removed } = upsert(data.contracts.paths, 'path', input, data);
   const note = removed ? '' : checkPath(data, whole);
-  return { write: ['contracts.json'], text: `${removed ? 'Removed' : old ? 'Changed' : 'Added'}: path ${input.id}.${note}` };
+  return { text: `${removed ? 'Removed' : old ? 'Changed' : 'Added'}: path ${input.id}.${note}` };
 }
 
 function saveArchitecture(data, input) {
@@ -445,7 +443,7 @@ function saveArchitecture(data, input) {
   const whole = merge(KIND.architecture, data.architecture, given);
   check('architecture', KIND.architecture, given, whole, false);
   data.architecture = whole;
-  return { write: ['architecture.json'], text: `${DONE}: the architecture.` };
+  return { text: `${DONE}: the architecture.` };
 }
 
 // ---- documents, notes, reviews
@@ -459,7 +457,7 @@ function saveDocument(data, input) {
   check('document', KIND.document, given, whole, !old);
   checkRefs('document', KIND.document, given, data);
   data.documents[id] = whole;
-  return { write: [`documents/${id}.json`], text: `${old ? 'Changed' : 'Added'}: document ${id}.` };
+  return { text: `${old ? 'Changed' : 'Added'}: document ${id}.` };
 }
 
 const NOTE = KIND.stage.notes.of.fields;
@@ -469,22 +467,22 @@ function saveNote(data, input) {
   const { on = '', ...given } = input;
   const [kind, id] = on.trim().split(/\s+/);
   const places = {
-    stage: () => { needStage(data, id); return [`stages/${id}.json`, (data.stages[id] = data.stages[id] || {})]; },
-    plan: () => [`plans/${id}.json`, data.plans[id]],
-    decision: () => ['decisions.json', data.decisions.decisions.find((x) => x.id === id)],
-    area: () => ['decisions.json', data.decisions.areas.find((x) => x.id === id)],
-    element: () => ['architecture.json', elementsOf(data).find((x) => x.id === id)],
-    contract: () => ['contracts.json', data.contracts.contracts.find((x) => x.id === id)],
-    context: () => ['context.json', data.context],
-    architecture: () => ['architecture.json', data.architecture],
+    stage: () => { needStage(data, id); return (data.stages[id] = data.stages[id] || {}); },
+    plan: () => data.plans[id],
+    decision: () => data.decisions.decisions.find((x) => x.id === id),
+    area: () => data.decisions.areas.find((x) => x.id === id),
+    element: () => elementsOf(data).find((x) => x.id === id),
+    contract: () => data.contracts.contracts.find((x) => x.id === id),
+    context: () => data.context,
+    architecture: () => data.architecture,
   };
   if (!places[kind]) refuse(`Not saved: say in "on" what the note is about: ${Object.keys(places).join(', ')}, followed by its id.`);
-  const [rel, place] = places[kind]();
+  const place = places[kind]();
   if (!place) refuse(`Not saved: there is no ${kind} «${id}».`);
   const note = { date: today(), ...given };
   check('note', NOTE, given, note, true);
   place.notes = [...(place.notes || []), note];
-  return { write: [rel], text: `${DONE}: a note on ${on}.` };
+  return { text: `${DONE}: a note on ${on}.` };
 }
 
 /** A round of the review, or what became of its findings. */
@@ -501,7 +499,7 @@ function saveReview(data, input) {
   check('review', KIND.review, given, whole, starts);
   data.reviews[stage] = whole;
   const count = (s) => whole.findings.filter((f) => f.status === s).length;
-  return { write: [`reviews/${stage}.json`], text: `${DONE}: review of ${stage}, round ${whole.round}: ${count('open')} open, ${count('sent')} being fixed, ${count('fixed')} fixed.` };
+  return { text: `${DONE}: review of ${stage}, round ${whole.round}: ${count('open')} open, ${count('sent')} being fixed, ${count('fixed')} fixed.` };
 }
 
 // ---- the build plan
@@ -531,7 +529,7 @@ function saveBuildPlan(data, input) {
   checkRefs('plan', KIND.plan, plan, data);
   data.plans[stage] = plan;
   const steps = plan.letters.flatMap((l) => l.tasks.flatMap((t) => t.steps));
-  return { write: [`plans/${stage}.json`], text: [`${DONE}: the plan of ${stage}: ${plan.letters.length} letters, ${plan.letters.flatMap((l) => l.tasks).length} tasks, ${steps.length} sub-tasks.`, ...holesOf(plan, data.stages[stage])].join('\n') };
+  return { text: [`${DONE}: the plan of ${stage}: ${plan.letters.length} letters, ${plan.letters.flatMap((l) => l.tasks).length} tasks, ${steps.length} sub-tasks.`, ...holesOf(plan, data.stages[stage])].join('\n') };
 }
 
 /** A letter, a task or a sub-task given with no name is the one that is there with the same title. */
@@ -573,9 +571,9 @@ const SAVE = {
   stage: saveStage,
   plan: saveBuildPlan,
   decision: saveDecision,
-  area: simple('area', 'decisions.json', (d) => d.decisions.areas),
-  element: simple('element', 'architecture.json', elementsOf),
-  group: simple('group', 'architecture.json', (d) => d.architecture.groups),
+  area: simple('area', (d) => d.decisions.areas),
+  element: simple('element', elementsOf),
+  group: simple('group', (d) => d.architecture.groups),
   architecture: saveArchitecture,
   contract: saveContract,
   path: savePath,
@@ -585,22 +583,6 @@ const SAVE = {
 };
 
 // ---------------------------------------------------------------- writing
-
-const VALUE = { 'context.json': 'context', 'plan.json': 'plan', 'decisions.json': 'decisions', 'architecture.json': 'architecture', 'contracts.json': 'contracts', 'notes.json': 'notes' };
-function valueOf(data, rel) {
-  if (VALUE[rel]) return data[VALUE[rel]];
-  const [folder, file] = rel.split('/');
-  return data[folder][file.slice(0, -5)];
-}
-
-function commit(home, data, results, session) {
-  // the list of the stages last: if a write fails, no stage is called done without the rest
-  const rels = [...new Set(results.flatMap((r) => r.write))].sort((a, b) => (a === 'plan.json') - (b === 'plan.json'));
-  const broken = data.broken.filter((b) => rels.includes(b.file));
-  if (broken.length) refuse(broken.map(unread));
-  for (const rel of rels) files.write(home.dir, rel, valueOf(data, rel) || {});
-  record(home, results.flatMap((r) => r.log || []), session);
-}
 
 function record(home, entries, session) {
   if (!entries.length) return;
@@ -615,10 +597,12 @@ function change(home, work, { ok, session } = {}) {
   const run = () => {
     const data = open(home);
     const before = copyOf({ plan: data.plan, stages: data.stages });
+    const texts = files.textsOf(data);
     let results;
     try { results = work(data); } catch (e) { if (e.log) record(home, e.log, session); throw e; }
     if (results.some((r) => r.plan)) checkPlan(data, before, ok);
-    commit(home, data, results, session);
+    files.save(home.dir, data, texts);
+    record(home, results.flatMap((r) => r.log || []), session);
     return { results, data };
   };
   return files.locked(home.dir, run);
@@ -685,14 +669,14 @@ function closeStage(data, short, more, outcome) {
   more.closed = now();
 }
 
-const childCopy = (dir, part, stage) => path.join(dir, '.claude', 'worktrees', slug(part), 'blueprint', 'plans', `${stage}.json`);
+/** The folder of the session that builds a part: it ticks in its own copy of the plan. */
+const childDir = (dir, part) => path.join(dir, '.claude', 'worktrees', slug(part));
 const stepsOf = (plan) => ((plan && plan.letters) || []).flatMap((l) => (l.tasks || []).flatMap((t) => (t.steps || []).map((s) => ({ ...s, step: s, letter: l, task: t }))));
 
 /** The sub-tasks ticked in a session's own copy of the plan, id → when. A copy made before the conversion is Markdown. */
-function ticksIn(file) {
-  let copy = null;
-  try { copy = JSON.parse(files.textOf(file)); } catch { /* half written: at the next look */ }
-  return new Map(stepsOf(copy || readPlanFile(file.replace(/\.json$/, '.md'))).filter((s) => s.done).map((s) => [s.id, s.at]));
+function ticksIn(copyDir, stage) {
+  const { plan } = files.copyOf(copyDir, stage) || {};
+  return new Map(stepsOf(plan || readPlanFile(path.join(files.root(copyDir), 'plans', `${stage}.md`))).filter((s) => s.done).map((s) => [s.id, s.at]));
 }
 
 /** Ticks of another copy put on this plan, each with its own time: git then sees the same line on both sides. */
@@ -703,7 +687,7 @@ function carry(plan, ticks) {
 }
 
 function withOwnTicks(home, data) {
-  if (home.child) for (const [id, plan] of Object.entries(data.plans)) carry(plan, ticksIn(path.join(files.root(home.copy), 'plans', `${id}.json`)));
+  if (home.child) for (const [id, plan] of Object.entries(data.plans)) carry(plan, ticksIn(home.copy, id));
   return data;
 }
 
@@ -712,7 +696,7 @@ function withChildTicks(projectDir, data) {
   for (const { id, status } of (data.plan && data.plan.stages) || []) {
     const { letters } = data.plans[id] || {};
     for (const part of (status === 'in_progress' && letters && (data.stages[id] || {}).parts) || []) {
-      const did = ticksIn(childCopy(projectDir, part, id));
+      const did = ticksIn(childDir(projectDir, part), id);
       stepsOf({ letters: letters.filter((l) => slug(l.session || '') === slug(part)) }).forEach((s) => { if (did.has(s.id)) s.step.done = true; });
     }
   }
@@ -725,7 +709,7 @@ function checkBuilt(data, short, more, home) {
   if (!open_.length) return;
   const lines = [];
   for (const part of more.parts || []) {
-    const did = ticksIn(childCopy(home.dir, part, short.id));
+    const did = ticksIn(childDir(home.dir, part), short.id);
     const missing = open_.filter((id) => did.has(id));
     if (missing.length) lines.push(`The session of «${part}» ticked ${quoted(missing)}: check its work, then tick {stage: "${short.id}", from: "${part}"}.`);
   }
@@ -753,7 +737,7 @@ function move(home, input) {
     if (to === 'postponed') {
       if (!reason) refuse('Say in "reason" why it is left for later.');
       if (topic) topicOf(short, more, topic).postponed = reason; else { short.status = 'postponed'; more.postponed = reason; }
-      return [{ write: ['plan.json', `stages/${short.id}.json`], plan: true }];
+      return [{ plan: true }];
     }
     if (to === 'done' && !topic) {
       if (short.type === 'implementation') checkBuilt(all, short, more, home);
@@ -771,7 +755,7 @@ function move(home, input) {
         }
       }
     }
-    return [{ write: ['plan.json', `stages/${short.id}.json`, ...(told.length ? ['notes.json'] : [])], plan: true }];
+    return [{ plan: true }];
   }, { ok, session });
   const short = stageOf(data, at);
   return { text: moved(data, short, topic, to, told), stage: files.fullPlan(data).stages.find((s) => s.id === short.id) };
@@ -863,19 +847,19 @@ function tick(home, input) {
     const plan = data.plans[short.id];
     if (!plan && !isTopical(short.type) && short.type !== 'implementation') {
       text = tickTopics(data.stages[short.id] || {}, short, [].concat(steps || []), !undo);
-      return [{ write: [`stages/${short.id}.json`] }];
+      return [];
     }
     if (!plan) refuse(`${named(short)} has no plan yet (save plan).`);
     if (from) {
-      const ticks = ticksIn(childCopy(home.dir, from, short.id));
-      if (!ticks.size) refuse(`The session of «${from}» has ticked nothing yet (${childCopy('.', from, short.id).replace(/\\/g, '/')}).`);
+      const ticks = ticksIn(childDir(home.dir, from), short.id);
+      if (!ticks.size) refuse(`The session of «${from}» has ticked nothing yet (its copy of the plan is in ${childDir('.', from).replace(/\\/g, '/')}/blueprint/).`);
       text = `Carried from «${from}»: ${carry(plan, ticks)} sub-tasks. `;
     } else {
       if (!steps || !steps.length) refuse('Say which: steps: ["A1.1"].');
       mark(plan, [].concat(steps), !undo);
     }
     text += told(plan);
-    return [{ write: [`plans/${short.id}.json`] }];
+    return [];
   }, { session });
   return { text };
 }
@@ -889,9 +873,10 @@ function tickOwn(home, id, steps, undo) {
     const plan = main.plans[short.id] || refuse(`${named(short)} has no plan.`);
     const mine = { ...plan, letters: plan.letters.filter((l) => slug(l.session || '') === home.child) };
     mark(mine, steps, !undo);
-    files.write(home.copy, `plans/${short.id}.json`, plan);
+    const own = files.copyOf(home.copy, short.id);
+    files.saveTicks(home.copy, own ? own.folder : main.folders[short.id], short.id, plan);
     return { text: told(mine) };
   });
 }
 
-module.exports = { TARGET, save, move, tick, homeOf, withOwnTicks, withChildTicks, Refusal, SAVE, quoted, refsIn, lostMessages, idsOf, usesOf, stepsOf, currentOf, childCopy, ticksIn, phasesOf, isTopical, STAGE_FIELDS };
+module.exports = { TARGET, save, move, tick, homeOf, withOwnTicks, withChildTicks, Refusal, SAVE, quoted, refsIn, lostMessages, idsOf, usesOf, stepsOf, currentOf, childDir, ticksIn, phasesOf, isTopical, STAGE_FIELDS };

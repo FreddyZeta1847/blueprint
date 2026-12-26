@@ -29,7 +29,7 @@ function readStdinJson() {
 }
 
 // what makes a `blueprint/` folder Blueprint's: a project may just be called so
-const SIGNS = ['plan.json', 'context.json', 'decisions.json', 'architecture.json', 'context.md', 'decisions.md', 'decisions'];
+const SIGNS = ['plan.json', 'project/context.json', 'project/behaviour.json', 'project/architecture.json', 'context.md', 'decisions.md', 'decisions'];
 const isProject = (dir) => SIGNS.some((sign) => fs.existsSync(path.join(dir, 'blueprint', sign)));
 
 /**

@@ -337,12 +337,14 @@ test('a broken plan of the new format is mended by hand, with its fields right; 
   write(p.file, '{ not json');
   const mended = { version: 4, project: 'P', stages: [{ id: 'a', name: 'A', type: 'quick_task', status: 'todo' }] };
   assert.equal(decision(writePlan(p, mended)).kind, 'deny', 'nothing says this project is in the new format');
-  write(path.join(p.dir, 'blueprint', 'stages', 'a.json'), '{"goal":"x"}');
+  write(path.join(p.dir, 'blueprint', 'project', 'context.json'), '{}');
+  write(path.join(p.dir, 'blueprint', 'stages', '01-a', 'stage.json'), '{"id":"a","goal":"x"}');
+  write(path.join(p.dir, 'blueprint', 'stages', 'removed', 'old', 'stage.json'), '{"id":"old","removed":{"name":"Old"}}');
   assert.equal(decision(writePlan(p, mended)).kind, 'allow');
   assert.equal(decision(writePlan(p, { ...mended, stages: [{ id: 'a', name: 'A', type: 'boat', status: 'todo' }] })).kind, 'deny');
   for (const bad of [{ version: 4 }, [], { ...mended, stages: [{ id: 'a' }] }, { ...mended, stages: [{ ...mended.stages[0], status: 'in_progress', phase: 'build' }] }]) assert.equal(decision(writePlan(p, bad)).kind, 'deny', JSON.stringify(bad));
-  write(path.join(p.dir, 'blueprint', 'stages', 'b.json'), '{"goal":"x"}');
-  assert.match(decision(writePlan(p, mended)).reason, /«b» has its file/);
+  write(path.join(p.dir, 'blueprint', 'stages', '02-b', 'stage.json'), '{"id":"b","goal":"x"}');
+  assert.match(decision(writePlan(p, mended)).reason, /«b» has its folder/);
 });
 
 test('a broken done stage on disk is still refused at the next write (review round 1)', () => {

@@ -2,7 +2,7 @@
  * The definition of Blueprint's data: every JSON file of `blueprint/`, field by field. This file is
  * the one place that says which fields exist, which are needed and what goes in them. The store
  * checks every write against it, `read fields <kind>` shows it to Claude, the converter and the
- * pages build on its names.
+ * pages build on its names. In which file each piece goes: store/layout.js.
  *
  * A field is { type, words, ... }:
  *   line / text   one line / free text (Markdown is allowed in a text)
@@ -62,7 +62,7 @@ const CHECKS = many({
   at: time('when', auto),
 }, 'what was tried, one by one, with how it went', { key: 'what' });
 
-// ---------------------------------------------------------------- context.json
+// ---------------------------------------------------------------- project/context.json
 
 const context = {
   project: line('the name of the project', need),
@@ -82,20 +82,22 @@ const context = {
 
 // ---------------------------------------------------------------- plan.json: the short list
 
+const SHORT = {
+  id: id('never changes', need),
+  name: line('the name people read', need),
+  type: one(STAGE_TYPES, 'which loop it follows', need),
+  status: one(STATUSES, 'where it is', need),
+  phase: line('the phase it is in, for the types with one phase per stage; discussions keep it on each topic', auto),
+  deadline: date('when it must be finished'),
+};
+
 const plan = {
   version: { type: 'version', words: 'the format of this folder: 4', auto: true },
   project: line('the name of the project', need),
-  stages: many({
-    id: id('never changes', need),
-    name: line('the name people read', need),
-    type: one(STAGE_TYPES, 'which loop it follows', need),
-    status: one(STATUSES, 'where it is', need),
-    phase: line('the phase it is in, for the types with one phase per stage; discussions keep it on each topic', auto),
-    deadline: date('when it must be finished'),
-  }, 'the stages, in order: only what is needed to list them. Everything else is in stages/<id>.json', { key: 'id' }),
+  stages: many(SHORT, 'the stages, in order: only what is needed to list them. Everything else is in the folder of each', { key: 'id' }),
 };
 
-// ---------------------------------------------------------------- stages/<id>.json
+// ---------------------------------------------------------------- stages/<number>-<name>/stage.json
 
 const PHASE_LOG = many({ id: line('the phase', need), at: time('when it started', need) }, 'when each phase started', auto);
 
@@ -112,7 +114,7 @@ const QUESTIONS = many({
   why: text('why it beats the others'),
   risks: text('what can go wrong with it'),
   chosen: line('the name of the option chosen; missing while the user has not answered'),
-}, 'the questions of this topic while they are discussed. A decision, once written, lives in decisions.json', { key: 'id' });
+}, 'the questions of this topic while they are discussed. A decision, once written, lives in the project folder', { key: 'id' });
 
 const notDiscussion = { only: ['implementation', 'delivery', 'quick_task'] };
 const building = { only: ['implementation'] };
@@ -205,7 +207,7 @@ const FILL = {
   close: ['outcome', 'topics.text: how each one ended'],
 };
 
-// ---------------------------------------------------------------- plans/<stage id>.json
+// ---------------------------------------------------------------- the build plan: plan.json and technical-plan.json of a stage
 
 const buildPlan = {
   words: text('the whole stage in one or two plain sentences, for the user'),
@@ -223,9 +225,10 @@ const buildPlan = {
     session: line('the part that builds it, named as in the stage; missing: the main session'),
     correction: bool('added later, to fix something'),
     tests: many({
-      run: line('the command, or the test file, that runs only this letter\'s tests'),
+      run: line('the command, or the test file, that runs only this letter\'s tests; no other letter has the same'),
       covers: text('what they prove, in plain words'),
     }, 'how it is tested'),
+    no_tests: text('why it has no test of its own and is checked by looking; only with no `tests`'),
     done_when: list(text('one thing to check by using the work'), 'when it is finished'),
     tasks: many({
       id: { type: 'task', words: 'A1, A2… after its letter', need: true },
@@ -245,11 +248,33 @@ const buildPlan = {
       more: text('anything else a developer needs for this task'),
     }, 'the tasks, each small enough to be accepted or refused alone', { key: 'id' }),
     more: text('anything else that holds for the whole letter'),
+    commit: line('the git commit where its last sub-task was ticked', auto),
   }, 'the work, letter by letter', { key: 'id' }),
+  test_all: line('the command that runs every test together; its counts are the total, of no letter'),
   notes: NOTES,
 };
 
-// ---------------------------------------------------------------- decisions.json
+/** What of the plan is for who writes the code: it goes in technical-plan.json, the rest in plan.json. */
+const TECHNICAL = { plan: ['goal', 'approach', 'tools', 'sources', 'decisions', 'rules', 'watch'], letter: ['more'], task: ['files', 'uses', 'gives', 'work', 'more'] };
+
+const pick = (fields, names) => Object.fromEntries(names.map((n) => [n, fields[n]]));
+const without = (fields, names) => Object.fromEntries(Object.entries(fields).filter(([n]) => !names.includes(n)));
+const inside = (spec, fields) => ({ ...spec, of: { type: 'record', fields } });
+const OF = ref('stage', 'the stage it belongs to', auto);
+
+/** The two halves of a plan, each with the same letters and tasks. */
+function halvesOf(whole) {
+  const letters = whole.letters;
+  const tasks = letters.of.fields.tasks;
+  const half = (cut) => inside(letters, { ...cut(letters.of.fields, TECHNICAL.letter), tasks: inside(tasks, cut(tasks.of.fields, TECHNICAL.task)) });
+  const technical = (fields, names) => ({ ...pick(fields, ['id', 'title']), ...pick(fields, names) });
+  return {
+    plain: { stage: OF, ...without(whole, TECHNICAL.plan), letters: half(without) },
+    technical: { stage: OF, ...pick(whole, TECHNICAL.plan), letters: half(technical) },
+  };
+}
+
+// ---------------------------------------------------------------- decisions, in the project's files by type
 
 const area = {
   id: id('never changes', need),
@@ -264,7 +289,7 @@ const decision = {
   type: one(KINDS, 'behaviour: what it does and how it must be · architecture: what it is made of · contract: how two elements talk', need),
   about: ref('about', 'behaviour: an area · architecture: an element · contract: a contract', need),
   question: line('the question, in full', need),
-  title: line('what it is about: the only name the user sees', { need: true, max: 40 }),
+  title: line('the subject, never the answer («Database», not «Database SQL»): it stays right when the choice changes. The only name the user sees', { need: true, max: 40 }),
   short: line('what was decided, in one sentence', { need: true, max: 140 }),
   more: text('two or three sentences: how it works in practice, what it costs', need),
   important: bool('it changes what the user sees or does, or other decisions rest on it. At most three per stage'),
@@ -286,6 +311,7 @@ const decision = {
     before_date: date('when it had been chosen'),
     before_why: text('why it had been chosen'),
     before_words: text('how it was told in plain words'),
+    before_rejected: many({ what: line('the option', need), why: text('why not') }, 'what had been left out then'),
     why: text('why it changed'),
   }, 'every time the choice changed, oldest first', auto),
   depends_on: list(ref('decision', 'a decision'), 'decisions it rests on'),
@@ -296,13 +322,26 @@ const decision = {
   retired: { type: 'record', auto: true, words: 'it no longer holds, and nothing took its place', fields: { stage: ref('stage', 'where'), date: date('when'), why: text('why') } },
 };
 
+/** A decision as the stage left it: a copy the tool makes, so that a stage's folder tells the whole stage. */
+const decisionCopy = {
+  id: decision.id,
+  event: one(['new', 'changed', 'retired'], 'what this stage did: took it · changed one that was there · said it no longer holds'),
+  ...without(decision, ['id', 'type', 'stage', 'changes', 'retired']),
+  before: text('what held before this stage'),
+  before_stage: ref('stage', 'where that had been decided'),
+  because: text('why it changed'),
+  words: text('how it was told in plain words then'),
+  changed_later_in: ref('stage', 'the stage that changed it after this one: here is how it was'),
+  retired: decision.retired,
+};
+
 const decisions = {
   areas: many(area, 'the subjects of the behaviour decisions', { key: 'id' }),
   decisions: many(decision, 'every decision, once, in order of id', { key: 'id' }),
   dismissed: many({ id: line('the finding'), title: line('in words'), about: list(line('id'), 'what it is about'), date: date('when'), reason: text('why it is no problem') }, 'findings of the checks that the user said are no problem'),
 };
 
-// ---------------------------------------------------------------- architecture.json
+// ---------------------------------------------------------------- project/architecture.json
 
 const element = {
   id: id('never changes', need),
@@ -330,7 +369,7 @@ const architecture = {
   notes: NOTES,
 };
 
-// ---------------------------------------------------------------- contracts.json
+// ---------------------------------------------------------------- project/contracts.json
 
 const message = {
   name: line('what travels, in a few words', need),
@@ -393,6 +432,7 @@ const review = {
   v: { type: 'any', words: '1', auto: true },
   round: { type: 'any', words: 'which round this is: 1, 2 or 3', auto: true },
   foundAt: time('when', auto),
+  commit: line('the git commit that was reviewed', auto),
   tools: list(line('a tool'), 'every tool that ran', need),
   findings: many({
     id: line('f1, f2…', need),
@@ -400,7 +440,7 @@ const review = {
     severity: one(['high', 'medium', 'low'], 'how bad it is', need),
     text: text('one line, plain words: what goes wrong and when', need),
     status: one(['open', 'sent', 'fixed'], 'waits for the user · being fixed · done', need),
-    letter: line('the letter of the plan it belongs to'),
+    letter: line('the letter of the plan it belongs to; needed when the stage has a plan'),
     fix: text('how it was fixed'),
   }, 'the problems of this round', { key: 'id' }),
   history: { type: 'any', words: 'the rounds before, whole', auto: true },
@@ -410,32 +450,49 @@ const notes = {
   notes: many({ stage: ref('stage', 'the stage', need), text: text('the note', need), read: bool('already told to the user'), at: time('when') }, 'what the user wrote for a stage, from the panel or by hand'),
 };
 
-/** One line of history.jsonl, written by the tool at every change of a decision. */
+/** The counts of the tests, written by the panel when Claude runs them, or by `save tests`. */
+const tests = {
+  v: { type: 'any', words: '1', auto: true },
+  groups: { type: 'any', words: 'by letter of the plan («A»), and «all» for the command that runs everything: {passed, total, failed: [names], source: seen or told, at}' },
+};
+
+/** One line of decisions-history.jsonl, written by the tool at every change of a decision. */
 const history = {
   at: time('when', need), what: one(['added', 'changed', 'reworded', 'removed', 'retired', 'refused'], 'what happened', need), id: line('the decision', need),
   choice: text('the choice after it, or the words'), before: text('the choice before it, or the words'), why: text('why'), by: line('who decided'), who: line('who was at the computer'),
   hard: bool('hard to change'), about: line('where it belonged'), stage: line('the stage'), session: line('the session'), status: line('confirmed or not, in the old format'),
 };
 
-/** Every file of the folder: `fields` for a file that is one record, by path. */
+const TYPED = many(decision, 'the decisions of this type, as they hold today, with every change they had', { key: 'id' });
+const copies = { stage: OF, copy_of: line('the file where these decisions live, for the whole project', auto), decisions: many(decisionCopy, 'what this stage decided or changed, as it left it', { key: 'id' }) };
+const analysis = { stage: OF, documents: many({ id: id('never changes', need), ...document }, 'long texts, one by one', { key: 'id' }) };
+const halves = halvesOf(buildPlan);
+
+/** Every file of the folder, by path; what each is for, in plain words, is in data/files.json. */
 const FILES = {
-  'context.json': context,
   'plan.json': plan,
-  'stages/*.json': stage,
-  'plans/*.json': buildPlan,
-  'decisions.json': decisions,
-  'architecture.json': architecture,
-  'contracts.json': contracts,
-  'documents/*.json': document,
-  'reviews/*.json': review,
-  'notes.json': notes,
+  'project/context.json': context,
+  'project/behaviour.json': { ...decisions, decisions: TYPED },
+  'project/architecture.json': { ...architecture, decisions: TYPED },
+  'project/contracts.json': { ...contracts, decisions: TYPED },
+  'project/notes.json': notes,
+  'project/analysis.json': without(analysis, ['stage']),
+  'stages/*/stage.json': { ...SHORT, ...stage },
+  'stages/*/behaviour.json': copies,
+  'stages/*/architecture.json': copies,
+  'stages/*/contracts.json': copies,
+  'stages/*/plan.json': halves.plain,
+  'stages/*/technical-plan.json': halves.technical,
+  'stages/*/tests.json': { stage: OF, ...tests },
+  'stages/*/review.json': { stage: OF, ...review },
+  'stages/*/analysis.json': analysis,
 };
 
 /** What Claude can save by name, for `read fields <kind>`. */
 const KIND = {
   context, stage, plan: buildPlan, letter: buildPlan.letters.of.fields, task: buildPlan.letters.of.fields.tasks.of.fields,
   decision, area, element, group: architecture.groups.of.fields, architecture, contract, message, path: contracts.paths.of.fields, step,
-  document, review, question: QUESTIONS.of.fields, stages: plan.stages.of.fields,
+  document, review, question: QUESTIONS.of.fields, stages: SHORT,
 };
 
-module.exports = { FILES, KIND, FILL, KINDS, STATUSES, HISTORY: history };
+module.exports = { FILES, KIND, FILL, KINDS, STATUSES, TECHNICAL, HISTORY: history };

@@ -1,36 +1,36 @@
 /*
- * Reads and writes the JSON files of a project's `blueprint/` folder. Nothing else touches them.
+ * Reads and writes the JSON files of a project's `blueprint/` folder. Nothing else touches them, but
+ * for the panel, which writes notes, test counts and findings. Which file holds what: store/layout.js.
  *
- *   isStore(projectDir)   the project keeps its data in JSON (plan.json version 4, or a JSON card)
+ *   isStore(projectDir)   the project keeps its data in JSON (plan.json version 4, or a file of project/)
  *   load(projectDir)      everything in memory: { dir, context, plan, stages, plans, decisions,
- *                         architecture, contracts, documents, reviews, checks, notes, broken }
+ *                         architecture, contracts, documents, reviews, checks, notes, folders, broken }
  *   sound(data)           the same, for who only shows it: every value is of the type the schema says;
  *                         what was not is left out and told in `broken`
+ *   textsOf(data)         { file: text }, every file as it is to be written
+ *   save(projectDir, data, before)   writes the files whose text is no longer the one of `before`
+ *                         (textsOf at the reading), with the folders of the stages in their place
+ *   saveTicks(projectDir, folder, stage, plan)   the readable plan alone: the copy of a child session
+ *   copyOf(projectDir, stage) → { folder, plan } | null   a stage in such a copy
+ *   readFile(file) → { value } | { broken: why } | { missing }   a JSON file, and
  *   textOf(file)          the text of a file under blueprint/, or null: links are never followed
- *   write(projectDir, rel, value)   one file, fields in the schema's order, whole or not at all
  *   writeWhole(projectDir, rel, text)   any file of blueprint/, never one outside it
  *   locked(projectDir, work)        two sessions never write at the same moment
  *   fullPlan(data)        the plan as the rules of hooks/lib/plan.js read it: each stage with what
- *                         stages/<id>.json adds to the short list
- *   log(projectDir, entry) / readLog(projectDir)   history.jsonl, one change of a decision per line
+ *                         its own file adds to the short list
+ *   log(projectDir, entry) / readLog(projectDir)   decisions-history.jsonl, one change per line
  *
- * A file that cannot be read is listed in `broken` and never written over.
+ * A file that cannot be read is listed in `broken`: until it is mended nothing is written, or what it
+ * holds would be lost.
  */
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { FILES } = require('./schema');
+const { FILES, KIND } = require('./schema');
 const { ordered, fitting, oneLine, isRecord, ID } = require('./rules');
+const layout = require('./layout');
 
 const VERSION = 4;
-const FOLDERS = ['stages', 'plans', 'documents', 'reviews', 'checks'];
-const SINGLE = { context: 'context.json', plan: 'plan.json', decisions: 'decisions.json', architecture: 'architecture.json', contracts: 'contracts.json', notes: 'notes.json' };
-const EMPTY = {
-  decisions: () => ({ areas: [], decisions: [], dismissed: [] }),
-  architecture: () => ({ groups: [], elements: [] }),
-  contracts: () => ({ contracts: [], paths: [] }),
-  notes: () => ({ notes: [] }),
-};
 
 const root = (projectDir) => path.join(projectDir, 'blueprint');
 
@@ -65,8 +65,10 @@ function textOf(file) {
   try { return isOwn(file) && !isHuge(file) ? fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '') : null; } catch { return null; }
 }
 
+const LINKED = 'it is a link, or inside one: only files that are really here are read and written';
+
 function readFile(file) {
-  if (!isOwn(file)) return { broken: 'it is a link, or inside one: only files that are really here are read and written' };
+  if (!isOwn(file)) return { broken: LINKED };
   if (isHuge(file)) return { broken: `it is over ${MOST / 1024 / 1024} MB` };
   const text = textOf(file);
   if (text === null) return { missing: true };
@@ -78,47 +80,63 @@ function readFile(file) {
   }
 }
 
+const PROJECT = layout.GLOBALS.filter((f) => /(?:context|behaviour|architecture|contracts)\.json$/.test(f));
+
 function isStore(projectDir) {
   const plan = readFile(path.join(root(projectDir), 'plan.json'));
   if (plan.value) return Number(plan.value.version) >= VERSION;
-  return ['context.json', 'decisions.json', 'architecture.json'].some((f) => !readFile(path.join(root(projectDir), f)).missing)
-    || ['stages', 'plans', 'documents'].some((f) => jsonIn(path.join(root(projectDir), f)).length);
+  return PROJECT.some((f) => !readFile(path.join(root(projectDir), f)).missing);
 }
 
-const jsonIn = (dir) => { try { return !isOwn(dir) ? [] : fs.readdirSync(dir).filter((n) => n.endsWith('.json')).sort(); } catch { return []; } };
+const namesIn = (dir, isWanted) => { try { return !isOwn(dir) ? [] : fs.readdirSync(dir, { withFileTypes: true }).filter(isWanted).map((e) => e.name).sort(); } catch { return []; } };
+const jsonIn = (dir) => namesIn(dir, (e) => e.name.endsWith('.json'));
+const foldersIn = (dir) => namesIn(dir, (e) => e.isDirectory() || e.isSymbolicLink()); // a link too, so that it is told
+
+/** The fields of a file; the counts of a child session are as the main one's. */
+const fieldsOf = (rel) => FILES[rel] || FILES[rel.replace(/^stages\/.*\/(?:tests--[^/]+(?=\.json$))?/, (m) => (m.includes('/tests--') ? 'stages/*/tests' : 'stages/*/'))] || {};
 
 /** An empty list is never written, and who reads it finds it there all the same. */
 function withLists(rel, value) {
   const each = (list, work) => (Array.isArray(list) ? list.filter(isRecord).forEach(work) : null);
   const list = (item, name) => { if (item[name] === undefined) item[name] = []; return item[name]; };
   if (rel === 'plan.json') list(value, 'stages');
-  if (rel === 'context.json') list(value, 'answers');
-  if (rel.startsWith('plans/')) each(list(value, 'letters'), (l) => each(list(l, 'tasks'), (t) => list(t, 'steps')));
-  if (rel.startsWith('reviews/')) list(value, 'findings');
+  else if (rel.endsWith('/context.json')) list(value, 'answers');
+  else if (rel.endsWith('/plan.json')) each(list(value, 'letters'), (l) => each(list(l, 'tasks'), (t) => list(t, 'steps')));
+  else if (rel.endsWith('/review.json')) list(value, 'findings');
   return value;
 }
 
 function load(projectDir) {
   const dir = root(projectDir);
-  const data = { projectDir, dir, broken: [] };
-  const take = (rel, fallback) => {
+  const data = { projectDir, dir, broken: [], folders: {}, stages: {}, plans: {}, documents: {}, reviews: {}, checks: {} };
+  const take = (rel) => {
     const got = readFile(path.join(dir, rel));
-    if (got.broken) data.broken.push({ file: rel, why: got.broken });
-    return got.value ? withLists(rel, oneLine(fieldsOf(rel) || {}, got.value)) : fallback;
+    if (got.broken) data.broken.push({ file: rel, why: got.broken, ...(layout.isLocal(rel) && { local: true }) });
+    return got.value && withLists(rel, oneLine(fieldsOf(rel), got.value));
   };
-  for (const [name, rel] of Object.entries(SINGLE)) {
-    const empty = EMPTY[name] ? EMPTY[name]() : null;
-    const value = take(rel, null);
-    data[name] = value && empty ? { ...empty, ...value } : value || empty;
-  }
-  for (const folder of FOLDERS) {
-    data[folder] = {};
-    for (const file of jsonIn(path.join(dir, folder))) {
-      const value = take(`${folder}/${file}`, null);
-      if (value) data[folder][file.slice(0, -5)] = value;
-    }
-  }
+  layout.takeGlobals(data, Object.fromEntries(layout.GLOBALS.map((rel) => [rel, take(rel)])));
+  for (const at of ['stages', 'stages/removed']) if (!isOwn(path.join(dir, at))) data.broken.push({ file: at, why: LINKED });
+  const folders = [...foldersIn(path.join(dir, 'stages')).filter((f) => f !== 'removed'), ...foldersIn(path.join(dir, 'stages', 'removed')).map((f) => `removed/${f}`)];
+  for (const folder of folders) takeFolder(data, folder, take);
   return data;
+}
+
+/** The folder of a stage says whose it is inside: its name follows the plan, and may be behind. */
+function takeFolder(data, folder, take) {
+  const at = `stages/${folder}`;
+  const main = take(`${at}/stage.json`);
+  const names = jsonIn(path.join(data.dir, at)).filter((f) => f !== 'stage.json' && !layout.isCopy(`${at}/${f}`));
+  if (!main) {
+    // counts and findings of this computer may be left behind by a folder that git renamed
+    if (!data.broken.some((b) => b.file === `${at}/stage.json`) && names.some((f) => !layout.isLocal(`${at}/${f}`))) data.broken.push({ file: `${at}/stage.json`, why: 'it is missing, and the other files of its folder are there' });
+    return;
+  }
+  const { id } = main;
+  if (typeof id !== 'string' || !ID.test(id)) { data.broken.push({ file: `${at}/stage.json`, why: 'it does not say which stage it is ("id")' }); return; }
+  if (data.folders[id]) { data.broken.push({ file: `${at}/stage.json`, why: `stages/${data.folders[id]}/ is the same stage, «${id}»: keep one of the two` }); return; }
+  data.folders[id] = folder;
+  const wrong = layout.takeStage(data, id, { 'stage.json': main, ...Object.fromEntries(names.map((f) => [f, take(`${at}/${f}`)]).filter(([, v]) => v)) });
+  data.broken.push(...wrong.map((w) => ({ ...w, file: `${at}/${w.file}` })));
 }
 
 /** Lists of things found by their id or name: one without it cannot be shown, nor linked. */
@@ -126,16 +144,22 @@ const NAMED = { plan: ['stages'], decisions: ['areas', 'decisions'], architectur
 
 function sound(data) {
   const out = { ...data, broken: [...data.broken] };
-  const fit = (rel, value) => {
-    const { value: good, wrong } = fitting(fieldsOf(rel), value);
+  const fit = (fields, value, rel) => {
+    const { value: good, wrong } = fitting(fields, value);
     if (wrong.length) out.broken.push({ file: rel, why: wrong.slice(0, 3).join('; ') + (wrong.length > 3 ? `; and ${wrong.length - 3} more` : '') });
     return good;
   };
-  for (const [name, rel] of Object.entries(SINGLE)) if (data[name] && fieldsOf(rel)) out[name] = { ...(EMPTY[name] ? EMPTY[name]() : {}), ...fit(rel, data[name]) };
+  const inFolder = (id, file) => `stages/${(data.folders || {})[id] || layout.folderOf(data, id)}/${file}`;
+  const all = (map, fields, relOf) => Object.fromEntries(Object.entries(map).map(([id, v]) => [id, fit(fields, v, relOf(id, v))]));
+  const globals = Object.entries(layout.globalsOf(data)).filter(([rel]) => !rel.endsWith('/analysis.json'));
+  layout.takeGlobals(out, Object.fromEntries(globals.map(([rel, value]) => [rel, fit(fieldsOf(rel), value, rel)])));
   for (const [name, lists] of Object.entries(NAMED)) for (const list of lists) if (out[name]) out[name][list] = (out[name][list] || []).filter((x) => x.id);
-  for (const name of ['stages', 'plans', 'documents', 'reviews']) out[name] = Object.fromEntries(Object.entries(data[name]).map(([id, v]) => [id, fit(`${name}/${id}.json`, v)]));
+  out.stages = all(data.stages, KIND.stage, (id) => inFolder(id, 'stage.json'));
+  out.plans = all(data.plans, KIND.plan, (id) => inFolder(id, 'plan.json'));
+  out.reviews = all(data.reviews, KIND.review, (id) => inFolder(id, 'review.json'));
+  out.documents = all(data.documents, KIND.document, (id, d) => (d.stage && data.stages[d.stage] ? inFolder(d.stage, 'analysis.json') : 'project/analysis.json'));
   // the rounds before are kept whole inside the last one
-  for (const [id, r] of Object.entries(out.reviews)) if (r.history) r.history = [].concat(r.history).filter(isRecord).map((old) => fit(`reviews/${id}.json`, old));
+  for (const [id, r] of Object.entries(out.reviews)) if (r.history) r.history = [].concat(r.history).filter(isRecord).map((old) => fit(KIND.review, old, inFolder(id, 'review.json')));
   out.checks = Object.fromEntries(Object.entries(data.checks).map(([name, file]) => [name, counts(file)]));
   for (const s of out.plan ? out.plan.stages : []) { s.type = s.type || 'quick_task'; s.status = s.status || 'todo'; }
   return out;
@@ -146,8 +170,6 @@ function counts(file) {
   const good = Object.entries(file.groups || {}).filter(([, r]) => r && Number.isFinite(r.passed) && Number.isFinite(r.total));
   return { ...file, groups: Object.fromEntries(good.map(([name, r]) => [name, { ...r, failed: Array.isArray(r.failed) ? r.failed.map(String) : [] }])) };
 }
-
-const fieldsOf = (rel) => FILES[rel] || FILES[rel.replace(/\/[^/]+$/, '/*.json')] || null;
 
 /** Written beside and moved over, so that nobody ever reads half a file. Never outside blueprint/, nor through a link. */
 function writeWhole(projectDir, rel, text) {
@@ -165,26 +187,77 @@ function writeWhole(projectDir, rel, text) {
   }
 }
 
-/** Only the files of the folder: a stage id read from a project never becomes a path elsewhere. */
-function isOurs(rel) {
-  const [folder, name, ...more] = rel.split('/');
-  if (name === undefined) return Object.values(SINGLE).includes(folder);
-  return !more.length && FOLDERS.includes(folder) && name.endsWith('.json') && ID.test(name.slice(0, -5));
+const written = (value) => JSON.stringify(value, null, 2) + '\n';
+
+function textsOf(data) {
+  const shape = (rel, value) => ordered(fieldsOf(rel), rel === 'plan.json' ? { ...value, version: VERSION } : value);
+  return Object.fromEntries(Object.entries(layout.filesOf(data, shape)).map(([rel, value]) => [rel, written(value)]));
 }
 
-function write(projectDir, rel, value) {
-  if (!isOurs(rel)) throw new Error(`${rel} is no file of blueprint/: an id is made of lowercase words with dashes`);
-  const file = path.join(root(projectDir), rel);
-  const broken = readFile(file).broken;
-  if (broken) throw new Error(`blueprint/${rel} cannot be read (${broken}): it is not written over. Fix it or restore it from git first.`);
-  const fields = fieldsOf(rel);
-  const whole = fields ? ordered(fields, value) : value;
-  if (rel === 'plan.json') whole.version = VERSION;
-  if (rel === 'decisions.json') for (const name of ['areas', 'decisions']) if (whole[name]) whole[name].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  writeWhole(projectDir, rel, JSON.stringify(whole, null, 2) + '\n');
-  // the findings and the test counts are this computer's: out of git (`wx`: never over one that is there)
-  if (/^(reviews|checks)\//.test(rel)) try { fs.writeFileSync(path.join(path.dirname(file), '.gitignore'), '*\n', { flag: 'wx' }); } catch { /* it is there */ }
-  return whole;
+/** Only the files of the folder: an id read from a project never becomes a path elsewhere. */
+const isOurs = (rel) => { const [folder, id] = rel.split('/'); return folder !== 'stages' || ID.test(id); };
+
+/**
+ * The folders of the stages get today's number and name. One that Windows will not rename (a program
+ * keeps a file of it open) stays as it is until the next save: who reads goes by the id inside.
+ * shortcut: two stages with the same name that change places keep each other's number.
+ */
+function placeFolders(dir, data) {
+  const now = { ...data.folders };
+  const ids = Object.keys({ ...now, ...data.stages, ...Object.fromEntries(((data.plan && data.plan.stages) || []).map((s) => [s.id, true])) });
+  const want = Object.fromEntries(ids.map((id) => [id, layout.folderOf(data, id)]));
+  const at = (folder) => path.join(dir, 'stages', folder);
+  let left = Object.keys(now).filter((id) => want[id] !== now[id]);
+  for (let count = -1; left.length && left.length !== count;) {
+    count = left.length;
+    left = left.filter((id) => {
+      if (fs.existsSync(at(want[id])) || !isOwn(at(now[id]))) return true;
+      try { fs.mkdirSync(path.dirname(at(want[id])), { recursive: true }); fs.renameSync(at(now[id]), at(want[id])); now[id] = want[id]; return false; } catch { return true; }
+    });
+  }
+  const taken = new Set(Object.values(now));
+  for (const id of ids) if (!now[id]) now[id] = taken.has(want[id]) ? `${want[id]}-${id}` : want[id];
+  return now;
+}
+
+/** `made` gets the name of every file that was not there, for who has to take them away if it fails. */
+function save(projectDir, data, before = {}, made = []) {
+  const dir = root(projectDir);
+  const after = textsOf(data);
+  const odd = Object.keys(after).find((rel) => !isOurs(rel));
+  if (odd) throw new Error(`${odd} is no file of blueprint/: an id is made of lowercase words with dashes`);
+  const folders = placeFolders(dir, data);
+  const real = (rel) => rel.replace(/^stages\/([^/]+)/, (_, id) => `stages/${folders[id]}`);
+  const unread = new Set(data.broken.map((b) => b.file));
+  const isSame = (rel) => (layout.isCopy(rel) ? textOf(path.join(dir, real(rel))) === after[rel] : before[rel] === after[rel]);
+  // the list of the stages last: if a write fails, no stage is called done without the rest
+  const rels = Object.keys(after).filter((rel) => !isSame(rel) && !unread.has(real(rel))).sort((a, b) => (a === 'plan.json') - (b === 'plan.json'));
+  const put = (rel, text) => { if (!fs.existsSync(path.join(dir, rel))) made.push(rel); writeWhole(projectDir, rel, text); };
+  if (rels.length) ignoreLocal(projectDir, put);
+  for (const rel of rels) put(real(rel), after[rel]);
+  // what was in one of them is by now in another one
+  for (const rel of Object.keys(before)) if (!(rel in after) && isOwn(path.join(dir, real(rel)))) fs.rmSync(path.join(dir, real(rel)), { force: true });
+}
+
+/** Git leaves out this computer's results. A line that is there stays as the person wants it, a `#` before it too. */
+function ignoreLocal(projectDir, put) {
+  const text = textOf(path.join(root(projectDir), '.gitignore')) || '';
+  const lines = layout.LOCAL.filter((l) => !text.includes(l));
+  if (lines.length) put('.gitignore', `${text}${text && !text.endsWith('\n') ? '\n' : ''}${lines.join('\n')}\n`);
+}
+
+/** In a copy of the folder (a child's worktree) the stage may have another number: the id inside says it. */
+function copyOf(projectDir, stage) {
+  const at = path.join(root(projectDir), 'stages');
+  for (const folder of foldersIn(at)) {
+    const { value } = readFile(path.join(at, folder, 'plan.json'));
+    if (value && value.stage === stage) return { folder, plan: value };
+  }
+  return null;
+}
+
+function saveTicks(projectDir, folder, stage, plan) {
+  writeWhole(projectDir, `stages/${folder}/plan.json`, written(ordered(fieldsOf('stages/*/plan.json'), { stage, ...layout.halvesOf(plan).plain })));
 }
 
 const wait = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -228,13 +301,15 @@ function fullPlan(data) {
   return { version: 3, project: data.plan.project, stages };
 }
 
-const LOG = 'history.jsonl';
+const LOG = 'project/decisions-history.jsonl';
 function log(projectDir, entry) {
   const file = path.join(root(projectDir), LOG);
-  if (isOwn(file)) fs.appendFileSync(file, JSON.stringify(entry) + '\n', 'utf8');
+  if (!isOwn(file)) return;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.appendFileSync(file, JSON.stringify(entry) + '\n', 'utf8');
 }
 function readLog(projectDir) {
   return (textOf(path.join(root(projectDir), LOG)) || '').split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }).filter((e) => isRecord(e) && typeof e.at === 'string');
 }
 
-module.exports = { VERSION, SINGLE, root, isStore, load, sound, isOwn, textOf, write, writeWhole, locked, fullPlan, log, readLog, isLink };
+module.exports = { VERSION, root, readFile, isStore, load, sound, textsOf, save, saveTicks, copyOf, isOwn, textOf, writeWhole, locked, fullPlan, log, readLog, isLink };

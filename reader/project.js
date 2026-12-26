@@ -49,9 +49,11 @@ function entriesOf(dir) {
 /** The build plans the child sessions tick in their own copies: their steps count on the page too. */
 function childPlans(root) {
   if ([path.dirname(root), root].some(isLink)) return [];
+  const inside = (dir, isWanted) => (isOwn(path.join(root, dir)) ? entriesOf(path.join(root, dir)).filter(isWanted).map((e) => path.join(dir, e.name)) : []);
   const below = (e) => {
-    const plans = path.join(e.name, 'blueprint', 'plans');
-    return isOwn(path.join(root, plans)) ? entriesOf(path.join(root, plans)).filter((f) => f.isFile()).map((f) => path.join(plans, f.name)) : [];
+    const top = path.join(e.name, 'blueprint');
+    const stages = inside(path.join(top, 'stages'), (s) => s.isDirectory());
+    return [...stages.flatMap((s) => inside(s, (f) => f.isFile() && f.name === 'plan.json')), ...inside(path.join(top, 'plans'), (f) => f.isFile())]; // plans/: an old copy, in Markdown
   };
   return entriesOf(root).filter((e) => e.isDirectory()).flatMap(below);
 }

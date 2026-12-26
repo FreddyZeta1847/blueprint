@@ -5,16 +5,16 @@
  *
  *   panelData(projectDir) → { context, plan, stages, plans, decisions, architecture, contracts, loops,
  *                             children: { <stage id>: { <part>: [ids ticked in its own copy] } },
+ *                             folders: { <stage id>: its folder in stages/ }, for a project in JSON
  *                             broken: [files that cannot be read] }
  *
  * A part is in `children` once its session has a worktree. Used by `node store/cli.js panel`, which
  * the panel runs when a file of the project changed (hooks/panel/project.ts).
  */
 const fs = require('fs');
-const path = require('path');
 const files = require('./files');
 const { loadAny } = require('./convert');
-const { childCopy, ticksIn } = require('./ops');
+const { childDir, ticksIn } = require('./ops');
 const loops = require('../data/loops.json');
 
 const only = (item, keys) => Object.fromEntries(keys.filter((k) => item[k] !== undefined).map((k) => [k, item[k]]));
@@ -22,7 +22,7 @@ const only = (item, keys) => Object.fromEntries(keys.filter((k) => item[k] !== u
 /** The half of a plan people follow: what each task needs and gives is for who writes the code. */
 function plainPlan(plan) {
   const task = (t) => only(t, ['id', 'title', 'words', 'steps']);
-  const letter = (l) => ({ ...only(l, ['id', 'title', 'words', 'session', 'tests', 'done_when']), tasks: (l.tasks || []).map(task) });
+  const letter = (l) => ({ ...only(l, ['id', 'title', 'words', 'session', 'tests', 'no_tests', 'done_when']), tasks: (l.tasks || []).map(task) });
   return { letters: (plan.letters || []).map(letter) };
 }
 
@@ -32,8 +32,8 @@ const isThere = (dir) => { try { return fs.readdirSync(dir).length > 0; } catch 
 function childrenOf(projectDir, stages, open) {
   const found = {};
   for (const id of open) for (const part of (stages[id] || {}).parts || []) {
-    const copy = childCopy(projectDir, part, id);
-    if (files.isOwn(copy) && isThere(path.resolve(copy, '..', '..', '..'))) (found[id] = found[id] || {})[part] = [...ticksIn(copy).keys()];
+    const copy = childDir(projectDir, part);
+    if (files.isOwn(files.root(copy)) && isThere(copy)) (found[id] = found[id] || {})[part] = [...ticksIn(copy, id).keys()];
   }
   return found;
 }
@@ -45,6 +45,7 @@ function panelData(projectDir) {
     ...only(data, ['context', 'plan', 'stages', 'decisions', 'architecture', 'contracts']),
     plans: Object.fromEntries(Object.entries(data.plans).map(([id, p]) => [id, plainPlan(p)])),
     loops: loops.types,
+    folders: data.converted ? {} : data.folders,
     children: childrenOf(projectDir, data.stages, open),
     broken: data.broken.map((b) => b.file),
   };

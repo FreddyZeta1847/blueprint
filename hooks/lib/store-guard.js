@@ -16,16 +16,17 @@ const { toPosix, relInside, formatOf, worktreeOf, storeCommand } = require('./co
 
 // the kinds of `save`, by file; an old Markdown file written by habit names what took its place
 const HOW = [
-  [/^plan\.json$/, 'save stage (or stages), and move for where they are'],
-  [/^stages\/[^/]+\.json$/, 'save stage, and tick or move for what is done'],
-  [/^plans\/[^/]+\.(json|md)$/, 'save plan, and tick for the sub-tasks done'],
-  [/^(context\.json|context\.md)$/, 'save context'],
-  [/^(decisions\.json|decisions\.md|decisions\/.*)$/, 'save decision (or area)'],
-  [/^architecture\.json$/, 'save element (or group, architecture)'],
-  [/^contracts\.json$/, 'save contract (or path)'],
-  [/^documents\/[^/]+\.json$/, 'save document'],
-  [/^reviews\/[^/]+\.json$/, 'save review'],
-  [/^(notes\.json|history\.jsonl)$/, 'nothing: the panel and the tools write it by themselves'],
+  [/^(full-)?plan\.json$/, 'save stage (or stages), and move for where they are'],
+  [/^stages\/.+\/stage\.json$/, 'save stage, and tick or move for what is done'],
+  [/^(stages\/.+\/(technical-)?plan\.json|plans\/[^/]+\.(json|md))$/, 'save plan, and tick for the sub-tasks done'],
+  [/^(project\/context\.json|context\.(json|md))$/, 'save context'],
+  [/^(project\/behaviour\.json|stages\/.+\/(behaviour|architecture|contracts)\.json|decisions\.(json|md)|decisions\/.*)$/, 'save decision for a new one, save change for one that changes (or save area)'],
+  [/^(project\/)?architecture\.json$/, 'save element (or group, architecture), save decision or change for its decisions'],
+  [/^(project\/)?contracts\.json$/, 'save contract (or path), save decision or change for its decisions'],
+  [/^((project|stages\/.+)\/analysis\.json|documents\/[^/]+\.json)$/, 'save document'],
+  [/^(stages\/.+\/review\.json|reviews\/[^/]+\.json)$/, 'save review'],
+  [/^(stages\/.+\/tests(--[^/]+)?\.json|checks\/[^/]+\.json)$/, 'save tests; the counts of the commands you run are written by themselves'],
+  [/^((project\/)?notes\.json|(project\/)?(decisions-)?history\.jsonl)$/, 'nothing: the panel and the tools write it by themselves'],
 ];
 
 /** The project and the file's place in its blueprint/ (the last one: a project may be called so too). */
@@ -66,10 +67,12 @@ function refusal(filePath, sessionDir) {
   return `[Blueprint] blueprint/${place.rel} is not written by hand: Blueprint's data is JSON, and only its tools write it. Use ${how[1]} — the tools \`read\`, \`save\`, \`move\`, \`tick\` of the server blueprint, or from the shell: ${storeCommand()} help. The fields of a kind: read fields <kind>.`;
 }
 
+const NAMES = /^(full-plan|plan|technical-plan|stage|context|behaviour|architecture|contracts|decisions|analysis|review|tests(--.+)?|notes)\.(json|md)$/;
+
 /** Whether a path, by its words alone, may be one of Blueprint's files (a vault of the old days, a short name of Windows). */
 function mayBeData(filePath) {
   const parts = toPosix(filePath).split('/').map((p) => sameFile(p.replace(/:.*$/, '')));
-  return parts.slice(0, -1).some((p) => /^(blueprint|vault-.+)$|~\d/.test(p)) || HOW.some(([file]) => file.test(parts[parts.length - 1]));
+  return parts.slice(0, -1).some((p) => /^(blueprint|vault-.+)$|~\d/.test(p)) || NAMES.test(parts[parts.length - 1]);
 }
 
 module.exports = { storeGuard, mayBeData };

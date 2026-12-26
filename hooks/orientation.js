@@ -6,7 +6,7 @@
  * remember where the work stands: it reads it from blueprint/plan.json here.
  *
  *   - with blueprint/plan.json (at most ~3 lines): project · stage i/n «name» (type) · phase and/or
- *     topics done (no counter when the stage has no topics) · deadline (overdue?) · new notes from blueprint/notes.json; then where the plan
+ *     topics done (no counter when the stage has no topics) · deadline (overdue?) · new notes the user left; then where the plan
  *     lives; and, when the current stage is still `todo`, the "not opened yet" instruction;
  *   - with a decisions folder (blueprint/decisions/, or a legacy vault-<project>/): the discussion to resume
  *     (_current-task.md) and a capped digest of confirmed one-way decisions;
@@ -57,8 +57,10 @@ function today() {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+const notesFile = (projectDir) => (formatOf(projectDir) === 'json' ? 'project/notes.json' : 'notes.json');
+
 function unreadNotes(projectDir) {
-  const notes = readJson(path.join(blueprintDirOf(projectDir), 'notes.json'), null);
+  const notes = readJson(path.join(blueprintDirOf(projectDir), notesFile(projectDir)), null);
   const list = notes && Array.isArray(notes.notes) ? notes.notes : [];
   return list.filter((n) => n && n.read !== true).length;
 }
@@ -87,7 +89,7 @@ function planLines(projectDir, plan, where = 'blueprint/plan.json', focus = null
   }
   const project = asShown(plan.project, 80) || 'This project';
   const notes = unreadNotes(projectDir);
-  const noteLine = notes ? [`${notes} new note${notes > 1 ? 's' : ''} (${where.replace(/plan\.json$/, 'notes.json')})`] : [];
+  const noteLine = notes ? [`${notes} new note${notes > 1 ? 's' : ''} (${where.replace(/plan\.json$/, notesFile(projectDir))})`] : [];
   const current = focus ? { stage: focus, index: plan.stages.indexOf(focus), total: plan.stages.length } : currentStage(plan);
   if (!current) {
     return [[`[Blueprint] ${project} · every stage is done or postponed: ask the user what comes next`, ...noteLine].join(' · '), LOAD_SKILL];

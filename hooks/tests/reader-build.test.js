@@ -41,7 +41,7 @@ test('findProject climbs from a subfolder', () => {
 });
 
 test('findProject: each sign is enough, an empty blueprint/ is not', () => {
-  for (const sign of ['plan.json', 'context.json', 'decisions.json', 'architecture.json', 'context.md', 'decisions.md', 'decisions/x.md']) {
+  for (const sign of ['plan.json', 'project/context.json', 'project/behaviour.json', 'project/architecture.json', 'context.md', 'decisions.md', 'decisions/x.md']) {
     const { dir } = makeProject({ vault: null });
     write(path.join(dir, 'blueprint', sign), 'x');
     assert.equal(findProject(dir), dir, sign);
@@ -89,8 +89,8 @@ test('langOf: local settings win over the project ones, those over the user ones
 // ---------------------------------------------------------------- the files
 
 test('dataFiles: what the page is made from, not the page, the originals, or what the sessions write every few seconds', () => {
-  const dir = project({ 'context.json': '{}', 'history.jsonl': '', 'stages/soci.json': '{}', 'plans/soci.json': '{}', 'decisions/foundations/DB.md': '#', 'reader/index.html': '', 'reader/x.json': '{}', 'archive/before-json/plan.json': '{}', 'sessions/a.json': '{}', 'photo.png': '' });
-  assert.deepEqual(dataFiles(path.join(dir, 'blueprint')).sort(), ['context.json', 'decisions/foundations/DB.md', 'history.jsonl', 'plan.json', 'plans/soci.json', 'stages/soci.json']);
+  const dir = project({ 'project/context.json': '{}', 'project/decisions-history.jsonl': '', 'stages/01-soci/stage.json': '{}', 'plans/soci.md': '#', 'decisions/foundations/DB.md': '#', 'reader/index.html': '', 'reader/x.json': '{}', 'archive/before-json/plan.json': '{}', 'sessions/a.json': '{}', 'photo.png': '' });
+  assert.deepEqual(dataFiles(path.join(dir, 'blueprint')).sort(), ['decisions/foundations/DB.md', 'plan.json', 'plans/soci.md', 'project/context.json', 'project/decisions-history.jsonl', 'stages/01-soci/stage.json']);
   assert.deepEqual(dataFiles(path.join(dir, 'none')), []);
 });
 
@@ -395,13 +395,15 @@ test('more files than anyone has: the first two thousand, the nearest to the top
 
 test('what is a link inside blueprint/ is never read: a file, a folder, in both formats', (t) => {
   const { dir: other } = makeProject({ vault: null });
-  write(path.join(other, 'plans', 'site.json'), '{"goal":"SEGRETO"}');
+  write(path.join(other, '01-site', 'stage.json'), '{"id":"site","goal":"SEGRETO"}');
+  write(path.join(other, '01-site', 'plan.json'), '{"stage":"site","words":"SEGRETO","letters":[]}');
+  write(path.join(other, 'behaviour.json'), '{"areas":[{"id":"a","name":"SEGRETO","words":"SEGRETO"}]}');
   write(path.join(other, 'site.md'), '# SEGRETO\n\n### A. SEGRETO\n- [ ] A1.1 SEGRETO');
   write(path.join(other, 'blocks.md'), '### x — SEGRETO\n- **Choice:** SEGRETO\n- **Reversibility:** two-way\n- **Decided by:** user (2026-01-01)\n- **Why:** SEGRETO\n- **Stage:** site');
   for (const version of [3, 4]) {
     const dir = project({ 'plan.json': JSON.stringify({ version, project: 'P', stages: [{ id: 'site', name: 'Site', type: 'implementation', status: 'todo' }] }) });
-    for (const [name, to] of [['plans', version === 4 ? path.join(other, 'plans') : other], ['decisions', other]]) fs.symlinkSync(to, path.join(dir, 'blueprint', name), LINK);
-    try { for (const name of ['decisions.md', 'context.json', 'decisions.json', 'history.jsonl']) fs.symlinkSync(path.join(other, 'blocks.md'), path.join(dir, 'blueprint', name), 'file'); } catch (e) { t.diagnostic(`file links not tried: ${e.code}`); }
+    for (const name of version === 4 ? ['stages', 'project'] : ['plans', 'decisions']) fs.symlinkSync(other, path.join(dir, 'blueprint', name), LINK);
+    try { for (const name of ['decisions.md', 'context.md', 'notes.json']) fs.symlinkSync(path.join(other, 'blocks.md'), path.join(dir, 'blueprint', name), 'file'); } catch (e) { t.diagnostic(`file links not tried: ${e.code}`); }
     assert.ok(!read(buildPage(dir).file).includes('SEGRETO'), `version ${version}`);
   }
 });
