@@ -314,7 +314,7 @@ function readBullets(text, stages, about) {
       while (taken.has(id)) id = `${id}-2`;
       taken.add(id);
       last = some({
-        id, question: topic || choice, title: choice, choice, why: words || choice, hard: HARD.test(line) && !NOT_HARD.test(line),
+        id, question: /\?$/.test(topic) ? topic : undefined, title: choice, choice, why: words || choice, hard: HARD.test(line) && !NOT_HARD.test(line),
         by: /\bclaude\b/i.test(words) && !/\b(?:federico|utente|user)\b/i.test(words) ? 'claude' : 'user',
         date: dates[dates.length - 1], stage: byName.get(stage), topic: topic || (byName.has(stage) ? '' : stage), about,
         facts: born ? `Cambia una decisione della tappa «${born[1]}»` : undefined,

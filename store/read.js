@@ -99,6 +99,7 @@ function readStage(data, { id }) {
 }
 
 function readPlan(data, { id, part }, lang) {
+  if (!part && !data.plans[id] && (['technical', 'open'].includes(id) || /^[A-Z]{1,2}\d*$/.test(id || ''))) return readPlan(data, { part: id }, lang);
   const stage = id || (currentOf(data) || {}).id;
   const plan = data.plans[stage] || no(`«${stage || ''}» has no plan. There are plans for: ${quoted(Object.keys(data.plans))}.`);
   if (!part) return T.writePlain(plan, { lang });
@@ -142,6 +143,7 @@ function readDecisions(data, f) {
 }
 
 function readDecision(data, { id }) {
+  if (/,/.test(id || '')) return id.split(',').map((one) => readDecision(data, { id: one.trim() })).join('\n\n');
   const d = data.decisions.decisions.find((x) => x.id === id);
   if (!d) {
     const near = data.decisions.decisions.filter((x) => low(id).split('-').some((w) => w.length > 3 && x.id.includes(w))).map((x) => x.id);
@@ -228,7 +230,7 @@ const EXTRA = {
 function readFields({ id, type }) {
   const kind = id || no(`Say of what: ${Object.keys(SAVE).join(', ')}.`);
   const fields = kind === 'stage' || kind === 'stages' ? STAGE_FIELDS : kind === 'note' ? KIND.stage.notes.of.fields : KIND[kind === 'change' ? 'decision' : kind];
-  if (!fields) no(`Nothing is called «${kind}»: ${Object.keys(SAVE).join(', ')}.`);
+  if (!fields) no(`Nothing is called «${kind}»${kind === 'retire' ? ', it is a field: save decision {id, retire: "why"}' : ''}: ${Object.keys(SAVE).join(', ')}.`);
   return [describe(fields, { type }), ...(EXTRA[kind] ? [`+ ${EXTRA[kind]}`] : []), 'A field given replaces the old one, null takes it away. In a list «matched by» a field send only the items that change; {<that field>, remove: true} takes one out. A list «given whole» is replaced.'].join('\n');
 }
 

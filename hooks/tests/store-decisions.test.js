@@ -128,3 +128,43 @@ test('from the command line, and among the fields', () => {
   assert.match(cli(['save', 'change'], { id: 'fines', choice: 'A coin a day', because: 'asked' }).stdout, /Before: «None»/);
   assert.match(read(home, { what: 'fields', id: 'change' }), /its new choice, because/);
 });
+
+test('the list has the decisions of this stage too: they may be of another day', () => {
+  const { home } = later();
+  const seen = codeIn(refused(() => save(home, 'decision', FINES)));
+  save(home, 'decision', FINES, { seen });
+  assert.match(refused(() => save(home, 'decision', { ...FINES, id: 'late', question: 'What if it is late?' })), /- fines · Fines: Are there fines\?/);
+});
+
+test('a decision of an old project is put in order without a new choice, until it has a type; then its words are the user\'s again', () => {
+  const { home, load } = makeStore();
+  save(home, 'area', AREA);
+  const data = load();
+  const { type, about, question, ...rest } = { ...DECISION, by: 'user', hard: true, title: 'Everything in SQL', choice: 'SQL', why: 'SQL, and not files: they break' };
+  data.decisions.decisions.push({ ...rest, stage: 'rules' });
+  files.save(home.dir, data);
+  assert.match(read(home, { what: 'missing' }), /has no type/);
+  save(home, 'decision', { id: rest.id, type, about, question: 'Where is the data?', title: 'Database', choice: 'A SQL database', why: 'files break' });
+  const [d] = load().decisions.decisions;
+  assert.deepEqual([d.by, d.title, d.choice, d.changes], ['user', 'Database', 'A SQL database', undefined]);
+  assert.match(read(home, { what: 'history', id: d.id }), /choice: SQL\n/, 'what it said is kept');
+  assert.match(refused(() => save(home, 'decision', { id: d.id, title: 'Data' })), /is hard to change/);
+});
+
+test('a list says everything that is wrong at once, and nothing of it is saved', () => {
+  const { home, load } = makeStore();
+  save(home, 'area', AREA);
+  const said = refused(() => save(home, 'decision', [DECISION, { ...FINES, about: 'nowhere' }, { ...FINES, id: 'cards', by: 'claude', hard: true }]));
+  assert.match(said, /there is no area «nowhere»[^]*1 more of the list refused, and none of it is saved:\n- Not saved: «cards» is hard to change/);
+  assert.equal(load().decisions.decisions.length, 0);
+});
+
+test('reading: many decisions in one call, a part of the plan without its stage', () => {
+  const { home } = later();
+  save(home, 'area', { ...AREA, id: 'other', name: 'Other' });
+  save(home, 'decision', { ...FINES, stage: 'rules', about: 'other' }, { ok: true, seen: codeIn(refused(() => save(home, 'decision', FINES))) });
+  const both = read(home, { what: 'decision', id: 'loan-length, fines' });
+  assert.match(both, /How long does a loan last\?[^]*Are there fines\?/);
+  assert.equal(read(home, { what: 'plan', id: 'A' }), read(home, { what: 'plan', id: 'site', part: 'A' }));
+  assert.match(refused(() => read(home, { what: 'fields', id: 'retire' })), /it is a field: save decision/);
+});

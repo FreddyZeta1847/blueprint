@@ -30,15 +30,23 @@ Something it cannot read stops it, with nothing changed.
 ## 3. Divide the decisions
 
 The old folders are not the new kinds. Load `blueprint:docs-management` (§3) and `formats/architecture.md`, read all the
-decisions a piece at a time (`read decisions`, with `stage`), then, in this order:
+decisions whole, some at a time (`read decision a,b,c`; their ids: `read decisions`, with `stage`), then, in this order:
 
 1. **What the project is made of**: groups, elements (with their files), contracts, the paths that matter.
    Look at the code too, not only at the decisions.
 2. **The areas**, with the names the user would use: 5–12.
-3. **Each decision** gets `type` and `about`: `save decision` with a list, 20–30 at a time. The choice, who took it
-   and when stay as they are. A title that tells the answer («Everything in SQL») becomes the subject («Database»).
-4. **Two that answer the same question**: show both to the user, in plain words, and ask which one holds; that one
-   stays, with the other as what it was before (`save change`), the other goes with `retire`.
+3. **Each decision** in one go, with a list, 20–30 at a time (`save decision`): `type`, `about`, `question`, and its
+   words in their own fields. An old file often had them all in `why`: what was chosen goes in `choice`, what was left
+   out in `rejected`. A title that tells the answer («Everything in SQL») becomes the subject («Database»). Leave `by`
+   out, who took it and when stay as they are: **until it has a type** its words can be put in order; after, a new
+   word is a change like any other. So never put in a meaning that was not there.
+   One entry with many decisions in it: the first keeps the id, each other one is new, with the `stage`, `date`
+   and `by` it had.
+4. **Two that answer the same question**: show both to the user, in plain words, and ask which one holds. That one
+   says what it was before (`save change`); the other goes (`save decision {id, retire: "why"}`). Only a sentence of
+   one is out of date → correct that sentence, with their yes.
+5. An area made by the conversion only to hold them («Decisions of the project») goes when it is empty:
+   `save area {id, remove: true}`.
 
 ## 4. Fill what is missing
 
@@ -48,5 +56,6 @@ reason it has none, before it leaves `build`. What only the user knows is asked 
 
 ## 5. Show it
 
-Say how many stages, plans and decisions there were and there are, where the old files are, and what you added.
+Say how many stages, plans and decisions there were and there are, where the old files are, what you added, and the
+titles you corrected, from what to what.
 Then the panel, or the page (`blueprint-reader`), so that they see it.

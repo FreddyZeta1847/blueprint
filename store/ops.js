@@ -325,10 +325,13 @@ function checkWho(old, given, what) {
 }
 
 // what a decision says besides its choice: other words may turn it into another one
-const SAYS = ['question', 'title', 'type', 'about', 'short', 'more', 'why', 'rejected', 'change_cost', 'facts'];
+const SAYS = ['choice', 'question', 'title', 'type', 'about', 'short', 'more', 'why', 'rejected', 'change_cost', 'facts'];
 /** What of it is said in another way; a field that was empty is only filled. */
 const reworded = (old, whole) => SAYS.filter((f) => !isEmpty(old[f]) && !same(JSON.stringify(old[f]), JSON.stringify(whole[f] ?? '')));
 const saying = (d, names) => names.map((f) => `${f}: ${typeof d[f] === 'string' ? d[f] : JSON.stringify(d[f] ?? '')}`).join('\n');
+
+/** From the old files, with no type yet: its words go to their own fields, and nobody decides anything again. */
+const isUnsorted = (d) => Boolean(d) && !d.type;
 
 const decisionOf = (data, id) => data.decisions.decisions.find((d) => d.id === id);
 const inStage = (data, given) => given.stage || (theOne(data) || {}).id;
@@ -339,14 +342,14 @@ function saveDecision(data, input, opts) {
   if (remove) refuse(`Not removed: a decision stays in the history of its stage. If it no longer holds: {id: "${given.id}", retire: "why"}.`);
   const old = decisionOf(data, given.id);
   if (retire) return retireDecision(data, old, given, retire);
-  if (old && 'choice' in given && !same(old.choice, given.choice ?? '')) refuse(`Not saved: «${old.id}» is already there, and its choice is «${old.choice}». If it changes: save, kind "change", with the new choice and "because". If this is another decision, give it another id.`);
+  if (old && !isUnsorted(old) && 'choice' in given && !same(old.choice, given.choice ?? '')) refuse(`Not saved: «${old.id}» is already there, and its choice is «${old.choice}». If it changes: save, kind "change", with the new choice and "because". If this is another decision, give it another id.`);
   const stage = inStage(data, given);
   const ask = old ? '' : askFirst(data, stage, given.id, opts.seen);
   if (ask) refuse(ask);
   const whole = wholeDecision(data, old, given, opts);
   // Claude's own easy ones aside, the words that were there are kept in the history
   const other = old && (old.hard || old.by !== 'claude') ? reworded(old, whole) : [];
-  if (other.length) checkWho(old, given, `changes what it says (${other.join(', ')})`);
+  if (other.length && !isUnsorted(old)) checkWho(old, given, `changes what it says (${other.join(', ')})`);
   const entry = !old ? { what: 'added', choice: whole.choice, why: because || whole.why, stage } : other.length ? { what: 'reworded', before: saying(old, other), choice: saying(whole, other), why: because, stage } : null;
   return putDecision(data, old, whole, `${old ? 'Updated' : 'Added'}: decision ${whole.id}.`, entry);
 }
@@ -414,7 +417,7 @@ function checkHard(old, whole, given) {
     e.log = [{ what: 'refused', id: whole.id, choice: whole.choice, why: whole.why, by: 'claude', hard: true, about: whole.about }];
     throw e;
   }
-  if (whole.hard && isEmpty(whole.rejected) && (!old || 'hard' in given || 'choice' in given || 'rejected' in given)) refuse(`Not saved: «${whole.id}» is hard to change: "rejected" must hold the options it beat, each with its why.`);
+  if (whole.hard && isEmpty(whole.rejected) && !isUnsorted(old) && (!old || 'hard' in given || 'choice' in given || 'rejected' in given)) refuse(`Not saved: «${whole.id}» is hard to change: "rejected" must hold the options it beat, each with its why.`);
   if (old && old.hard && !whole.hard) {
     checkWho(old, given, 'says it is easy to change');
     if (isEmpty(given.change_cost)) refuse(`Not saved: «${whole.id}» was hard to change. Say in "change_cost" why it no longer is.`);
@@ -423,7 +426,7 @@ function checkHard(old, whole, given) {
 
 function notesOn(data, whole, old) {
   const notes = [];
-  const twin = data.decisions.decisions.find((d) => d.id !== whole.id && !d.retired && same(d.question, whole.question));
+  const twin = data.decisions.decisions.find((d) => d.id !== whole.id && !d.retired && !isEmpty(whole.question) && same(d.question, whole.question));
   if (twin) notes.push(`The same question is already answered by «${twin.id}» (${twin.choice}): keep one of the two, or make the questions different.`);
   if (whole.important && !(old && old.important)) {
     const many = data.decisions.decisions.filter((d) => d.important && d.stage && d.stage === whole.stage && d.id !== whole.id).length;
@@ -684,12 +687,25 @@ function change(home, work, { ok, session } = {}) {
   return files.locked(home.dir, run);
 }
 
+/** Of a list everything that is wrong is said at once: the first refusal whole, the others in a line. */
+function each(items, work) {
+  const refused = [];
+  const done = items.flatMap((item) => {
+    try { return [work(item)]; } catch (e) { if (!(e instanceof Refusal)) throw e; refused.push(e); return []; }
+  });
+  if (!refused.length) return done;
+  const [first, ...others] = refused;
+  const e = new Refusal([first.message, ...(others.length ? [`${others.length} more of the list refused, and none of it is saved:`, ...others.slice(0, 20).map((o) => `- ${asShown(o.message.split('\n')[0], 300)}`)] : [])].join('\n'));
+  e.log = refused.flatMap((r) => r.log || []);
+  throw e;
+}
+
 function save(home, kind, input, opts = {}) {
   const work = SAVE[kind];
   if (!work) refuse(`Nothing is called «${kind}». You can save: ${Object.keys(SAVE).join(', ')}.`);
   const items = Array.isArray(input) ? input : [input];
   if (!items.length || !items.every(isRecord)) refuse(`Not saved: give the fields of one ${kind}, or a list of them. (read fields ${kind})`);
-  const { results } = change(home, (data) => items.map((item) => work(data, item, { ...opts, dir: home.dir })), opts);
+  const { results } = change(home, (data) => each(items, (item) => work(data, item, { ...opts, dir: home.dir })), opts);
   return { text: results.map((r) => r.text).join('\n') };
 }
 

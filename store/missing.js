@@ -44,6 +44,7 @@ function decisionHoles(data) {
   return data.decisions.decisions.filter((d) => !d.retired).flatMap((d) => {
     const say = (kind, text) => [{ kind, on: 'decision', id: d.id, text: `decision ${d.id}: ${text}` }];
     if (!d.type) return say('type', 'it has no type (behaviour, architecture or contract)');
+    if (!d.question) return say('question', 'it does not say which question it answers');
     const target = TARGET[d.type];
     if (d.about && !idsOf[target](data).includes(d.about) && idsOf.about(data).includes(d.about)) return say('about', `type ${d.type}, but «${d.about}» is no ${target}`);
     return d.hard && !(d.rejected || []).length ? say('rejected', 'it is hard to change and says no option it beat') : [];

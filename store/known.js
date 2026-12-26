@@ -7,14 +7,15 @@
  *                                question to answer first, or '' when there is nothing to ask
  *
  * Nothing is remembered between two calls: the answer carries a code, made from the decisions not
- * born in this stage, so it stays good for the whole stage. shortcut: a decision with no stage, saved
+ * born in this stage, so it stays good for the whole stage. The list has the stage's own ones too:
+ * they may be of another day. shortcut: a decision with no stage, saved
  * while no stage is open, is not in the list of the next one; when a project works long without a plan.
  */
 const crypto = require('crypto');
 
 const MOST = 15000; // characters: with more decisions than this holds, the question alone says enough
 
-/** What was decided before, or outside, this stage. Its own are fresh in who is working on it. */
+/** What was decided before, or outside, this stage. */
 const olderThan = (data, stage) => data.decisions.decisions.filter((d) => (d.stage || '') !== (stage || ''));
 
 const codeOf = (older) => crypto.createHash('sha1').update(older.map((d) => d.id).sort().join('\n')).digest('hex').slice(0, 6);
@@ -40,12 +41,11 @@ function askFirst(data, stage, id, seen) {
   const short = ((data.plan && data.plan.stages) || []).find((s) => s.id === stage);
   if (short && short.type === 'discussion' && short.status === 'in_progress') return ''; // it had the list at its opening
   const older = olderThan(data, stage);
-  const list = listOf(older);
   const code = codeOf(older);
-  if (!list || seen === code) return '';
+  if (!listOf(older) || seen === code) return '';
   return [`Not saved yet: «${id}». Is it new, or does it change one of the decisions below, even if in other words? You tell, by reading them:`,
     `- it changes one: ${CHANGE};`,
-    `- it is new: the same call again, with seen: "${code}". It holds for every new decision of this stage.`, list].join('\n');
+    `- it is new: the same call again, with seen: "${code}". It holds for every new decision of this stage.`, listOf(data.decisions.decisions)].join('\n');
 }
 
 module.exports = { atOpening, askFirst };

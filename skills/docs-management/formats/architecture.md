@@ -14,7 +14,7 @@ stays, a person who takes part.
 - `words` says what it does, in one sentence, with no technology; `made_with` is the technology.
   Not chosen yet → `to_choose: true`: the map shows it as open.
 - **`where`: its files** (folders or patterns). Always, for what we build: when they change, a hook
-  reminds you of the decisions about it.
+  reminds you of the decisions about it. A file two elements share goes in both.
 - `state`: `planned` → `building` → `built`, when it is true.
 - A system of others also has `unknowns` («the refund errors: we don't have them») and `ask`, who
   can answer.
