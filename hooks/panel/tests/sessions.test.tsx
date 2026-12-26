@@ -8,16 +8,14 @@
  * Run: claude plugin test .   (from the repository root)
  */
 import { expect, test } from 'claude-code/testing'
-import { cut, duration, money } from '../sessions-view'
+import { duration, money } from '../sessions-view'
+import { cut } from '../pieces'
 import { readSessions, sessionsSummary, toRow } from '../sessions-data'
-import type { PlanModel } from '../types'
+import type { PlanModel, StageModel } from '../types'
 
 const NOW = Date.parse('2026-11-16T10:00:00Z')
 
-const plan = (parts: string[]): PlanModel => ({
-  project: 'p', currentIndex: 0, parallelIndex: 0,
-  stages: [{ id: 'fb', name: 'FB', type: 'implementation', status: 'in_progress', segments: [], phases: [], yourTurn: false, kids: 0, waitingOn: [], independentParts: parts, topics: [] }],
-})
+const plan = (parts: string[]): Pick<PlanModel, 'stages' | 'parallelIndex'> => ({ parallelIndex: 0, stages: [{ id: 'fb', status: 'in_progress', independentParts: parts } as unknown as StageModel] })
 
 const status = (wt: string, sid: string, extra: Record<string, unknown> = {}) => JSON.stringify({
   v: 1, sessionId: sid, worktree: wt, startedAt: new Date(NOW - 3_600_000).toISOString(), updatedAt: new Date(NOW - 5_000).toISOString(),
@@ -28,6 +26,7 @@ const status = (wt: string, sid: string, extra: Record<string, unknown> = {}) =>
 function fake(main: string, files: Record<string, string>, agents: unknown[], clock = { now: NOW }) {
   const runs = { count: 0 }
   const $ = {
+    plugin: { root: 'C:/plugin' },
     clock: { now: async () => clock.now },
     fs: {
       list: async (dir: string) => {

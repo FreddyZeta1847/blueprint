@@ -1,12 +1,12 @@
 {
   "name": "blueprint-reader",
-  "version": "3.11.0",
+  "version": "4.0.0",
   "private": true,
   "description": "Reads a project's Blueprint files in the browser: one offline page, made by a command.",
-  "homepage": "https://github.com/FreddyZeta1847/blueprint#read-the-files",
+  "homepage": "https://github.com/FreddyZeta1847/blueprint#the-page",
   "repository": { "type": "git", "url": "git+https://github.com/FreddyZeta1847/blueprint.git" },
   "author": "FreddyZeta1847",
   "bin": { "blueprint-reader": "reader/cli.js" },
-  "files": ["reader", "hooks/lib", "data"],
+  "files": ["reader", "store", "hooks/lib", "data"],
   "engines": { "node": ">=18" }
 }

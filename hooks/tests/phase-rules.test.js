@@ -36,8 +36,8 @@ test('a new phase in plan.json brings its rules, signed', () => {
   const dir = project();
   const said = wrote(dir, planOf(dir, stageAt('review')), newSession());
   assert.match(said, /^\[Blueprint\]\s+Stage «Demo» is in «review»: these are the rules of this phase/);
-  assert.match(said, /by an agent that did not write the code/);
-  assert.match(said, /"severity": "high\|medium\|low"/, 'the format of the file it is about to write');
+  assert.match(said, /agent that did not write the code/i);
+  assert.match(said, /`save review`:.*`findings`:.*`severity`/, 'what a finding holds');
   assert.match(said, /\*\*Corrections\.\*\*/);
 });
 
@@ -49,6 +49,11 @@ test('a phase moved from the shell brings its rules too (3.9.0)', () => {
   assert.equal(ran('ls'), '');
   assert.match(ran("sed -i 's/build/test/' blueprint/plan.json"), /is in «test»/);
   assert.equal(ran('cat blueprint/plan.json'), '', 'once');
+});
+
+test('a project still in Markdown is told that the tools of the rules are not for its files (4.0.0)', () => {
+  const dir = project();
+  assert.match(wrote(dir, planOf(dir, stageAt('build')), newSession()), /still in Markdown: where a rule names a tool/);
 });
 
 test('the rules come once per session and phase', () => {
@@ -138,13 +143,15 @@ test('at the start, orientation and rules together stay under the limit', () => 
   planOf(dir, stageAt('plan'));
   const said = started(dir, newSession(), 'startup');
   assert.ok(said.length <= ROOM + 100, String(said.length));
-  planOf(dir, stageAt('review', { name: 'x'.repeat(900) }));
-  assert.match(started(dir, newSession(), 'startup'), /is in «review»: read .*phases\/review\.md/);
+  planOf(dir, stageAt('review', { name: 'x'.repeat(900) }), stageAt('review', { id: 'two' }));
+  const two = started(dir, newSession(), 'startup');
+  assert.ok(two.length <= ROOM + 100, String(two.length));
+  assert.match(two, /«Demo» is in «review»: read .*phases\/review\.md/, 'the second has no room for its rules');
 });
 
 test('a path named is one that exists', () => {
   const dir = project();
-  planOf(dir, stageAt('review', { name: 'x'.repeat(900) }));
+  planOf(dir, stageAt('review'), stageAt('review', { id: 'two' }));
   const file = /read `([^`]+)`/.exec(started(dir, newSession(), 'startup'))[1];
   assert.ok(fs.existsSync(file), file);
 });

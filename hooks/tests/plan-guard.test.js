@@ -4,7 +4,8 @@
  * never a phase name, independent parts among them), phases moving in order (optional ones
  * skipped only with a reason, back only to `back_to`), `done` only after the last mandatory phase, done stages
  * asked about, no stage born done, the Edit/MultiEdit result computed from the file on disk,
- * other files ignored and bad input failing open. Each test runs the real hook script.
+ * other files ignored and bad input failing open. The project is one in Markdown, as before 4.0.0 (the
+ * JSON one is in json-format.test.js). Each test runs the real hook script.
  *
  * Run: node --test hooks/tests/*.test.js
  */
@@ -27,6 +28,7 @@ const disc = (topics, extra = {}) => ({ id: 'foundations', name: 'Foundations', 
 function setup(onDisk) {
   const { dir } = makeProject({ vault: null });
   const file = path.join(dir, 'blueprint', 'plan.json');
+  write(path.join(dir, 'blueprint', 'context.md'), '# Context\n');
   if (onDisk) write(file, JSON.stringify(onDisk, null, 2));
   return { dir, file };
 }
@@ -160,11 +162,11 @@ test('a per_stage stage cannot be done before the last mandatory phase, nor with
   expectDecision(writePlan(p, planOf([impl({ status: 'done', phase: 'test', skipped: sk, topics: doneTopics })])), 'deny', /done before the phase "integrate"/);
 
   const q = setup(planOf([impl({ status: 'in_progress', phase: 'integrate', skipped: sk })]));
-  expectDecision(writePlan(q, planOf([impl({ status: 'done', phase: 'integrate', skipped: sk })])), 'deny', /some topics are not/);
+  expectDecision(writePlan(q, planOf([impl({ status: 'done', phase: 'integrate', skipped: sk })])), 'deny', /topic\(s\) "Calendar", "Booking" are neither done nor postponed/);
   expectDecision(writePlan(q, planOf([impl({ status: 'done', phase: 'integrate', skipped: sk, topics: doneTopics })])), 'allow');
 });
 
-test('implementation: a stage closes only after «controllo e pubblicazione», which can send it back to build (3.6.0)', () => {
+test('implementation: a stage closes only after publishing, which can send it back to build (3.6.0)', () => {
   const doneTopics = [{ name: 'Calendar', done: true }, { name: 'Booking', done: true }];
   const f = setup(planOf([impl({ status: 'in_progress', phase: 'first_use' })]));
   expectDecision(writePlan(f, planOf([impl({ status: 'done', phase: 'first_use', topics: doneTopics })])), 'deny', /done before the phase "integrate"/);
@@ -290,7 +292,7 @@ test('plans written before the recap phase stay valid: a topic already done at "
   expectDecision(writePlan(q, planOf([disc([{ name: 'Stack', done: true, phase: 'decision' }], { status: 'done' }), impl({ status: 'in_progress', phase: 'clarify' })])), 'allow');
 });
 
-test('implementation: the plan and «controllo e pubblicazione» are the user\'s; the simulated first use is Claude\'s (3.5.1, 3.6.0)', () => {
+test('implementation: the plan and publishing are the user\'s; the simulated first use is Claude\'s (3.5.1, 3.6.0)', () => {
   const { loadLoops } = require('../lib/plan');
   const phases = loadLoops().types.implementation.phases;
   const phase = (id) => phases.find((p) => p.id === id);
@@ -314,7 +316,7 @@ test('plans written before 3.6.0 stay valid: done stages that ended at first use
   expectDecision(writePlan(p, planOf([{ ...old, name: 'Renamed' }, oldSkipped, impl({ status: 'in_progress', phase: 'build' })])), 'ask', /done and would be changed/);
 });
 
-test('a running stage that skipped the merge before 3.6.0 drops the skip and goes on to «controllo e pubblicazione»; a new skip is refused (3.6.0, review round 1)', () => {
+test('a running stage that skipped the merge before 3.6.0 drops the skip and goes on to publishing; a new skip is refused (3.6.0, review round 1)', () => {
   const skipped = [{ id: 'integrate', reason: 'no merge' }];
   const p = setup(planOf([impl({ status: 'in_progress', phase: 'first_use', skipped })]));
   // kept, the old skip would draw the user's check as «skipped» in the panel: it must go
@@ -328,6 +330,21 @@ test('the first use is skipped only with a reason (3.9.0)', () => {
   const p = setup(planOf([impl({ status: 'in_progress', phase: 'review' })]));
   expectDecision(writePlan(p, planOf([impl({ status: 'in_progress', phase: 'integrate' })])), 'deny', /optional phase "first_use"/);
   expectDecision(writePlan(p, planOf([impl({ status: 'in_progress', phase: 'integrate', skipped: [{ id: 'first_use', reason: 'only documents: nothing to use' }] })])), 'allow');
+});
+
+test('a broken plan of the new format is mended by hand, with its fields right; one of the old format keeps its rules', () => {
+  const p = setup();
+  write(p.file, '{ not json');
+  const mended = { version: 4, project: 'P', stages: [{ id: 'a', name: 'A', type: 'quick_task', status: 'todo' }] };
+  assert.equal(decision(writePlan(p, mended)).kind, 'deny', 'nothing says this project is in the new format');
+  write(path.join(p.dir, 'blueprint', 'project', 'context.json'), '{}');
+  write(path.join(p.dir, 'blueprint', 'stages', '01-a', 'stage.json'), '{"id":"a","goal":"x"}');
+  write(path.join(p.dir, 'blueprint', 'stages', 'removed', 'old', 'stage.json'), '{"id":"old","removed":{"name":"Old"}}');
+  assert.equal(decision(writePlan(p, mended)).kind, 'allow');
+  assert.equal(decision(writePlan(p, { ...mended, stages: [{ id: 'a', name: 'A', type: 'boat', status: 'todo' }] })).kind, 'deny');
+  for (const bad of [{ version: 4 }, [], { ...mended, stages: [{ id: 'a' }] }, { ...mended, stages: [{ ...mended.stages[0], status: 'in_progress', phase: 'build' }] }]) assert.equal(decision(writePlan(p, bad)).kind, 'deny', JSON.stringify(bad));
+  write(path.join(p.dir, 'blueprint', 'stages', '02-b', 'stage.json'), '{"id":"b","goal":"x"}');
+  assert.match(decision(writePlan(p, mended)).reason, /«b» has its folder/);
 });
 
 test('a broken done stage on disk is still refused at the next write (review round 1)', () => {

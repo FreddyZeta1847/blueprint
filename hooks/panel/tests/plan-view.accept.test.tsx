@@ -1,13 +1,12 @@
 /*
- * Acceptance tests of the Piano view (Tasks A1–A3 of the panel plan), written by the mother
- * before the child «vista-piano» starts: the child makes them pass and does not edit them.
- * Contract of element keys: Button `stage:<id>` per stage row; a Box wrapping each Svg (Svg takes no key): `bar:<id>`, `rail:<id>`,
- * `pill:turn:<id>`; Input `note:<id>`. The open stage's phase is also a Text line
- * («Fase: …»), so it reads on every surface. Checked on the terminal and the desktop.
- * The «N figlie» pill needs the sessions part too: it is in integration.accept.test.tsx.
+ * Tests of the Piano view as a whole: the running stage open at the top in its frame, the others in
+ * order under their heading, what a press opens, the phases ◀ ▶, the notes, the legend.
+ * Keys: Button `stage:<id>` per stage; a Box around each Svg (Svg takes no key): `bar:<id>`,
+ * `rail:<id>`, `pill:turn:<id>`; Input `note:<id>`. What each phase says is in the tests of its view.
+ * Run: claude plugin test .   (from the repository root)
  */
 import { expect, test } from 'claude-code/testing'
-import { engine, MAIN, PANE, planJson, LONG_NAME, defaultFiles } from './harness'
+import { engine, holding, LONG_NAME, MAIN, NOTES, openPane, PANE, planJson, project, twoParts, withStage } from './harness'
 
 const SURFACES = ['terminal', 'desktop'] as const
 
@@ -17,14 +16,13 @@ async function open($: any, on: any, world: Parameters<typeof engine>[1] = {}) {
   return seen
 }
 
-test('A1: one row per stage, its number and name alone: the bar says the state', async ($, on) => {
+test('one row per stage, its number and name alone: the bar says the state', async ($, on) => {
   await open($, on)
   for (const surface of SURFACES) {
     const ui = await $.ui.mount(PANE(surface))
     for (const id of ['repo', 'db', 'fb', 'sec', 'end']) expect(await ui.find({ key: `stage:${id}` })).toBeDefined()
     expect((await ui.find({ key: 'stage:repo' }))?.text).toBe('1. Repository e struttura')
-    expect((await ui.find({ key: 'stage:fb' }))?.text).toMatch(/^3\. Frontend e backend/)
-    expect((await ui.find({ key: 'stage:sec' }))?.text).toBe('4. Controllo di sicurezza')
+    expect((await ui.find({ key: 'stage:fb' }))?.text).toBe('3. Frontend e backend in parallelo')
     expect(await ui.find({ text: /\bfatta\b/ })).toBeUndefined()
     if (surface === 'desktop') {
       expect(JSON.stringify(await ui.find({ key: 'bar:repo' }))).toContain('<path') // ticked circle
@@ -34,266 +32,92 @@ test('A1: one row per stage, its number and name alone: the bar says the state',
   }
 })
 
-test('A1: the deadline pill on «Chiusura»; no «tocca a te» while nothing waits', async ($, on) => {
-  await open($, on)
+test('the running stage is at the top, open; the others follow in the plan\'s order, the finished ones too', async ($, on) => {
+  const { ui, has } = await openPane($, on)
+  const rows = (await ui.findAll({ type: 'Button' })).map((b: any) => b.key).filter((k: string) => k?.startsWith('stage:'))
+  expect(rows).toEqual(['stage:fb', 'stage:repo', 'stage:db', 'stage:sec', 'stage:end'])
+  expect(await has(/^Le altre tappe$/, /^2 di 5 finite$/, /^attività breve · da fare$/)).toEqual([true, true, true])
+  await ui.unmount()
+})
+
+test('several stages running: all at the top, the first one open', async ($, on) => {
+  const p = project()
+  p.plan!.stages[3] = { ...p.plan!.stages[3]!, status: 'in_progress', phase: 'do' }
+  const { ui, has } = await openPane($, on, holding(JSON.stringify(p)))
+  expect(await ui.find({ key: 'phase-next:fb' })).toBeDefined()
+  expect(await ui.find({ key: 'phase-next:sec' })).toBeUndefined()
+  expect(await has(/^attività breve · fase 1 di 3: fare$/)).toEqual([true])
+  await ui.unmount()
+})
+
+test('a plan done to the end is one list, with nothing at the top', async ($, on) => {
+  const p = project()
+  for (const s of p.plan!.stages) s.status = 'done'
+  const { ui, has } = await openPane($, on, holding(JSON.stringify(p)))
+  expect(await has(/^Le tappe$/, /^5 di 5 finite$/, /^Le altre tappe$/)).toEqual([true, true, false])
+  await ui.unmount()
+})
+
+test('the deadline pill on «Chiusura»; no «tocca a te» while nothing waits', async ($, on) => {
+  const { ui, has } = await openPane($, on)
+  expect(await has(/^\[entro 20 nov\]$/, /tocca a te/)).toEqual([true, false])
+  await ui.unmount()
+})
+
+test('a very long stage name is cut with «…» on one row; open, it is whole', async ($, on) => {
+  await open($, on, holding(planJson({ longName: true })))
   for (const surface of SURFACES) {
     const ui = await $.ui.mount(PANE(surface))
-    if (surface === 'desktop') expect(String((await ui.find({ key: 'stage:end' }))?.text) + JSON.stringify(await ui.findAll({ type: 'Svg' }))).toMatch(/20 nov|2026-11-20/)
-    else expect(await ui.find({ text: /20 nov|2026-11-20/ })).toBeDefined()
-    expect(await ui.find({ key: 'pill:turn:fb' })).toBeUndefined()
-    expect(await ui.find({ text: /tocca a te/ })).toBeUndefined()
+    expect((await ui.find({ key: 'stage:sec' }))?.text).toMatch(/^4\. Una tappa.*…$/)
+    await ui.press({ key: 'stage:sec' })
+    expect((await ui.find({ key: 'stage:sec' }))?.text).toBe(`4. ${LONG_NAME}`)
+    await ui.press({ key: 'stage:sec' })
     await ui.unmount()
   }
 })
 
-test('A1: a very long stage name is cut with «…» on one row', async ($, on) => {
-  await open($, on, { files: { ...defaultFiles(), 'blueprint/plan.json': planJson({ longName: true }) } })
-  for (const surface of SURFACES) {
-    const ui = await $.ui.mount(PANE(surface))
-    const row = await ui.find({ key: 'stage:sec' })
-    expect(row?.text).toContain('…')
-    expect(row?.text.includes(LONG_NAME)).toBe(false)
-    await ui.unmount()
+test('a press opens a stage and another one shuts it, the running one too', async ($, on) => {
+  const { ui } = await openPane($, on, {}, 'desktop')
+  for (const [id, isOpenNow] of [['repo', false], ['fb', true]] as const) {
+    for (const wanted of [isOpenNow, !isOpenNow, isOpenNow]) {
+      expect((await ui.find({ key: `phase-next:${id}` })) !== undefined).toBe(wanted)
+      await ui.press({ key: `stage:${id}` })
+    }
+    await ui.press({ key: `stage:${id}` })
   }
-})
-
-test('A2: the current stage starts open; a press toggles a stage', async ($, on) => {
-  await open($, on)
-  for (const surface of SURFACES) {
-    const ui = await $.ui.mount(PANE(surface))
-    expect(await ui.find({ text: /costruzione/ })).toBeDefined()
-    expect(await ui.find({ text: /^Contenuto$/ })).toBeUndefined() // the topics belong to the plan phase
-    await ui.press({ key: 'phase-prev:fb' })
-    expect(await ui.find({ text: /^Contenuto$/ })).toBeDefined()
-    expect(await ui.find({ text: /Area clienti/ })).toBeDefined()
-    await ui.press({ key: 'phase-next:fb' })
-    if (surface === 'desktop') expect(await ui.find({ key: 'rail:fb' })).toBeDefined()
-    expect(await ui.find({ key: 'phase-next:repo' })).toBeUndefined()
-    await ui.press({ key: 'stage:repo' })
-    expect(await ui.find({ key: 'phase-next:repo' })).toBeDefined()
-    await ui.press({ key: 'stage:repo' })
-    expect(await ui.find({ key: 'phase-next:repo' })).toBeUndefined()
-    await ui.unmount()
-  }
-})
-
-test('A2: an open implementation stage shows notes, the decisions it wrote (3.8.0) and no «Come»', async ($, on) => {
-  await open($, on)
-  const ui = await $.ui.mount(PANE('terminal'))
-  expect(await ui.find({ text: /^Dove sono scritte$/ })).toBeDefined() // 3.8.0: every stage shows the decisions it wrote
-  expect(await ui.find({ text: /^Grafica: direzione «salone.*▸$/ })).toBeDefined()
-  expect(await ui.find({ text: /^Come$/ })).toBeUndefined()
-  expect(await ui.find({ text: /madre \+ 2 figlie/ })).toBeUndefined()
-  expect(await ui.find({ text: /Provarlo anche sul telefono/ })).toBeDefined()
   await ui.unmount()
 })
 
-test('A2: a discussion stage lists the files holding its decisions; a press opens the page there', async ($, on) => {
-  const block = '---\ntitle: Il database\n---\n### db-engine — Quale database usa il sito?\n- **Scelta:** SQLite\n- **Stage:** db\n'
-  const other = '### porte — Quali porte?\n- **Scelta:** 3001\n- **Stage:** fb\n'
-  const seen = await open($, on, { files: { ...defaultFiles(), 'blueprint/decisions.md': undefined, 'blueprint/decisions/foundations/DB/DB.md': block, 'blueprint/decisions/contracts/API.md': other } })
-  const ui = await $.ui.mount(PANE('terminal'))
-  await ui.press({ key: 'stage:db' })
-  expect((await ui.find({ key: 'decfile:db:0' }))?.text).toBe('Il database')
-  expect(await ui.find({ text: /^DB\.md$/ })).toBeDefined()
-  expect(await ui.find({ key: 'decfile:db:1' })).toBeUndefined() // the other file holds another stage's decision
-  await ui.press({ key: 'decfile:db:0' })
-  expect(seen.runs[0]!.slice(2)).toEqual([MAIN, '--at=decisions/foundations/DB/DB.md'])
+test('a phase that waits for the user: amber, «tocca a te» on the phase and, shut, on the row', async ($, on) => {
+  const { ui, has } = await openPane($, on, holding(planJson({ phase: 'integrate' })))
+  expect(await has(/^pubblicazione · tocca a te$/)).toEqual([true])
+  expect(await ui.find({ key: 'pill:turn:fb' })).toBeUndefined() // open, the phase and the box say it
+  await ui.press({ key: 'stage:fb' })
+  expect(await ui.find({ key: 'pill:turn:fb' })).toBeDefined()
   await ui.unmount()
 })
 
-test('A2: a discussion stage with no decision yet says where they will go', async ($, on) => {
-  await open($, on)
-  const ui = await $.ui.mount(PANE('terminal'))
-  await ui.press({ key: 'stage:db' })
-  expect(await ui.find({ text: /nessuna ancora: le decisioni andranno in blueprint\/decisions\.md/ })).toBeDefined()
-  await ui.unmount()
-})
-
-test('A2: stopped at a phase that needs the user — «… · ferma» and «tocca a te»', async ($, on) => {
-  await open($, on, { files: { ...defaultFiles(), 'blueprint/plan.json': planJson({ phase: 'integrate' }) } })
-  for (const surface of SURFACES) {
-    const ui = await $.ui.mount(PANE(surface))
-    expect(await ui.find({ text: /controllo e pubblicazione · ferma/ })).toBeDefined()
-    expect(await ui.find({ key: 'phase-next:fb' })).toBeDefined()
-    if (surface === 'desktop') expect(JSON.stringify(await ui.find({ key: 'pill:turn:fb' }))).toContain('tocca a te')
-    else expect(await ui.find({ text: /tocca a te/ })).toBeDefined()
-    await ui.unmount()
-  }
-})
-
-test('A2: no card, no decisions, no notes — no summary line, no decisions heading, «Note» stays', async ($, on) => {
-  await open($, on, { files: { ...defaultFiles(), 'blueprint/context.md': undefined, 'blueprint/decisions.md': undefined, 'blueprint/notes.json': undefined } })
-  const ui = await $.ui.mount(PANE('terminal'))
-  expect(await ui.find({ text: /^Dove sono scritte$/ })).toBeUndefined()
-  expect(await ui.find({ text: /ritmo|calma|Progetto ·/ })).toBeUndefined()
-  expect(await ui.find({ text: /costruzione · in corso/ })).toBeDefined()
-  expect(await ui.find({ text: /^Note$/ })).toBeDefined()
-  await ui.unmount()
-})
-
-test('A2: English labels when the language setting is English', async ($, on) => {
-  await open($, on, { language: 'en' })
-  const ui = await $.ui.mount(PANE('terminal'))
-  await ui.press({ key: 'phase-prev:fb' }) // the topics are in the plan phase
-  expect(await ui.find({ text: /^Content$/ })).toBeDefined()
-  expect(await ui.find({ text: /^plan · done$/ })).toBeDefined()
-  expect(await ui.find({ text: /^Contenuto$/ })).toBeUndefined()
-  await ui.unmount()
-})
-
-test('A3: a note typed in the open stage is saved and shown at once', async ($, on) => {
-  const seen = await open($, on)
-  const ui = await $.ui.mount(PANE('desktop'))
-  await ui.input({ key: 'note:fb', text: 'Controllare il login sul telefono' })
-  const write = seen.writes.filter(w => w.path === `${MAIN}/blueprint/notes.json`).pop()
-  expect(write).toBeDefined()
-  const notes = JSON.parse(write!.text).notes
-  expect(notes).toContainEqual({ stage: 'fb', text: 'Controllare il login sul telefono', read: false })
-  expect(notes).toContainEqual({ stage: 'fb', text: 'Provarlo anche sul telefono', read: false })
-  expect(seen.toasts).toContain('nota salvata')
-  expect(await ui.find({ text: /Controllare il login sul telefono/ })).toBeDefined()
-  await ui.input({ key: 'note:fb', text: '   ' })
-  expect(seen.writes.filter(w => w.path === `${MAIN}/blueprint/notes.json`).length).toBe(1)
-  await ui.unmount()
-})
-
-const savedNotes = (seen: { writes: { path: string; text: string }[] }) =>
-  JSON.parse(seen.writes.filter(w => w.path === `${MAIN}/blueprint/notes.json`).pop()!.text).notes
-
-test('A3: ✎ turns a note into a field holding its text; Enter saves it, unread again', async ($, on) => {
-  const seen = await open($, on)
-  for (const surface of SURFACES) {
-    const ui = await $.ui.mount(PANE(surface))
-    await ui.press({ key: 'note-edit:fb:0' })
-    expect((await ui.find({ key: 'note-text:fb:0' }))?.props?.value).toBe(surface === 'terminal' ? 'Provarlo anche sul telefono' : 'Provarlo su telefono e tablet')
-    await ui.input({ key: 'note-text:fb:0', text: surface === 'terminal' ? 'Provarlo su telefono e tablet' : 'Provarlo sul tablet' })
-    expect(await ui.find({ key: 'note-text:fb:0' })).toBeUndefined()
-    expect(savedNotes(seen)).toEqual([{ stage: 'fb', text: surface === 'terminal' ? 'Provarlo su telefono e tablet' : 'Provarlo sul tablet', read: false }])
-    expect(seen.toasts).toContain('nota modificata')
-    await ui.unmount()
-  }
-  expect(await (await $.ui.mount(PANE('terminal'))).find({ text: /• Provarlo sul tablet/ })).toBeDefined()
-})
-
-test('A3: ✕ deletes a note at once; nothing is written when the note changed meanwhile', async ($, on) => {
-  const seen = await open($, on)
-  const ui = await $.ui.mount(PANE('terminal'))
-  seen.files['blueprint/notes.json'] = JSON.stringify({ notes: [{ stage: 'fb', text: 'Un altro testo', read: true }] })
-  await ui.press({ key: 'note-del:fb:0' }) // the panel still shows «Provarlo anche sul telefono»
-  expect(seen.writes.filter(w => w.path.endsWith('notes.json'))).toEqual([])
-  expect(seen.toasts).toContain('la nota è cambiata nel frattempo: niente è stato toccato')
-  await seen.clock.advance(5000)
-  await ui.press({ key: 'note-del:fb:0' })
-  expect(savedNotes(seen)).toEqual([])
-  expect(seen.toasts).toContain('nota cancellata')
-  expect(await ui.find({ text: /Un altro testo/ })).toBeUndefined()
-  await ui.unmount()
-})
-
-test('A3: without notes.json the first note creates it', async ($, on) => {
-  const seen = await open($, on, { files: { ...defaultFiles(), 'blueprint/notes.json': undefined } })
-  const ui = await $.ui.mount(PANE('terminal'))
-  await ui.input({ key: 'note:fb', text: 'Prima nota' })
-  const write = seen.writes.filter(w => w.path === `${MAIN}/blueprint/notes.json`).pop()
-  expect(JSON.parse(write!.text)).toEqual({ notes: [{ stage: 'fb', text: 'Prima nota', read: false }] })
-  await ui.unmount()
-})
-
-test('every stage shows its phases when opened — done, current and to do', async ($, on) => {
-  await open($, on)
-  const desktop = await $.ui.mount(PANE('desktop'))
-  for (const id of ['repo', 'sec']) await desktop.press({ key: `stage:${id}` })
-  for (const id of ['repo', 'fb', 'sec']) expect(await desktop.find({ key: `rail:${id}` })).toBeDefined()
-  expect(JSON.stringify(await desktop.find({ key: 'rail:repo' }))).toContain('tappa completata')
-  expect(JSON.stringify(await desktop.find({ key: 'rail:sec' }))).toContain('da fare')
-  await desktop.unmount()
-  const terminal = await $.ui.mount(PANE('terminal')) // the open stages are shared with the desktop: «sec» is open here too
-  expect(await terminal.find({ text: /^Fasi$/ })).toBeDefined()
-  expect(await terminal.find({ text: /○ resoconto/ })).toBeDefined() // the quick task's last phase, still to do
-  await terminal.unmount()
-})
-
-test('the arrows under the rail move the view between the phases, without touching the plan', async ($, on) => {
+test('◀ ▶ move the view between the phases, never past the ends, without touching the plan', async ($, on) => {
   const seen = await open($, on)
   for (const surface of SURFACES) {
     const ui = await $.ui.mount(PANE(surface))
     expect(await ui.find({ text: /^costruzione · in corso$/ })).toBeDefined() // starts on the running phase
     await ui.press({ key: 'phase-prev:fb' })
     expect(await ui.find({ text: /^piano · fatta$/ })).toBeDefined()
-    expect(await ui.find({ text: /^Il piano di costruzione\.$/ })).toBeUndefined() // a sentence that says nothing new is gone
     if (surface === 'desktop') expect(JSON.stringify(await ui.find({ key: 'rail:fb' }))).toContain('stroke-dasharray') // the ring on the dot looked at
-    for (let i = 0; i < 9; i++) await ui.press({ key: 'phase-next:fb' }) // past the last phase it stays there
-    expect(await ui.find({ text: /^controllo e pubblicazione · da fare$/ })).toBeDefined()
+    for (let i = 0; i < 9; i++) await ui.press({ key: 'phase-next:fb' })
+    expect(await ui.find({ text: /^pubblicazione · da fare$/ })).toBeDefined()
     for (let i = 0; i < 9; i++) await ui.press({ key: 'phase-prev:fb' })
     expect(await ui.find({ text: /^piano · fatta$/ })).toBeDefined() // the context phase is not there
     await ui.press({ key: 'phase-next:fb' }) // back to «costruzione» for the next surface
     await ui.unmount()
   }
-  expect(seen.writes.filter(w => w.path.endsWith('plan.json'))).toEqual([])
-})
-
-test('the content follows the phase looked at: topics, plan, steps, tests, review, done-when in first use; the notes always', async ($, on) => {
-  const plain = '# Piano\n\n## Area admin\n- [x] 1. Corsi.\n- Test: un corso chiuso non si prenota.\n- Finita quando: la reception crea un corso.\n\n## Area clienti\n- [ ] 1. Calendario.\n'
-  const seen = await open($, on, { files: { ...defaultFiles(), 'blueprint/plans/fb.md': plain } })
-  const ui = await $.ui.mount(PANE('terminal'))
-  const has = async (re: RegExp) => (await ui.find({ text: re })) !== undefined
-  const go = async (key: string, times: number) => { for (let i = 0; i < times; i++) await ui.press({ key: `${key}:fb` }) }
-  // costruzione: the steps with their ticks
-  expect([await has(/^Passi$/), await has(/^│ ✓ 1\. Corsi\.$/), await has(/^Contenuto$/), await has(/Provarlo anche sul telefono/)]).toEqual([true, true, false, true])
-  await go('phase-prev', 1) // piano: the topics, then the same steps as a plan, unticked, and the file to copy
-  expect([await has(/^Contenuto$/), await has(/^Piano spiegato$/), await has(/^│ ○ 1\. Corsi\.$/), await has(/^Passi$/)]).toEqual([true, true, true, false])
-  await ui.press({ key: 'plan-file:fb' })
-  expect(seen.copies).toContain(`${MAIN}/blueprint/plans/fb.md`)
-  await go('phase-next', 2) // test: the «Test:» lines
-  expect([await has(/^Test$/), await has(/un corso chiuso non si prenota/), await has(/la reception crea un corso/)]).toEqual([true, true, false])
-  await go('phase-next', 1) // revisione, not started yet: a line saying so, no «Finita quando:» lines
-  expect([await has(/^La revisione non è ancora partita/), await has(/^Finita quando$/), await has(/la reception crea un corso/)]).toEqual([true, false, false])
-  await go('phase-next', 1) // prova primo utente: the «Finita quando:» lines, and the notes
-  expect([await has(/^Passi$/), await has(/^Test$/), await has(/^Finita quando$/), await has(/la reception crea un corso/), await has(/Provarlo anche sul telefono/)])
-    .toEqual([false, false, true, true, true])
-  await ui.unmount()
-})
-
-test('a discussion: the topics in every phase, the decision files only in decision and recap', async ($, on) => {
-  await open($, on)
-  const ui = await $.ui.mount(PANE('terminal'))
-  await ui.press({ key: 'stage:db' }) // done: it opens on its last phase, the recap
-  expect(await ui.find({ text: /^nessuna ancora/ })).toBeDefined()
-  expect(await ui.find({ text: /^Tabelle e campi$/ })).toBeDefined()
-  await ui.press({ key: 'phase-prev:db' }); await ui.press({ key: 'phase-prev:db' }); await ui.press({ key: 'phase-prev:db' }) // proposta
-  expect(await ui.find({ text: /^nessuna ancora/ })).toBeUndefined()
-  expect(await ui.find({ text: /^Tabelle e campi$/ })).toBeDefined()
-  await ui.unmount()
-})
-
-test('a finished implementation stage opens on its last phase, with its topics', async ($, on) => {
-  const done = JSON.parse(planJson())
-  done.stages[2] = { ...done.stages[2], status: 'done', phase: 'integrate', topics: [{ name: 'Area admin', done: true }, { name: 'Area clienti', done: true }] }
-  done.stages[3].status = 'in_progress'
-  await open($, on, { files: { ...defaultFiles(), 'blueprint/plan.json': JSON.stringify(done) } })
-  const ui = await $.ui.mount(PANE('terminal'))
-  await ui.press({ key: 'stage:fb' })
-  expect(await ui.find({ text: /^controllo e pubblicazione · fatta$/ })).toBeDefined()
-  expect(await ui.find({ text: /^Area clienti$/ })).toBeDefined()
-  await ui.unmount()
-})
-
-test('a note is changed only if it is still the same note of the same stage', async ($, on) => {
-  const notes = JSON.stringify({ notes: [{ stage: 'fb', text: 'Uguale', read: false }] })
-  const seen = await open($, on, { files: { ...defaultFiles(), 'blueprint/notes.json': notes } })
-  const ui = await $.ui.mount(PANE('terminal'))
-  seen.files['blueprint/notes.json'] = JSON.stringify({ notes: [{ stage: 'db', text: 'Uguale', read: false }] }) // same text, another stage
-  await ui.press({ key: 'note-del:fb:0' })
-  expect(seen.writes.filter(w => w.path.endsWith('notes.json'))).toEqual([])
-  await ui.unmount()
+  expect(seen.writes).toEqual([])
 })
 
 test('when the stage moves to another phase, the view goes back to the running one', async ($, on) => {
-  const seen = await open($, on)
-  const ui = await $.ui.mount(PANE('terminal'))
+  const { seen, ui } = await openPane($, on)
   await ui.press({ key: 'phase-prev:fb' })
-  expect(await ui.find({ text: /^piano · fatta$/ })).toBeDefined()
   await ui.unmount()
   seen.files['blueprint/plan.json'] = planJson({ phase: 'test' })
   await seen.clock.advance(5000) // the next refresh reads the plan again
@@ -302,45 +126,126 @@ test('when the stage moves to another phase, the view goes back to the running o
   await again.unmount()
 })
 
-test('a stage without topics still has content: a line saying what its type is for', async ($, on) => {
-  await open($, on)
-  const ui = await $.ui.mount(PANE('terminal'))
-  await ui.press({ key: 'stage:sec' }) // a quick task with no topics
-  expect(await ui.find({ text: /^Nessun elenco: la tappa è un lavoro unico\.$/ })).toBeDefined()
-  expect(await ui.find({ text: /^attività breve$/ })).toBeDefined() // the type, without the sentence repeated in every stage
+test('a finished stage opens on the last phase it did', async ($, on) => {
+  const { ui, has } = await openPane($, on)
+  await ui.press({ key: 'stage:repo' })
+  expect(await has(/^resoconto · fatta$/)).toEqual([true])
   await ui.unmount()
 })
 
-test('Legenda: the third tab lists every stage type with its phases, and explains Sessioni', async ($, on) => {
+test('a stage to do says what it is for; one that says nothing, that it is one job', async ($, on) => {
+  const p = project()
+  p.stages.end = { goal: 'Il sito è online.', topics: [{ name: 'Dominio', text: 'Il nome del sito.' }] }
+  const { ui, has } = await openPane($, on, holding(JSON.stringify(p)))
+  await ui.press({ key: 'stage:end' })
+  expect(await has(/^Il sito è online\.$/, /^Di che cosa si tratta$/, /^Dominio$/, /^Il nome del sito\.$/)).toEqual([true, true, true, true])
+  await ui.press({ key: 'stage:sec' })
+  expect(await has(/^Nessun elenco: è un lavoro unico\.$/)).toEqual([true])
+  await ui.unmount()
+})
+
+test('a stage of a type the plugin does not know still opens', async ($, on) => {
+  const { ui, has } = await openPane($, on, holding(withStage({ type: 'workshop', phase: 'warmup' }, { goal: 'Un pomeriggio insieme.' })))
+  expect(await has(/^Un pomeriggio insieme\.$/, /^Note$/)).toEqual([true, true])
+  await ui.unmount()
+})
+
+test('files that cannot be read: a line says which, or why, and the last good plan stays', async ($, on) => {
+  const { seen, ui, has } = await openPane($, on)
+  seen.files['blueprint/plan.json'] = JSON.stringify({ ...project('test'), broken: ['stages/db.json'] })
+  await seen.clock.advance(5000)
+  expect(await has(/^Questi file non si leggono, il resto è aggiornato: stages\/db\.json$/, /^test · in corso$/)).toEqual([true, true])
+  seen.files['blueprint/plan.json'] = '{ "plan": {'
+  await seen.clock.advance(5000)
+  expect(await has(/^I dati del progetto non si leggono in questo momento \(plan\.json cannot be read\)/, /^test · in corso$/)).toEqual([true, true])
+  seen.files['blueprint/plan.json'] = planJson({ phase: 'review' })
+  await seen.clock.advance(5000)
+  expect(await has(/non si leggono/, /^revisione · in corso$/)).toEqual([false, true])
+  await ui.unmount()
+})
+
+test('English labels when the language setting is English', async ($, on) => {
+  const { ui, has } = await openPane($, on, { language: 'en' })
+  await ui.press({ key: 'phase-prev:fb' })
+  expect(await has(/^plan · done$/, /^Notes$/, /^implementation$/, /^Note$/)).toEqual([true, true, true, false])
+  await ui.unmount()
+})
+
+const saved = (seen: { writes: { path: string; text: string }[] }) => seen.writes.filter(w => w.path === `${MAIN}/blueprint/project/notes.json`)
+const savedNotes = (seen: Parameters<typeof saved>[0]) => JSON.parse(saved(seen).pop()!.text).notes
+
+test('a note typed in the open stage is saved and shown at once; an empty one is not', async ($, on) => {
+  const { seen, ui, has } = await openPane($, on, {}, 'desktop')
+  await ui.input({ key: 'note:fb', text: 'Controllare il login sul telefono' })
+  expect(savedNotes(seen)).toEqual([...JSON.parse(NOTES).notes, { stage: 'fb', text: 'Controllare il login sul telefono', read: false }])
+  expect(seen.toasts).toContain('nota salvata')
+  expect(await has(/Controllare il login sul telefono/)).toEqual([true])
+  await ui.input({ key: 'note:fb', text: '   ' })
+  expect(saved(seen).length).toBe(1)
+  await ui.unmount()
+})
+
+test('✎ turns a note into a field holding its text; Enter saves it, unread again', async ($, on) => {
+  const { seen, ui, has } = await openPane($, on)
+  await ui.press({ key: 'note-edit:fb:0' })
+  expect((await ui.find({ key: 'note-text:fb:0' }))?.props?.value).toBe('Provarlo anche sul telefono')
+  await ui.input({ key: 'note-text:fb:0', text: 'Provarlo su telefono e tablet' })
+  expect(await ui.find({ key: 'note-text:fb:0' })).toBeUndefined()
+  expect(savedNotes(seen)).toEqual([{ stage: 'fb', text: 'Provarlo su telefono e tablet', read: false }])
+  expect(seen.toasts).toContain('nota modificata')
+  expect(await has(/• Provarlo su telefono e tablet/)).toEqual([true])
+  await ui.unmount()
+})
+
+test('✕ deletes a note at once; nothing is written when the note, or its stage, changed meanwhile', async ($, on) => {
+  const { seen, ui, has } = await openPane($, on)
+  // each time the panel still shows the note as it was before the file changed
+  for (const other of [{ stage: 'fb', text: 'Un altro testo' }, { stage: 'db', text: 'Un altro testo' }]) {
+    seen.files['blueprint/project/notes.json'] = JSON.stringify({ notes: [{ ...other, read: true }] })
+    await ui.press({ key: 'note-del:fb:0' })
+  }
+  expect(saved(seen)).toEqual([])
+  expect(seen.toasts).toContain('la nota è cambiata nel frattempo: niente è stato toccato')
+  seen.files['blueprint/project/notes.json'] = NOTES
+  await seen.clock.advance(5000)
+  await ui.press({ key: 'note-del:fb:0' })
+  expect(savedNotes(seen)).toEqual([])
+  expect(await has(/Provarlo anche/)).toEqual([false])
+  await ui.unmount()
+})
+
+test('without notes.json the first note creates it', async ($, on) => {
+  const { seen, ui } = await openPane($, on, { files: { 'blueprint/project/notes.json': undefined } })
+  await ui.input({ key: 'note:fb', text: 'Prima nota' })
+  expect(savedNotes(seen)).toEqual([{ stage: 'fb', text: 'Prima nota', read: false }])
+  await ui.unmount()
+})
+
+test('each phase says its own thing, the notes are always there', async ($, on) => {
+  const { ui, has } = await openPane($, on, holding(withStage({}, { parts: ['Area admin', 'Area clienti'] }, twoParts())))
+  const notes = /Provarlo anche sul telefono/
+  expect(await has(/^Avanzamento$/, notes)).toEqual([true, true])
+  await ui.press({ key: 'phase-prev:fb' })
+  expect(await has(/^Che cosa si costruisce$/, /^Avanzamento$/, notes)).toEqual([true, false, true])
+  for (const text of [/^Avanzamento$/, /^Il risultato compare qui appena finiscono\.$/, /^La revisione comincia dopo le prove\.$/, /^Che cosa controllerà Claude$/, /^Alla fine lo provi tu$/]) {
+    await ui.press({ key: 'phase-next:fb' })
+    expect(await has(text, notes)).toEqual([true, true])
+  }
+  await ui.unmount()
+})
+
+test('Legenda: every stage type with its phases, read from the loops, and how Sessioni works', async ($, on) => {
   await open($, on)
   for (const surface of SURFACES) {
     const ui = await $.ui.mount(PANE(surface))
     await ui.press({ key: 'tab:legenda' })
     expect(await ui.find({ text: /^Le tappe e le loro fasi$/ })).toBeDefined()
     for (const type of ['discussione', 'implementazione', 'consegna', 'attività breve']) expect(await ui.find({ text: new RegExp(`^${type} — `) })).toBeDefined()
-    expect(await ui.find({ text: /2\. scelta · tocca a te — / })).toBeDefined() // a phase that needs the user, read from loops.json
-    expect(await ui.find({ text: /2\. prova generale · facoltativa — / })).toBeDefined() // an optional one (in the test's loops it does not need the user)
-    expect(await ui.find({ text: /4\. rilettura — Claude ti rilegge domanda, scelta e l’opzione scartata più vicina/ })).toBeDefined()
+    expect(await ui.find({ text: /2\. scelta · tocca a te — / })).toBeDefined() // a phase that needs the user, read from the loops
+    expect(await ui.find({ text: /2\. prova generale · tocca a te · facoltativa — / })).toBeDefined() // an optional one
     expect(await ui.find({ text: /contesto —/ })).toBeUndefined() // Claude's own: the panel does not show it
     expect(await ui.find({ text: /Come funziona Sessioni/ })).toBeDefined()
-    expect(await ui.find({ text: /Le fasi si ripetono per ogni argomento/ })).toBeDefined()
     await ui.press({ key: 'tab:piano' })
     await ui.unmount()
   }
-})
-
-test('G: lines that repeat are gone — the card line, «serve a…», «Segni:»; done stages stay rows', async ($, on) => {
-  await open($, on)
-  const ui = await $.ui.mount(PANE('terminal'))
-  const has = async (re: RegExp) => (await ui.find({ text: re })) !== undefined
-  expect([await has(/difficoltà|ritmo/), await has(/[Ss]erve a /), await has(/^Segni:/)]).toEqual([false, false, false])
-  expect([await has(/Repository e struttura/), await has(/Database: scelte/)]).toEqual([true, true]) // the finished stages
-  await ui.unmount()
-})
-
-test('«controllo e pubblicazione»: under the rail, what the phase waits for (3.6.0)', async ($, on) => {
-  await open($, on, { files: { ...defaultFiles(), 'blueprint/plan.json': planJson({ phase: 'integrate' }) } })
-  const ui = await $.ui.mount(PANE('terminal'))
-  expect(await ui.find({ text: /^Lo provi tu; con «tutto ok, pubblica» si unisce e si pubblica\.$/ })).toBeDefined()
-  await ui.unmount()
 })

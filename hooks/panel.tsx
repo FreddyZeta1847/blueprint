@@ -2,7 +2,7 @@
  * Blueprint panel — the mod module listed under `modules` in hooks/hooks.json, next to
  * Blueprint's classic hooks. It opens a pane beside the chat with two views: Piano (the
  * plan's stages and phases) and Sessioni (the mother and child sessions of a parallel
- * stage). Decisions: blueprint/decisions.md of the Blueprint repository (stage «Costruzione»).
+ * stage). The project's data come from the plugin's own engine (panel/project.ts).
  *
  * - Child sessions (a linked worktree) show nothing: they only write their status file.
  * - Elsewhere: the command /blueprint-panel [piano|sessioni] opens and closes the pane; with
@@ -10,13 +10,15 @@
  *   «Blueprint · tappa N/M» or «Blueprint · tocca a te: tappa N».
  * - Under the tabs, «Read the files» makes and opens the reader's page (reader/).
  * - When it becomes the user's turn, one push notification (option notifyWhenWaiting).
+ * - Claude gets four tools on the project's data: read, save, move, tick (panel/tools.ts).
  */
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 import type { PanelView } from '../types'
 import type { Lang, PlanModel, SessionsSummary, ViewCtx } from './panel/types'
 import { findRepo } from './panel/repo'
-import { readPlan } from './panel/plan-data'
+import { loadProject } from './panel/project'
+import { planOf } from './panel/plan-data'
 import { langFrom, tr } from './panel/text'
 import { C } from './panel/marks'
 import { Header } from './panel/header'
@@ -28,6 +30,8 @@ import { sessionsSummary } from './panel/sessions-data'
 import { registerStatusWriter } from './panel/status-writer'
 import { registerTestRecorder } from './panel/checks'
 import { registerActivity } from './panel/activity'
+import { readFolds } from './panel/folds'
+import { offerTools, registerTools } from './panel/tools'
 
 const PANE = 'blueprint'
 const REFRESH_MS = 5000
@@ -40,21 +44,15 @@ const waiting = atom({ plugin: 'blueprint', key: 'waiting' } as const, false, { 
 let main: string | null = null
 let lang: Lang = 'en'
 let lastPlan: PlanModel | null = null
-let unreadable = false
+/** What the panel cannot read now: the line under the header. */
+let trouble = ''
 let summary: SessionsSummary = { kids: 0, blocked: [] }
 // What each surface shows now: its width, and the drawing as text (noted, below).
 type Drawn = { columns: number; text: string }
 const drawn = new Map<string, Drawn>()
 
+const reasonOf = (e: unknown) => String((e as any)?.message ?? e).split('\n')[0]!.slice(0, 160)
 const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '')
-
-// Why there is no plan, when there should be: shown under the «no plan» line (a diagnosis aid).
-let why = ''
-async function explain($: any, dir: string): Promise<string> {
-  const attempt = async (label: string, path: string) =>
-    $.fs.read(path).then(() => `${label} ok`, (e: unknown) => `${label}: ${String((e as any)?.message ?? e).slice(0, 120)}`)
-  return [`main=${dir}`, await attempt('plan', `${dir}/blueprint/plan.json`), await attempt('loops', `${$.plugin.root}/data/loops.json`)].join(' · ')
-}
 
 // The app starts spare sessions in ~/.claude/spares/… and moves them to the real folder later:
 // where the session works is asked again on every refresh, never taken from session.start alone.
@@ -73,22 +71,29 @@ async function locate($: any): Promise<boolean> {
 
 async function refresh($: any, options: any): Promise<void> {
   const moved = await locate($).catch(() => false)
+  await offerTools($, cwdSeen).catch(() => undefined) // a child session has them too: it ticks its part
   if (!main) return
-  // plan first (the summary needs the current stage's parts), then the plan again with the summary
-  const bare = await readPlan($, main).catch((e: unknown) => { why = `readPlan threw: ${String(e).slice(0, 160)}`; return null })
-  if (!bare && !why.startsWith('readPlan threw')) why = await explain($, main)
-  if (bare) why = ''
-  summary = await sessionsSummary($, main, bare ?? lastPlan).catch(() => summary)
-  const plan = bare && (await readPlan($, main, summary))
-  const hasPlanFile = await $.fs.exists(`${main}/blueprint/plan.json`).catch(() => false)
-  unreadable = !plan && hasPlanFile && !!lastPlan
-  if (plan) lastPlan = plan
-  else if (!hasPlanFile) lastPlan = null
+  await readAgain($, main)
   if (moved && lastPlan && options?.autoOpen !== false) openTries = 24
   await updateStatus($)
   await notifyIfYourTurn($, options)
   await tryAutoOpen($)
   if (await drawingChanged($, options)) void update($, tick, n => (n + 1) % 1_000_000)
+}
+
+/** The plan as the files say it now; while they cannot be read, the last good one stays, and a line says why. */
+async function readAgain($: any, dir: string): Promise<void> {
+  try {
+    const project = await loadProject($, dir)
+    const broken = project?.broken ?? []
+    trouble = broken.length > 0 ? tr(lang, 'filesUnreadable', { files: broken.join(', ') }) : ''
+    // the plan first (the summary needs the current stage's parts), then the plan again with the summary
+    summary = await sessionsSummary($, dir, planOf(project)).catch(() => summary)
+    const plan = planOf(project, summary)
+    if (plan || broken.length === 0) lastPlan = plan
+  } catch (e) {
+    trouble = tr(lang, 'dataUnreadable', { why: reasonOf(e) })
+  }
 }
 
 /**
@@ -147,6 +152,18 @@ function wantedView(args: string): PanelView | null {
 }
 
 /**
+ * An Svg inside a Box that keeps its room. At every redraw the desktop moves the images from the old
+ * drawing to the new one: for an instant the old one is without them, and if their room went too the
+ * view would be pushed up, again and again while the user scrolls. A Box is measured in cells: a row
+ * is 20 px, a column about 7.5. A wide bar keeps its height only, so it can shrink with the pane.
+ */
+function roomFor(el: any, props: any): any {
+  const { width, height } = props
+  const wide = width > 100
+  return el.Box({ height: height / 20, ...(wide ? {} : { width: width / 7.5, flexShrink: 0 }), children: el.Svg(props) })
+}
+
+/**
  * The elements a drawing uses, each noting its own props and text (handlers left out, nested elements
  * note themselves). Without `el` nothing is built: a Button built outside a drawing would leave its
  * handler in memory at every refresh.
@@ -155,9 +172,19 @@ function noted(notes: string[], el?: any): any {
   const own = (key: string, value: any) => key === 'children' ? [value].flat(9).filter(c => typeof c !== 'object') : value
   const tag = (name: string) => (props: any) => {
     notes.push(`${name} ${JSON.stringify(props, own)}`)
-    return el ? el[name](props) : null
+    // a stand-in, not null: the views leave out what is empty, and would note another drawing
+    return !el ? {} : name === 'Svg' ? roomFor(el, props) : el[name](props)
   }
-  return Object.fromEntries(['Box', 'Text', 'Svg', 'Button', 'Input'].map(name => [name, tag(name)]))
+  return Object.fromEntries(['Box', 'Text', 'Svg', 'Button', 'Input', 'Link'].map(name => [name, tag(name)]))
+}
+
+/** The open view; one that cannot be drawn says why, and the tabs stay: another view may work. */
+async function openView($: any, ctx: ViewCtx, plan: PlanModel, which: PanelView): Promise<any> {
+  try {
+    return which === 'sessioni' ? await renderSessionsView($, ctx, plan) : which === 'legenda' ? renderLegendView(ctx) : await renderPlanView($, ctx, plan)
+  } catch (e) {
+    return <ctx.el.Text wrap="wrap" color={C.amber}>{tr(lang, 'viewFailed', { why: reasonOf(e) })}</ctx.el.Text>
+  }
 }
 
 /** The whole pane: header, tabs and the open view. */
@@ -168,19 +195,19 @@ async function drawPane($: any, surface: string, el: any, columns: number, optio
     return (
       <Box flexDirection="column" gap={1}>
         <Text dimColor>{tr(lang, 'noPlan')}</Text>
-        {why ? <Text dimColor>{why}</Text> : null}
+        {trouble ? <Text wrap="wrap" color={C.amber}>{trouble}</Text> : null}
       </Box>
     )
   }
   const ctx: ViewCtx = {
-    el, lang, main, surface, columns,
+    el, lang, main, surface, columns, data: lastPlan.data, folds: await readFolds($),
     options: { notifyWhenWaiting: options?.notifyWhenWaiting === true },
   }
   const choose = (v: PanelView) => () => void update($, view, () => v)
   return (
     <Box flexDirection="column" gap={1}>
       {Header(ctx, lastPlan)}
-      {unreadable && <Text color={C.amber}>{tr(lang, 'planUnreadable')}</Text>}
+      {trouble ? <Text wrap="wrap" color={C.amber}>{trouble}</Text> : null}
       {/* a navigation bar: one frame holds both tabs, the open one is the filled button, the other is dim text */}
       <Box flexDirection="row" gap={1} borderStyle="round" borderColor={C.line} paddingX={1}>
         <Button key="tab:piano" hotkey="p" variant={current === 'piano' ? 'primary' : 'secondary'} dimColor={current !== 'piano'} onPress={choose('piano')}>{tr(lang, 'piano')}</Button>
@@ -188,9 +215,7 @@ async function drawPane($: any, surface: string, el: any, columns: number, optio
         <Button key="tab:legenda" hotkey="l" variant={current === 'legenda' ? 'primary' : 'secondary'} dimColor={current !== 'legenda'} onPress={choose('legenda')}>{tr(lang, 'legenda')}</Button>
       </Box>
       {ReaderButton($, ctx)}
-      {current === 'sessioni' ? await renderSessionsView($, ctx, lastPlan)
-        : current === 'legenda' ? await renderLegendView($, ctx)
-        : await renderPlanView($, ctx, lastPlan)}
+      {await openView($, ctx, lastPlan, current)}
     </Box>
   )
 }
@@ -199,6 +224,7 @@ export const register: Register = (on, options) => {
   registerStatusWriter(on)
   registerTestRecorder(on)
   registerActivity(on)
+  registerTools(on)
 
   on('session.start', async ($, e, next) => {
     const result = await next(e)

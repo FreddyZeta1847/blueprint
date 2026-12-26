@@ -57,15 +57,13 @@ test('with a folder, relative or not, with spaces and accents', async () => {
   assert.deepEqual((await run(['Città & prova'], path.dirname(dir))).opened, [pageOf(dir)]);
 });
 
-test('--at opens the page at a file, on a line, through a page that only goes there', async () => {
+test('--at opens one of the pages, through a page that only goes there', async () => {
   const dir = project();
-  const r = await run([dir, '--at=decisions/a b&"c"<x>.md:12'], ROOT);
+  const r = await run([dir, '--at=decision/a b&"c"<x>'], ROOT);
   const jump = path.join(pageDir(dir), 'go.html');
   assert.deepEqual([r.code, r.opened], [0, [jump]]);
-  const target = 'index.html#decisions%2Fa%20b%26%22c%22%3Cx%3E.md&amp;l=12';
+  const target = 'index.html#/decision/a%20b%26%22c%22%3Cx%3E';
   assert.deepEqual([...fs.readFileSync(jump, 'utf8').matchAll(/(?:url=|href=")([^"]*)"/g)].map((m) => m[1]), [target, target]);
-  await run([dir, '--at=decisions/x.md'], ROOT);
-  assert.ok(!fs.readFileSync(jump, 'utf8').includes('&amp;l='));
   assert.equal(isStale(dir), false, 'the place asked for is no part of the page');
   assert.equal((await run([dir], ROOT)).code, 0);
 });
@@ -196,7 +194,7 @@ test('the first installation that is really there', () => {
 function npmCopy() {
   const { dir: prefix } = makeProject({ vault: null });
   const pkg = path.join(prefix, 'node_modules', 'blueprint-reader');
-  for (const part of ['reader', 'hooks/lib', 'data', 'package.json']) fs.cpSync(path.join(ROOT, part), path.join(pkg, part), { recursive: true });
+  for (const part of ['reader', 'store', 'hooks/lib', 'data', 'package.json']) fs.cpSync(path.join(ROOT, part), path.join(pkg, part), { recursive: true });
   return path.join(pkg, 'reader', 'cli.js');
 }
 
@@ -226,7 +224,7 @@ test('a plugin\'s copy that breaks while loading: its own', () => {
 test('npm ships the reader and nothing else', () => {
   const [pack] = JSON.parse(execSync('npm pack --dry-run --json --ignore-scripts', { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
   const files = pack.files.map((f) => f.path);
-  for (const f of files) assert.match(f, /^(reader\/|hooks\/lib\/|data\/|package\.json$|README\.md$)/);
+  for (const f of files) assert.match(f, /^(reader\/|store\/|hooks\/lib\/|data\/|package\.json$|README\.md$)/);
   assert.ok(files.includes('reader/cli.js') && files.includes('reader/page/fonts/literata.woff2') && files.includes('data/loops.json'));
 });
 

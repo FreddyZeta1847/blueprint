@@ -1,7 +1,7 @@
 /*
  * Tests of the reader's first half (reader/project.js, reader/build.js): finding the project,
- * listing its Markdown files with readable names, and writing the page (one offline file in the
- * person's own folder, never in the project, whose embedded texts can never become code).
+ * listing the files its page is made from, and writing the page (one offline file
+ * in blueprint/reader/, out of git, whose embedded texts can never become code).
  *
  * Run: node --test hooks/tests/reader-build.test.js
  */
@@ -13,7 +13,7 @@ const { execFileSync } = require('child_process');
 const crypto = require('crypto');
 const vm = require('vm');
 const { makeProject, makeWorktree, write, read, cleanup } = require('./helpers');
-const { findProject, collect, langOf, markdownFiles } = require('../../reader/project');
+const { findProject, langOf, dataFiles } = require('../../reader/project');
 const { buildPage, fontCss } = require('../../reader/build');
 const { pageDir, readerDir, sourceMark } = require('../../reader/state');
 
@@ -40,8 +40,8 @@ test('findProject climbs from a subfolder', () => {
   assert.equal(findProject(dir), dir);
 });
 
-test('findProject: each of the four signs is enough, an empty blueprint/ is not', () => {
-  for (const sign of ['plan.json', 'context.md', 'decisions.md', 'decisions/x.md']) {
+test('findProject: each sign is enough, an empty blueprint/ is not', () => {
+  for (const sign of ['plan.json', 'project/context.json', 'project/behaviour.json', 'project/architecture.json', 'context.md', 'decisions.md', 'decisions/x.md']) {
     const { dir } = makeProject({ vault: null });
     write(path.join(dir, 'blueprint', sign), 'x');
     assert.equal(findProject(dir), dir, sign);
@@ -72,59 +72,6 @@ test('in a worktree without its own folder it finds the main one', () => {
   assert.equal(findProject(child), path.resolve(dir));
 });
 
-test('collect: readable names, groups in order, only Markdown', () => {
-  const dir = project({
-    'context.md': '# Context — palestra\n', 'decisions.md': '# D\n', 'ripresa.md': '# Dove siamo\n', 'senza-titolo.md': 'testo',
-    'plans/soci.md': '# Piano\n', 'soci-piano-tecnico.md': '# x\n', 'plans/soci--tecnico.md': '# x\n', 'plans/soci--technical.md': '# x\n', 'plans/altra.md': '# Piano — Altra\n',
-    'decisions/_index.md': '# i', 'decisions/foundations/DB/DB.md': '# DB', 'decisions/foundations/DB/DB--details.md': '# d',
-    'decisions/contracts/API.md': '# API', 'decisions/sections/LOGIN/LOGIN.md': '# LOGIN', 'reports/misure.md': '# Le misure',
-    'notes.json': '{}',
-  });
-  const pages = collect(dir, 'it');
-  assert.deepEqual(pages.map((p) => [p.path, p.label, p.group]), [
-    ['context.md', 'Scheda del progetto', 'Progetto'],
-    ['decisions.md', 'Decisioni', 'Progetto'],
-    ['ripresa.md', 'Dove siamo', 'Progetto'],
-    ['senza-titolo.md', 'Senza titolo', 'Progetto'],
-    ['decisions/foundations/DB/DB.md', 'DB', 'Scelte di fondo'],
-    ['decisions/foundations/DB/DB--details.md', 'DB: dettagli', 'Scelte di fondo'],
-    ['decisions/contracts/API.md', 'API', 'Contratti'],
-    ['decisions/sections/LOGIN/LOGIN.md', 'LOGIN', 'Sezioni'],
-    ['plans/soci.md', 'Sito dei soci', 'Piani'],
-    ['soci-piano-tecnico.md', 'Sito dei soci: piano tecnico', 'Piani'],
-    ['plans/soci--technical.md', 'Sito dei soci: piano tecnico', 'Piani'],
-    ['plans/soci--tecnico.md', 'Sito dei soci: piano tecnico', 'Piani'],
-    ['plans/altra.md', 'Piano — Altra', 'Piani'],
-    ['reports/misure.md', 'Le misure', 'Reports'],
-    ['decisions/_index.md', 'Mappa dei file', 'Di servizio'],
-  ]);
-});
-
-test('collect: a technical plan is marked, so its boxes are not counted as work to do (3.9.0)', () => {
-  const pages = collect(project({ 'plans/soci.md': '- [x] a\n', 'plans/soci--technical.md': '- [ ] a\n', 'soci-piano-tecnico.md': '- [ ] a\n', 'altro--technical.md': '- [ ] a\n' }), 'it');
-  assert.deepEqual(pages.filter((p) => p.technical).map((p) => p.path), ['soci-piano-tecnico.md', 'plans/soci--technical.md']);
-});
-
-test('collect: the plans follow the stages, not the alphabet', () => {
-  const dir = project({ 'plans/zeta.md': '', 'plans/alfa.md': '', 'zeta-piano-tecnico.md': '' });
-  write(path.join(dir, 'blueprint', 'plan.json'), JSON.stringify({ stages: [{ id: 'zeta', name: 'Zeta' }, { id: 'alfa', name: 'Alfa' }] }));
-  assert.deepEqual(collect(dir, 'it').map((p) => p.label), ['Zeta', 'Zeta: piano tecnico', 'Alfa']);
-});
-
-test('collect: BOM and CRLF are gone, accents in paths stay, empty files and folders are fine', () => {
-  const dir = project({ 'perché.md': '\ufeff# Perché\r\nriga\r\n', 'vuoto.md': '' });
-  const pages = collect(dir, 'it');
-  assert.equal(pages.find((p) => p.path === 'perché.md').text, '# Perché\nriga\n');
-  assert.equal(pages.find((p) => p.path === 'vuoto.md').label, 'Vuoto');
-  assert.match(pages[0].date, /^\d{4}-\d{2}-\d{2}T/);
-  assert.deepEqual(collect(project(), 'it'), []);
-});
-
-test('collect works with a broken plan.json', () => {
-  const dir = project({ 'plan.json': '{ rotto', 'plans/soci.md': '# Piano — Soci\n' });
-  assert.equal(collect(dir, 'en')[0].label, 'Piano — Soci');
-});
-
 test('langOf: local settings win over the project ones, those over the user ones; else English', () => {
   const dir = project();
   const { dir: home } = makeProject({ vault: null });
@@ -139,6 +86,14 @@ test('langOf: local settings win over the project ones, those over the user ones
   assert.equal(langOf(dir, home), 'en');
 });
 
+// ---------------------------------------------------------------- the files
+
+test('dataFiles: what the page is made from, not the page, the originals, or what the sessions write every few seconds', () => {
+  const dir = project({ 'project/context.json': '{}', 'project/decisions-history.jsonl': '', 'stages/01-soci/stage.json': '{}', 'plans/soci.md': '#', 'decisions/foundations/DB.md': '#', 'reader/index.html': '', 'reader/x.json': '{}', 'archive/before-json/plan.json': '{}', 'sessions/a.json': '{}', 'photo.png': '' });
+  assert.deepEqual(dataFiles(path.join(dir, 'blueprint')).sort(), ['decisions/foundations/DB.md', 'plan.json', 'plans/soci.md', 'project/context.json', 'project/decisions-history.jsonl', 'stages/01-soci/stage.json']);
+  assert.deepEqual(dataFiles(path.join(dir, 'none')), []);
+});
+
 // ---------------------------------------------------------------- A2
 
 const FILES = ['.gitignore', '.id', 'index.html', 'stamp.svg'];
@@ -147,21 +102,20 @@ test('the page is in the project, where it can be found, and git does not see it
   const dir = project({ 'context.md': '# C' }, { git: true });
   execFileSync('git', ['add', '-A'], { cwd: dir, stdio: 'ignore' });
   execFileSync('git', ['commit', '-qm', 'x'], { cwd: dir, stdio: 'ignore' });
-  const { file, changed, pages } = buildPage(dir, { lang: 'it' });
+  const { file, changed } = buildPage(dir, { lang: 'it' });
   assert.equal(file, path.join(dir, 'blueprint', 'reader', 'index.html'));
   assert.equal(path.dirname(file), pageDir(dir));
   assert.equal(changed, true);
-  assert.equal(pages, 1);
   assert.equal(execFileSync('git', ['status', '--porcelain', '-uall'], { cwd: dir, encoding: 'utf8' }), '');
   assert.deepEqual(fs.readdirSync(path.dirname(file)).sort(), FILES);
   assert.deepEqual(fs.readdirSync(readerDir(dir)), ['state.json'], 'the consent is the person\'s');
 });
 
 test('the texts can never become code', () => {
-  const nasty = '# T\n</script><script>alert(1)</script>\n<!-- <script> -->\n\u2028\u2029 $& $1 `x`';
-  const dir = project({ 'context.md': nasty });
+  const nasty = '</script><script>alert(1)</script>\n<!-- <script> -->\n\u2028\u2029 $& $1 `x`';
+  const dir = project({ 'note.md': nasty });
   const html = read(buildPage(dir, { lang: 'it' }).file);
-  assert.equal(dataOf(html).pages[0].text, nasty);
+  assert.equal(dataOf(html).data.documents.note.sections[0].text, nasty);
   assert.ok(!html.includes('alert(1)</script>'));
   assert.ok(!/[\u2028\u2029]/.test(html));
 });
@@ -191,7 +145,7 @@ test('nothing changed: not rewritten; something changed: a new stamp', () => {
   const before = fs.statSync(file).mtimeMs;
   assert.equal(buildPage(dir, { lang: 'it' }).changed, false);
   assert.equal(fs.statSync(file).mtimeMs, before);
-  write(path.join(dir, 'blueprint', 'context.md'), '# D');
+  write(path.join(dir, 'blueprint', 'context.md'), '# D\nPace: slow');
   assert.equal(buildPage(dir, { lang: 'it' }).changed, true);
   const after = read(path.join(pageDir(dir), 'stamp.svg'));
   assert.notEqual(after, stamp);
@@ -216,7 +170,7 @@ test('a page deleted by hand is written again', () => {
   assert.ok(fs.existsSync(file));
 });
 
-test('the same text saved again: the page tells the new date, but its stamp stays (an open page does not reload)', () => {
+test('the same text saved again: the stamp stays (an open page does not reload)', () => {
   const dir = project({ 'context.md': '# C' });
   const { file } = buildPage(dir, { lang: 'it' });
   const stamp = read(path.join(pageDir(dir), 'stamp.svg'));
@@ -244,11 +198,11 @@ test('the page in the browser: its scripts parse, in their order, and it carries
   const data = dataOf(html);
   assert.equal(data.lang, 'it');
   assert.equal(data.project, 'Palestra');
-  assert.equal(data.pages.length, 3);
-  assert.equal(data.stages[0].name, 'Sito dei soci');
-  assert.equal(data.hard[0].title, 'Dati');
-  assert.deepEqual(data.back, { 'decisions.md': ['context.md'] });
-  assert.equal(data.words.stages, 'Le tappe');
+  assert.equal(data.data.plan.stages[0].name, 'Sito dei soci');
+  assert.equal(data.data.decisions.decisions[0].hard, true);
+  assert.equal(data.data.context.project, 'C');
+  assert.equal(data.words.overview, 'Panoramica');
+  assert.ok(!data.loops.implementation.some((p) => p.id === 'clarify'), 'Claude\'s own check is no news for a person');
 });
 
 test('the page before the stamp, each through a temporary file', (t) => {
@@ -264,7 +218,7 @@ test('a rename Windows refuses: written anyway, no temporary file left', (t) => 
   const dir = project({ 'context.md': '# C' });
   t.mock.method(fs, 'renameSync', () => { throw Object.assign(new Error('busy'), { code: 'EPERM' }); });
   const { file } = buildPage(dir, { lang: 'it' });
-  assert.match(read(file), /# C/);
+  assert.equal(dataOf(read(file)).data.context.project, 'C');
   assert.deepEqual(fs.readdirSync(path.dirname(file)).sort(), FILES);
 });
 
@@ -351,19 +305,20 @@ test('the page of 3.7.0, in the person\'s folder, goes away; its page makes no o
 // ---------------------------------------------------------------- odd names, odd values
 
 test('odd names never stop the page', () => {
-  const dir = project({ '.md': 'x', '__proto__.md': 'x', '__defineGetter__.md': 'x', 'constructor/a.md': '# A', 'toString/b.md': '# B', '---.md': '' });
-  const html = read(buildPage(dir, { lang: 'it' }).file);
-  const pages = dataOf(html).pages;
-  assert.equal(pages.length, 6);
-  for (const p of pages) assert.equal(typeof p.label === 'string' && p.label !== '' && typeof p.group === 'string', true, p.path);
+  const dir = project({ '.md': 'x', '__proto__.md': 'x', '__defineGetter__.md': 'x', 'constructor/a.md': '# A', 'toString/b.md': '# B', '---.md': 'x' });
+  const { documents } = dataOf(read(buildPage(dir, { lang: 'it' }).file)).data;
+  assert.equal(Object.keys(documents).length, 6);
+  for (const [id, d] of Object.entries(documents)) assert.ok(typeof d.title === 'string' && d.title !== '', id);
 });
 
 test('odd values in plan.json never stop the page', () => {
   const odd = { toString: 1, valueOf: 1 };
   for (const plan of [{ project: odd, stages: [{ id: odd, name: odd, type: odd }] }, { stages: [{ id: 'a', type: 'constructor' }, { id: '__proto__', name: 'x' }] }, [], 'x', 3, null]) {
-    const dir = project({ 'context.md': '# C', 'plans/a.md': 'x' });
-    write(path.join(dir, 'blueprint', 'plan.json'), JSON.stringify(plan));
-    assert.equal(buildPage(dir, { lang: 'it' }).pages, 2);
+    for (const version of [undefined, 4]) {
+      const dir = project({ 'context.md': '# C', 'plans/a.md': 'x' });
+      write(path.join(dir, 'blueprint', 'plan.json'), JSON.stringify(version && plan && typeof plan === 'object' && !Array.isArray(plan) ? { ...plan, version } : plan));
+      assert.ok(dataOf(read(buildPage(dir, { lang: 'it' }).file)).project, JSON.stringify(plan));
+    }
   }
 });
 
@@ -371,47 +326,6 @@ test('a project with no name takes its folder\'s', () => {
   const dir = project({ 'context.md': '# C' });
   write(path.join(dir, 'blueprint', 'plan.json'), '{"project":{},"stages":[]}');
   assert.equal(dataOf(read(buildPage(dir, { lang: 'it' }).file)).project, path.basename(dir));
-});
-
-test('the name of a file comes from its first real title', () => {
-  const dir = project({
-    'recinto.md': '```bash\n# install it\n```\n# Vero titolo\n', 'testa.md': '---\n# un commento\ntags: x\n---\n# Dopo la testa\n',
-    'vuoto-titolo.md': '#\n\nparagrafo\n', 'link.md': '# [Il piano](x.md) **forte**\n', 'commento.md': '<!--\n# no\n-->\n# Si\n',
-  });
-  const label = (p) => collect(dir, 'it').find((x) => x.path === p).label;
-  assert.equal(label('recinto.md'), 'Vero titolo');
-  assert.equal(label('testa.md'), 'Dopo la testa');
-  assert.equal(label('vuoto-titolo.md'), 'Vuoto titolo');
-  assert.equal(label('link.md'), 'Il piano forte');
-  assert.equal(label('commento.md'), 'Si');
-});
-
-test('a name with a backslash (Mac, Linux) is never read: it could lead outside', (t) => {
-  const dir = project({ 'context.md': '# C' });
-  const real = fs.readdirSync;
-  const odd = ['..\\..\\secret.md', 'sub\\k.md'].map((name) => ({ name, isDirectory: () => false, isFile: () => true }));
-  t.mock.method(fs, 'readdirSync', (p, o) => (path.resolve(p) === path.join(dir, 'blueprint') ? [...real(p, o), ...odd] : real(p, o)));
-  const opened = [];
-  const readFile = fs.readFileSync;
-  t.mock.method(fs, 'readFileSync', (p, o) => { opened.push(String(p)); return readFile(p, o); });
-  assert.deepEqual(collect(dir, 'it').map((p) => p.path), ['context.md']);
-  assert.deepEqual(opened.filter((p) => /secret|k\.md/.test(p)), []);
-});
-
-test('a link to a Markdown file is not followed', (t) => {
-  const dir = project({ 'context.md': '# C' });
-  const secret = write(path.join(makeProject({ vault: null }).dir, 'segreto.md'), '# Segreto');
-  try { fs.symlinkSync(secret, path.join(dir, 'blueprint', 'link.md'), 'file'); } catch { t.skip('file links need special rights here'); return; }
-  assert.deepEqual(collect(dir, 'it').map((p) => p.path), ['context.md']);
-});
-
-test('a name that cannot be carried is not even opened', (t) => {
-  const dir = project({ 'context.md': '# C' });
-  const name = `a${String.fromCharCode(0xd800)}.md`;
-  const list = fs.readdirSync; const open = fs.readFileSync;
-  t.mock.method(fs, 'readdirSync', (p, o) => (path.resolve(p) === path.join(dir, 'blueprint') ? [...list(p, o), { name, isDirectory: () => false, isFile: () => true }] : list(p, o)));
-  t.mock.method(fs, 'readFileSync', (p, o) => (String(p).endsWith(name) ? '# X' : open(p, o)));
-  assert.deepEqual(collect(dir, 'it').map((p) => p.path), ['context.md']);
 });
 
 test('a worktree never asks the network anything', (t) => {
@@ -458,14 +372,7 @@ test('a project that is away for a moment (an unplugged drive) keeps its page, a
   t.mock.restoreAll();
   fs.renameSync(`${away}-via`, away);
   assert.deepEqual(asked.filter((p) => p.startsWith(away)), []);
-  assert.match(read(file), /# via/);
-});
-
-test('a file that vanishes between the listing and the reading is left out', (t) => {
-  const dir = project({ 'context.md': '# C' });
-  const list = fs.readdirSync;
-  t.mock.method(fs, 'readdirSync', (p, o) => (path.resolve(p) === path.join(dir, 'blueprint') ? [...list(p, o), { name: 'via.md', isDirectory: () => false, isFile: () => true }] : list(p, o)));
-  assert.equal(buildPage(dir, { lang: 'it' }).pages, 1);
+  assert.equal(dataOf(read(file)).data.context.project, 'via');
 });
 
 test('a blueprint/ that is a link is not read', () => {
@@ -477,25 +384,28 @@ test('a blueprint/ that is a link is not read', () => {
   assert.ok(!fs.existsSync(readerDir(dir)));
 });
 
-test('more files than anyone has: the first two thousand, quickly', () => {
+test('more files than anyone has: the first two thousand, the nearest to the top before the others', () => {
   const dir = project();
   for (let i = 0; i < 2100; i++) write(path.join(dir, 'blueprint', 'a', `${i}.md`), '');
   for (const name of ['context.md', 'decisions.md']) write(path.join(dir, 'blueprint', name), '# x');
-  const pages = collect(dir, 'it');
-  assert.equal(pages.length, 2000);
-  assert.deepEqual(pages.slice(0, 2).map((p) => p.path), ['context.md', 'decisions.md'], 'what is nearest to the top is never left out');
+  const names = dataFiles(path.join(dir, 'blueprint'));
+  assert.equal(names.length, 2000);
+  assert.deepEqual(names.slice(0, 3).sort(), ['context.md', 'decisions.md', 'plan.json']);
 });
 
-test('what Blueprint writes comes before any other file or folder, however many', (t) => {
-  const dir = project({ 'context.md': '# C', 'decisions/contracts/A.md': '# A', 'plans/soci.md': '# P' });
-  const top = path.join(dir, 'blueprint');
-  const list = fs.readdirSync;
-  const odd = (n, name, isDir) => Array.from({ length: n }, (_, i) => ({ name: name(i), isDirectory: () => isDir, isFile: () => !isDir }));
-  const many = [...odd(600, (i) => `a${i}`, true), ...odd(2100, (i) => `a${i}.md`, false)];
-  t.mock.method(fs, 'readdirSync', (p, o) => (path.resolve(p) === top ? [...many, ...list(p, o)] : String(p).startsWith(top) && /[\\/]a\d+$/.test(p) ? [] : list(p, o)));
-  assert.ok(markdownFiles(top).includes('context.md'));
-  many.splice(600);
-  assert.deepEqual(markdownFiles(top).sort(), ['context.md', 'decisions/contracts/A.md', 'plans/soci.md']);
+test('what is a link inside blueprint/ is never read: a file, a folder, in both formats', (t) => {
+  const { dir: other } = makeProject({ vault: null });
+  write(path.join(other, '01-site', 'stage.json'), '{"id":"site","goal":"SEGRETO"}');
+  write(path.join(other, '01-site', 'plan.json'), '{"stage":"site","words":"SEGRETO","letters":[]}');
+  write(path.join(other, 'behaviour.json'), '{"areas":[{"id":"a","name":"SEGRETO","words":"SEGRETO"}]}');
+  write(path.join(other, 'site.md'), '# SEGRETO\n\n### A. SEGRETO\n- [ ] A1.1 SEGRETO');
+  write(path.join(other, 'blocks.md'), '### x — SEGRETO\n- **Choice:** SEGRETO\n- **Reversibility:** two-way\n- **Decided by:** user (2026-01-01)\n- **Why:** SEGRETO\n- **Stage:** site');
+  for (const version of [3, 4]) {
+    const dir = project({ 'plan.json': JSON.stringify({ version, project: 'P', stages: [{ id: 'site', name: 'Site', type: 'implementation', status: 'todo' }] }) });
+    for (const name of version === 4 ? ['stages', 'project'] : ['plans', 'decisions']) fs.symlinkSync(other, path.join(dir, 'blueprint', name), LINK);
+    try { for (const name of ['decisions.md', 'context.md', 'notes.json']) fs.symlinkSync(path.join(other, 'blocks.md'), path.join(dir, 'blueprint', name), 'file'); } catch (e) { t.diagnostic(`file links not tried: ${e.code}`); }
+    assert.ok(!read(buildPage(dir).file).includes('SEGRETO'), `version ${version}`);
+  }
 });
 
 test('folders without end are not walked without end', (t) => {
@@ -506,11 +416,10 @@ test('folders without end are not walked without end', (t) => {
   const folders = Array.from({ length: 20_000 }, (_, i) => ({ name: `d${i}`, isDirectory: () => true, isFile: () => false }));
   t.mock.method(fs, 'readdirSync', (p, o) => {
     if (path.resolve(p) === top) return [...folders, ...list(p, o)];
-    if (!String(p).startsWith(top)) return list(p, o);
     walked++;
     return [];
   });
-  assert.deepEqual(collect(dir, 'it').map((p) => p.path), ['context.md']);
+  assert.deepEqual(dataFiles(top).sort(), ['context.md', 'plan.json']);
   assert.ok(walked < 1000, String(walked));
 });
 
@@ -547,7 +456,7 @@ test('a temporary file left behind does not get in the way, and none is followed
   const real = fs.writeFileSync;
   t.mock.method(fs, 'writeFileSync', (p, s, o) => { if (String(p).endsWith('.tmp')) flags.push(o && o.flag); return real(p, s, o); });
   const { file } = buildPage(dir, { lang: 'it' });
-  assert.match(read(file), /# C/);
+  assert.equal(dataOf(read(file)).data.context.project, 'C again');
   assert.ok(!fs.existsSync(left));
   assert.ok(flags.length && flags.every((f) => f === 'wx'));
 });
@@ -571,7 +480,7 @@ test('the same page for the same folder, however it is written', () => {
 
 test('one quick page for a hostile file', () => {
   const N = 100_000;
-  const dir = project({ 'a.md': `# a${' '.repeat(N)}b`, 'b.md': `${'> '.repeat(5000)}x`, 'decisions/contracts/C.md': `### a-b — c${' '.repeat(N)}d\n- **Scelta:** x` });
+  const dir = project({ 'a.md': `# a${' '.repeat(N)}b`, 'b.md': `${'> '.repeat(5000)}x`, 'decisions/contracts/C.md': `### a-b — c${' '.repeat(N)}d\n- **Scelta:** x`, 'decisions.md': `## T${' '.repeat(N)}x\n- **c${' '.repeat(N)}d** — e${'\\n'.repeat(N)}f`, 'plans/soci.md': `### A. t${' '.repeat(N)}x\n- [x] A1.1 v${' '.repeat(N)}x` });
   const t = Date.now();
   buildPage(dir, { lang: 'it' });
   assert.ok(Date.now() - t < 3000, `${Date.now() - t} ms`);
@@ -587,5 +496,5 @@ test('five fonts, inside the page', () => {
     assert.equal(Buffer.from(data, 'base64').toString('latin1', 0, 4), 'wOF2');
   }
   const { file } = buildPage(project({ 'context.md': '# C' }), { lang: 'it' });
-  assert.ok(fs.statSync(file).size < 300 * 1024);
+  assert.ok(fs.statSync(file).size < 360 * 1024, `${fs.statSync(file).size}: the layout of the map (1.6 MB) is only for a project with contracts`);
 });

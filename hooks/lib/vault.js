@@ -14,7 +14,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { readText, readJson, writeJson, toPosix, auditWho, nowStamp, appendAudit, readPlan } = require('./common');
+const { readText, readJson, writeJson, toPosix, auditWho, nowStamp, appendAudit, readPlan, asShown } = require('./common');
 const { parseDecisionBlocks, unitOf, isCheckable } = require('./decisions');
 
 const MANAGEMENT_INFO = 'management-info.md';
@@ -362,7 +362,7 @@ function problemLines(problems) {
   if (!problems.length) return [];
   return [
     'UNREADABLE DECISION BLOCKS (fix the Markdown — these are not saved as decisions until they read correctly):',
-    ...problems.map((p) => `  - \`${p.source}\`${p.line ? ` line ${p.line}` : ''} — \`${p.id}\`: ${p.message}`),
+    ...problems.map((p) => `  - \`${asShown(p.source, 120)}\`${p.line ? ` line ${p.line}` : ''} — \`${asShown(p.id, 80)}\`: ${asShown(p.message, 200)}`),
   ];
 }
 
@@ -411,7 +411,7 @@ function processDecisionChange(vaultRoot, projectDir, sessionId, folders, extraN
   if (changeNotes.length) findings.push('CHANGE CHECK (fix it yourself, nothing to ask the user):', ...changeNotes.map((f) => `  - ${f}`));
   const words = wordsCheck(changes, projectDir, oldIndex);
   if (words.length) findings.push('WORDS CHECK (fix it yourself, nothing to ask the user; the rule is in docs-management §6):', ...words.map((f) => `  - ${f}`));
-  return findings;
+  return findings.map((f) => /^ */.exec(f)[0] + asShown(f, 600)); // they quote the project's own texts
 }
 
 // ---------------------------------------------------------------- ownership (modules.json)
@@ -434,11 +434,23 @@ function matchesEntry(rel, entry) {
   const e = entry.toLowerCase();
   if (e.endsWith('/**')) return r.startsWith(e.slice(0, -2));
   if (e.endsWith('/')) return r.startsWith(e);
-  if (e.includes('*')) {
-    const re = new RegExp('^' + e.split('*').map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*') + '$');
-    return re.test(r);
+  const [names, stars] = [r.split('/'), e.split('/')];
+  return names.length === stars.length && names.every((n, i) => fitsStar(n, stars[i]));
+}
+
+/** One name against one with `*`: piece after piece, never by a pattern (many stars would take for ever). */
+function fitsStar(name, star) {
+  const [first, ...rest] = star.split('*');
+  if (!rest.length) return name === star;
+  const last = rest.pop();
+  if (!name.startsWith(first)) return false;
+  let at = first.length;
+  for (const piece of rest) {
+    const found = name.indexOf(piece, at);
+    if (found < 0) return false;
+    at = found + piece.length;
   }
-  return r === e;
+  return name.length - last.length >= at && name.endsWith(last);
 }
 
 function ownerOf(rel, ownership) {

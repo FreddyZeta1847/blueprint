@@ -17,7 +17,10 @@ export const C = {
 }
 const FONT = 'font-family="system-ui, -apple-system, Segoe UI, sans-serif"'
 
-export const GLYPH: Record<PhaseState, string> = { done: '✓', running: '●', stopped: '!', todo: '○', skipped: '–' }
+/** The state of a phase, or how a check went: it held, it failed, nobody tried it. */
+export type Mark = PhaseState | 'ok' | 'fail' | 'untried'
+
+export const GLYPH: Record<Mark, string> = { done: '✓', running: '●', stopped: '!', todo: '○', skipped: '–', ok: '✓', fail: '✕', untried: '?' }
 
 const doc = (w: number, h: number, body: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`
@@ -31,17 +34,27 @@ export function sized(source: string): { source: string; width: number; height: 
 }
 export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
+/** What is drawn inside a ring, and its colour: a tick, a dash, a cross; a dashed ring is empty. */
+const RINGS: Partial<Record<Mark, [string, (cx: number, cy: number) => string]>> = {
+  done: [C.muted, (cx, cy) => `M${cx - 3.2} ${cy} l2.2 2.4 l4.2 -4.6`],
+  ok: [C.green, (cx, cy) => `M${cx - 3.2} ${cy} l2.2 2.4 l4.2 -4.6`],
+  skipped: [C.muted, (cx, cy) => `M${cx - 3} ${cy} h6`],
+  fail: [C.coral, (cx, cy) => `M${cx - 2.6} ${cy - 2.6} l5.2 5.2 m0 -5.2 l-5.2 5.2`],
+  untried: [C.amber, () => ''],
+}
+
 /** The mark's shapes centred on (cx, cy): ring+tick, filled ring, amber "!", hollow ring. */
-export function markShape(cx: number, cy: number, state: PhaseState, r = 7): string {
-  if (state === 'done' || state === 'skipped')
-    return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${C.muted}" stroke-width="1.5"/>` +
-      (state === 'done' ? `<path d="M${cx - 3.2} ${cy} l2.2 2.4 l4.2 -4.6" fill="none" stroke="${C.muted}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>` : `<path d="M${cx - 3} ${cy} h6" stroke="${C.muted}" stroke-width="1.6"/>`)
+export function markShape(cx: number, cy: number, state: Mark, r = 7): string {
+  const ring = RINGS[state]
+  if (ring) {
+    const inside = ring[1](cx, cy)
+    return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${ring[0]}" stroke-width="1.5"${inside ? '' : ' stroke-dasharray="2.5 2.5"'}/>` +
+      (inside ? `<path d="${inside}" fill="none" stroke="${ring[0]}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>` : '')
+  }
   if (state === 'running') return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${C.accent}"/><circle cx="${cx}" cy="${cy}" r="${r - 4}" fill="${C.hole}"/>`
   if (state === 'stopped') return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${C.amber}"/><text x="${cx}" y="${cy + 4}" font-size="11" font-weight="700" fill="${C.hole}" text-anchor="middle" ${FONT}>!</text>`
   return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${C.faint}" stroke-width="1.5"/>`
 }
-
-export const markSvg = (state: PhaseState, r = 7) => doc(r * 2 + 4, r * 2 + 4, markShape(r + 2, r + 2, state, r))
 
 const SEG_FILL: Record<PhaseState, string> = { done: C.muted, skipped: C.line, running: C.accent, stopped: C.amber, todo: C.line }
 
@@ -74,54 +87,16 @@ export function railSvg(phases: { state: PhaseState }[], width = 300, chosen?: n
     phases.map((p, i) => markShape(x0 + step * i, 12, p.state, p.state === 'running' || p.state === 'stopped' ? 7 : 5)).join('') + ring)
 }
 
-/**
- * The rest of a step's line, under its mark: a Box placed from the second text row to the row's
- * bottom stretches it, so the line goes on however many lines the text takes.
- */
+/** The guide under a row's mark, beside its children: stretched to whatever height they take. */
 export function stepLineSvg(line: string): string {
   // a plain stroke that may be stretched to any height (preserveAspectRatio none)
   return `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="20" viewBox="0 0 18 20" preserveAspectRatio="none">` +
     `<line x1="9" y1="0" x2="9" y2="20" stroke="${line}" stroke-width="2"/></svg>`
 }
 
-/**
- * The step's mark (18×20) with the line's pieces above and below it, stopping at its edge: the
- * first row has no piece above, the last none below. Below this picture the line goes on in
- * stepLineSvg, which never reaches the mark.
- */
-export function stepMarkSvg(state: PhaseState, line: string, first: boolean, last: boolean): string {
-  const x = 9; const cy = 10; const r = 8
-  const seg = (y1: number, y2: number) => `<line x1="${x}" y1="${y1}" x2="${x}" y2="${y2}" stroke="${line}" stroke-width="2"/>`
-  return doc(18, 20, (first ? '' : seg(0, cy - r)) + (last ? '' : seg(cy + r, 20)) +
-    markShape(x, cy, state, state === 'running' || state === 'stopped' ? 7 : 6))
-}
-
-/** A mark of the work tree (18×20), with no line: the tree's guides are drawn by the levels. */
-export function treeMarkSvg(state: PhaseState): string {
+/** The mark of a row (18×20). */
+export function signSvg(state: Mark): string {
   return doc(18, 20, markShape(9, 10, state, state === 'running' || state === 'stopped' ? 7 : 6))
-}
-
-/**
- * A finding's severity as three bars of growing height: three filled for high, two for medium, one
- * for low. Neutral colours only (ink for high, grey otherwise): amber stays for «your turn».
- */
-export function severitySvg(sev: 'high' | 'medium' | 'low'): string {
-  const filled = sev === 'high' ? 3 : sev === 'medium' ? 2 : 1
-  const fill = sev === 'high' ? C.ink : C.muted
-  const bars = [4, 7, 10].map((h, i) => `<rect x="${1 + i * 5}" y="${12 - h}" width="3" height="${h}" rx="1" fill="${i < filled ? fill : C.line}"/>`).join('')
-  return doc(16, 12, bars)
-}
-
-/**
- * A bar in two parts on a track: `done` in grey, then `live` in amber (the review: fixed, then open;
- * a tool: found in past rounds, then in this one). `of` is what the full width stands for.
- */
-export function splitBarSvg(done: number, live: number, of: number, width = 360): string {
-  const unit = of > 0 ? width / of : 0
-  const a = Math.round(done * unit); const b = Math.round(live * unit)
-  return doc(width, 10, `<rect x="0" y="1" width="${width}" height="8" rx="3" fill="${C.line}"/>` +
-    (a > 0 ? `<rect x="0" y="1" width="${a}" height="8" rx="3" fill="${C.muted}"/>` : '') +
-    (b > 0 ? `<rect x="${a}" y="1" width="${b}" height="8" rx="3" fill="${C.amber}"/>` : ''))
 }
 
 /** A topic's own small rail: one dot per phase of the discussion, done, current or to do. */
@@ -153,13 +128,6 @@ export function beadsSvg(states: PhaseState[]): string {
     return `<circle cx="${cx}" cy="6" r="3.5" fill="none" stroke="${C.faint}" stroke-width="1.5"/>`
   }
   return doc(Math.max(states.length, 1) * step, 12, states.map(bead).join(''))
-}
-
-/** A group's tests: the bar green when all passed, coral when some failed. */
-export function fractionSvg(passed: number, total: number, width = 90): string {
-  const f = total > 0 ? Math.min(passed / total, 1) : 0
-  return doc(width, 8, `<rect x="0" y="1" width="${width}" height="6" rx="2" fill="${C.line}"/>` +
-    (f > 0 ? `<rect x="0" y="1" width="${width * f}" height="6" rx="2" fill="${passed === total ? C.green : C.coral}"/>` : ''))
 }
 
 /** Header progress: done stages muted, the current one blue (amber when stopped). */

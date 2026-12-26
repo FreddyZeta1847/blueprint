@@ -6,12 +6,13 @@
  * remember where the work stands: it reads it from blueprint/plan.json here.
  *
  *   - with blueprint/plan.json (at most ~3 lines): project · stage i/n «name» (type) · phase and/or
- *     topics done (no counter when the stage has no topics) · deadline (overdue?) · new notes from blueprint/notes.json; then where the plan
+ *     topics done (no counter when the stage has no topics) · deadline (overdue?) · new notes the user left; then where the plan
  *     lives; and, when the current stage is still `todo`, the "not opened yet" instruction;
  *   - with a decisions folder (blueprint/decisions/, or a legacy vault-<project>/): the discussion to resume
  *     (_current-task.md) and a capped digest of confirmed one-way decisions;
- *   - with decisions still in blueprint/decisions.md: propose the folder (3.9.0, lib/single-file.js);
- *   - the context card (blueprint/context.md, lib/card.js): a draft (no `Confirmed:` line) → resume
+ *   - since 4.0.0 all of this is JSON (store/): the lines are the same, with the tools that read and
+ *     write it, and the digest of its decisions; a project still in Markdown is to be converted;
+ *   - the context card (lib/card.js): a draft → resume
  *     get-context, with its open points; confirmed but no plan yet → go on with create-plan;
  *   - no plan and no card: one line — every new request starts with get-context (a tiny one: one
  *     line saying it is done directly, no files). Blueprint is the start of every piece of work, so this line
@@ -20,7 +21,8 @@
  *     plan; any other worktree its own plan, else the main folder's. A child session is a worktree named after a part of the
  *     stage built in parallel: one line says so and, while it builds without its copy of the plain
  *     plan, one line tells it to warn the main session (it cannot write outside its folder); with
- *     the copy, one line names its letters and the technical plan (3.9.0). Any
+ *     the copy, one line names its letters and the technical plan (3.9.0). With the JSON format there
+ *     is nothing to copy: `tick` keeps its ticks in its folder. Any
  *     other worktree (the main session opened in one) only learns where the plan is;
  *   - apart from that budget, the rules of the phase an implementation stage is in (3.7.1,
  *     lib/phase-rules.js): a compaction takes them away, so they are told again after it.
@@ -33,15 +35,18 @@
 
 const fs = require('fs');
 const path = require('path');
-const { readStdinJson, projectDirOf, findVaultRoot, blueprintDirOf, worktreeOf, slug, readPlan, relInside, readText, readJson, toPosix } = require('./lib/common');
+const { readStdinJson, projectDirOf, findVaultRoot, formatOf, storeCommand, blueprintDirOf, worktreeOf, slug, readPlan, relInside, readText, readJson, asShown, visible, toPosix } = require('./lib/common');
 const { loadLoops, currentStage } = require('./lib/plan');
 const { readCard, openList } = require('./lib/card');
 const { lettersOf } = require('./lib/parts');
-const { moveNote } = require('./lib/single-file');
 const { deliver, ROOM } = require('./lib/phase-rules');
+const files = require('../store/files');
+const { ID } = require('../store/rules');
 
 const BUDGET = 1500;
 const LOAD_SKILL = 'Load `blueprint:using-blueprint` before any Blueprint step.';
+const TOOLS = `Its data is JSON in blueprint/: never open or write those files, use the tools \`read\`, \`save\`, \`move\`, \`tick\` (or ${storeCommand()} help).`;
+const TO_CONVERT = '[Blueprint] This project still keeps its data in Markdown; Blueprint now writes JSON. Before working on it propose to the user, in one line, to convert it (`/blueprint:convert`: nothing is lost, the old files stay in blueprint/archive/). If they say no, go on with the files as they are.';
 const NOT_OPENED = 'Not opened yet: when the user goes on with the plan, say its name and topics (if any) and start; wait only if you need something from them (missing context, a real choice). Never list its phases or explain how you will work.';
 
 // ---------------------------------------------------------------- the plan
@@ -52,8 +57,10 @@ function today() {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+const notesFile = (projectDir) => (formatOf(projectDir) === 'json' ? 'project/notes.json' : 'notes.json');
+
 function unreadNotes(projectDir) {
-  const notes = readJson(path.join(blueprintDirOf(projectDir), 'notes.json'), null);
+  const notes = readJson(path.join(blueprintDirOf(projectDir), notesFile(projectDir)), null);
   const list = notes && Array.isArray(notes.notes) ? notes.notes : [];
   return list.filter((n) => n && n.read !== true).length;
 }
@@ -64,7 +71,7 @@ function progressOf(stage, loops) {
   const loop = loops && loops.types && loops.types[stage.type];
   const perStep = loop ? loop.cycle === 'per_step' : stage.phase === undefined;
   const parts = [];
-  if (!perStep && stage.phase) parts.push(`phase ${stage.phase}`);
+  if (!perStep && stage.phase) parts.push(`phase ${asShown(stage.phase, 20)}`);
   if (topics.length) parts.push(`topics ${done}/${topics.length}`);
   return parts;
 }
@@ -72,7 +79,7 @@ function progressOf(stage, loops) {
 function deadlineOf(stage) {
   if (typeof stage.deadline !== 'string' || !stage.deadline) return [];
   const overdue = stage.status !== 'done' && stage.deadline < today();
-  return [`deadline ${stage.deadline}${overdue ? ' (overdue)' : ''}`];
+  return [`deadline ${asShown(stage.deadline, 20)}${overdue ? ' (overdue)' : ''}`];
 }
 
 /** `where` names the plan file as this session reaches it; `focus` is a child's own stage. */
@@ -80,9 +87,9 @@ function planLines(projectDir, plan, where = 'blueprint/plan.json', focus = null
   if (plan.unreadable) {
     return [`[Blueprint] ${where} is unreadable (not valid JSON, or no "stages"). Fix it before relying on the plan.`, LOAD_SKILL];
   }
-  const project = plan.project || 'This project';
+  const project = asShown(plan.project, 80) || 'This project';
   const notes = unreadNotes(projectDir);
-  const noteLine = notes ? [`${notes} new note${notes > 1 ? 's' : ''} (${where.replace(/plan\.json$/, 'notes.json')})`] : [];
+  const noteLine = notes ? [`${notes} new note${notes > 1 ? 's' : ''} (${where.replace(/plan\.json$/, notesFile(projectDir))})`] : [];
   const current = focus ? { stage: focus, index: plan.stages.indexOf(focus), total: plan.stages.length } : currentStage(plan);
   if (!current) {
     return [[`[Blueprint] ${project} · every stage is done or postponed: ask the user what comes next`, ...noteLine].join(' · '), LOAD_SKILL];
@@ -90,12 +97,13 @@ function planLines(projectDir, plan, where = 'blueprint/plan.json', focus = null
   const { stage, index, total } = current;
   const first = [
     `[Blueprint] ${project}`,
-    `stage ${index + 1}/${total} «${stage.name || stage.id}» (${stage.type})`,
+    `stage ${index + 1}/${total} «${asShown(stage.name || stage.id, 80)}» (${asShown(stage.type, 20)})`,
     ...progressOf(stage, loadLoops()),
     ...deadlineOf(stage),
     ...noteLine,
   ].join(' · ');
-  const lines = [first, `Plan: ${where} (written only by the main session, checked by the plan-guard). ${LOAD_SKILL}`];
+  const isJson = formatOf(projectDir) === 'json';
+  const lines = [first, `${isJson ? TOOLS : `Plan: ${where} (written only by the main session, checked by the plan-guard).`} ${LOAD_SKILL}`];
   if (stage.status === 'todo') lines.push(NOT_OPENED);
   return lines;
 }
@@ -111,18 +119,29 @@ function resumeHint(vaultRoot, vaultName) {
   return [`Open discussion to resume: ${vaultName}/_current-task.md${heading ? ` (${heading.slice(0, 80)})` : ''}`];
 }
 
-function digestLines(vaultRoot, room) {
+/** What the user decided and is hard to change, the important ones first, in the JSON format. */
+function hardOnes(projectDir) {
+  const { decisions } = files.sound(files.load(projectDir)).decisions;
+  return decisions.filter((d) => ID.test(d.id) && d.hard && ['user', 'rule'].includes(d.by) && !d.retired).sort((a, b) => Number(Boolean(b.important)) - Number(Boolean(a.important)))
+    .map((d) => `${d.id.slice(0, 60)} → ${asShown(d.short || d.choice, 90)}`);
+}
+
+function confirmedOnes(vaultRoot) {
   const index = readJson(path.join(vaultRoot, '_index', 'decisions.json'), null);
   const items = [];
   for (const body of Object.values((index && index.features) || {})) {
     for (const a of (body && body.atoms) || []) {
       if (!a || !a.axis) continue;
       const confirmed = a.status === 'ratified' || a.status === 'locked';
-      if ((confirmed && a.reversibility === 'one-way') || a.status === 'locked') items.push(`${a.axis} → ${String(a.choice).slice(0, 60)}`);
+      if ((confirmed && a.reversibility === 'one-way') || a.status === 'locked') items.push(`${asShown(a.axis, 60)} → ${asShown(a.choice, 60)}`);
     }
   }
+  return items;
+}
+
+function digestLines(items, room, rest) {
   if (!items.length) return [];
-  const header = 'Confirmed one-way decisions (internal — never show raw):';
+  const header = 'Decisions hard to change, as recorded in this project (internal — never show raw):';
   const lines = [header];
   let used = header.length + 1;
   let shown = 0;
@@ -133,7 +152,7 @@ function digestLines(vaultRoot, room) {
     used += line.length + 1;
     shown++;
   }
-  if (shown < items.length) lines.push(`(+${items.length - shown} more in _index/decisions.json)`);
+  if (shown < items.length) lines.push(`(+${items.length - shown} more${rest})`);
   return shown ? lines : [];
 }
 
@@ -154,7 +173,7 @@ function cardLines(projectDir, hasPlan, hasHead) {
   const load = hasHead ? '' : ` ${LOAD_SKILL}`;
   if (card && !card.confirmed) {
     const open = openList(card);
-    return [`[Blueprint] Context in progress: blueprint/context.md is a draft. Resume \`blueprint:get-context\`${open ? ` (open points: ${open})` : ' (draw the conclusions and ask for the confirmation)'}.${load}`];
+    return [`[Blueprint] Context in progress: blueprint/${card.file} is a draft. Resume \`blueprint:get-context\`${open ? ` (open points: ${open})` : ' (draw the conclusions and ask for the confirmation)'}.${load}`];
   }
   if (hasPlan) return [];
   if (card) return [`[Blueprint] Context confirmed, no plan yet: go on with \`blueprint:create-plan\`.${load}`];
@@ -195,7 +214,7 @@ function worktreeLines(wt, own, plan) {
  * outside its folder, and a worktree has no copy when blueprint/ is not committed.
  */
 function copyLines(wt, plan) {
-  if (!isChild(wt, plan)) return [];
+  if (!isChild(wt, plan) || formatOf(wt.main) === 'json') return [];
   const stage = parallelStage(plan);
   if (stage.type !== 'implementation' || stage.phase !== 'build') return [];
   const rel = `blueprint/plans/${stage.id}.md`;
@@ -207,6 +226,10 @@ function copyLines(wt, plan) {
 function workLines(wt, plan) {
   if (!isChild(wt, plan)) return [];
   const { id } = parallelStage(plan);
+  if (formatOf(wt.main) === 'json') {
+    const mine = ((files.sound(files.load(wt.main)).plans[id] || {}).letters || []).filter((l) => /^[A-Z]{1,2}$/.test(l.id) && slug(l.session || '') === wt.name).map((l) => l.id);
+    return mine.length ? [`[Blueprint] Your work: ${mine.join(', ')} of the plan of «${id}». For each: read plan (id: "${id}", part: "${mine[0]}"), then its tasks one by one (part: "${mine[0]}1"): files, names and steps are there. Mark every sub-task as done with \`tick\`; nothing else of blueprint/ is yours to write.`] : [];
+  }
   const at = (dir, file) => path.join(dir, 'blueprint', 'plans', file);
   const letters = lettersOf(readText(at(wt.root, `${id}.md`)) || '', wt.name);
   if (!letters.length) return [];
@@ -232,8 +255,7 @@ function planFor(projectDir) {
 }
 
 /** The rules of the phase the work is in (3.7.1): told at every start, and at a resume only if never told. */
-function phaseRules(input, projectDir, room) {
-  const { wt, plan } = planFor(projectDir);
+function phaseRules(input, projectDir, { wt, plan }, room) {
   if (!plan || plan.unreadable) return [];
   const child = isChild(wt, plan);
   const stages = child ? [parallelStage(plan)] : plan.stages;
@@ -241,9 +263,12 @@ function phaseRules(input, projectDir, room) {
   return deliver(stages, { ...options, prefix: '[Blueprint] ' });
 }
 
-function buildContext(projectDir) {
-  const { wt, plan, own } = planFor(projectDir);
-  const planDir = plan && !own ? wt.main : projectDir;
+const planDirOf = (projectDir, { wt, plan, own }) => (plan && !own ? wt.main : projectDir);
+
+/** Where the work is. */
+function whereLines(projectDir, found) {
+  const { wt, plan, own } = found;
+  const planDir = planDirOf(projectDir, found);
   const vaultRoot = findVaultRoot(projectDir);
   let lines = [];
   const where = planDir === projectDir ? undefined : `${toPosix(planDir)}/blueprint/plan.json`;
@@ -251,23 +276,34 @@ function buildContext(projectDir) {
   try { if (plan) lines = [...worktreeLines(wt, own, plan), ...planLines(planDir, plan, where, focus), ...copyLines(wt, plan), ...workLines(wt, plan)]; } catch { lines = []; }
   if (vaultRoot) lines.push(...vaultLines(projectDir, vaultRoot, Boolean(plan)));
   try { lines.push(...cardLines(projectDir, Boolean(plan), Boolean(plan || vaultRoot))); } catch { /* never fail the session */ }
-  try { if (!focus) lines.push(...moveNote(projectDir).map((note) => `[Blueprint] ${note}`)); } catch { /* never fail the session */ }
-  const fixed = lines.join('\n');
-  let digest = [];
-  try { if (vaultRoot) digest = digestLines(vaultRoot, BUDGET - fixed.length - 1); } catch { digest = []; }
-  const out = [fixed, ...digest].filter(Boolean).join('\n');
+  if (!focus && formatOf(planDir) === 'markdown') lines.push(TO_CONVERT);
+  const out = lines.join('\n');
   return out.length <= BUDGET ? out : out.slice(0, BUDGET - 1) + '…';
+}
+
+/** The decisions hard to change, as far as `room` goes; a session that builds a part has its contracts. */
+function decisionLines(projectDir, found, room) {
+  const planDir = planDirOf(projectDir, found);
+  const vaultRoot = findVaultRoot(projectDir);
+  try {
+    if (formatOf(planDir) === 'json') return isChild(found.wt, found.plan) ? [] : digestLines(hardOnes(planDir), room, ': read decisions, hard: true');
+    return vaultRoot ? digestLines(confirmedOnes(vaultRoot), room, ' in _index/decisions.json') : [];
+  } catch { return []; }
 }
 
 try {
   const input = readStdinJson();
   const projectDir = projectDirOf(input);
-  const orientation = buildContext(projectDir);
+  const found = planFor(projectDir);
+  const where = whereLines(projectDir, found);
   let rules = [];
   const start = (input && input.cwd) || projectDir;
-  const away = orientation && path.relative(path.resolve(start), projectDir) !== '' ? `[Blueprint] This session is in a subfolder: the project's blueprint/ is ${toPosix(projectDir)}/blueprint/.` : '';
-  try { rules = phaseRules(input, projectDir, ROOM - orientation.length - away.length - 2); } catch { /* never fail the session */ }
-  const additionalContext = [orientation, away, ...rules].filter(Boolean).join('\n');
+  const away = where && path.relative(path.resolve(start), projectDir) !== '' ? `[Blueprint] This session is in a subfolder: the project's blueprint/ is ${toPosix(projectDir)}/blueprint/.` : '';
+  try { rules = phaseRules(input, projectDir, found, ROOM - where.length - away.length - 2); } catch { /* never fail the session */ }
+  // the rules of the phase come first: the decisions have the room that is left
+  const digest = decisionLines(projectDir, found, Math.min(BUDGET, ROOM - away.length - rules.join('\n').length - 2) - where.length - 1);
+  // a name of the project may hold signs nobody sees: they never reach Claude
+  const additionalContext = visible([where, ...digest, away, ...rules].filter(Boolean).join('\n'));
   if (additionalContext) {
     process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));
   }

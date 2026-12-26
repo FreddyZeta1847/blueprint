@@ -1,110 +1,96 @@
 /*
- * Tests of the discussion stage (letter C of stage «Il pannello come cruscotto»): each topic with
- * its own small rail of the discussion's phases, the closed stage's caption «argomento 2 di 3:
- * scelta», and a decision's words read from the file: old bullets and blocks, and new ones.
+ * Tests of a discussion stage (discussion-view.tsx): what the user must do, the options of each
+ * question with «Scelgo» while the choice is open, what a press sends, each topic with its own rail.
  * Run: claude plugin test .   (from the repository root)
  */
 import { expect, test } from 'claude-code/testing'
-import { engine, MAIN, PANE, defaultFiles, planJson } from './harness'
-import { decisionsFromBlocks, decisionsFromFile } from '../plan-extras'
+import { holding, openPane, withStage } from './harness'
+import type { Question } from '../project'
 
-/** The «db» discussion in progress, before the implementation stage. */
-function plan(): string {
-  const p = JSON.parse(planJson())
-  p.stages[1] = { id: 'db', name: 'Database: scelte', type: 'discussion', status: 'in_progress', topics: [
-    { name: 'Tabelle e campi', done: true, phase: 'recap' },
-    { name: 'Login cifrato', done: false, phase: 'convergence' },
-    { name: 'Backup', done: false },
-  ] }
-  return JSON.stringify(p)
+const QUESTION: Question = {
+  id: 'archivio', question: 'Dove stanno i dati?', recommended: 'PostgreSQL', why: 'Li leggono in tanti.', risks: 'Va curato.',
+  options: [{ name: 'PostgreSQL', words: 'Un archivio condiviso.', pros: 'Regge molte persone', cons: 'Costa qualcosa' }, { name: 'Un file', words: 'Sul nostro server.' }],
 }
-const DECISIONS = '# Decisioni\n\n## Database: scelte\n\n### Dove stanno i dati\n\n- **PostgreSQL gestito** — i dati sono relazionali. Scartati: SQLite, un solo server. Difficile da cambiare; Federico; 2026-11-20\n- **Backup ogni notte** — facile da cambiare; Claude; 2026-11-20\n'
+/** The discussion at a phase of its second topic. */
+const talk = (phase: string, questions: Question[] = [QUESTION]) => withStage({ type: 'discussion', phase: undefined }, { topics: [
+  { name: 'Tabelle', done: true, phase: 'recap' }, { name: 'Archivio', text: 'Quale usiamo.', phase, questions }, { name: 'Backup' }, { name: 'Stampe', postponed: 'Serve un preventivo.' },
+] })
 
-test('each topic has its own small rail of the discussion\'s phases', async ($, on) => {
-  engine(on, { files: { ...defaultFiles(), 'blueprint/plan.json': plan() } })
-  await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
-  const ui = await $.ui.mount(PANE('terminal'))
-  const has = async (re: RegExp) => (await ui.find({ text: re })) !== undefined
-  // the choice needs the user: the topic waiting there is «!» on its rail
-  expect([await has(/^✓✓✓✓$/), await has(/^✓!○○$/), await has(/^○○○○$/)]).toEqual([true, true, true])
-  await ui.unmount()
-  const desktop = await $.ui.mount(PANE('desktop'))
-  expect((await desktop.find({ key: 'topic:db:1' })) !== undefined).toBe(true)
-  await desktop.unmount()
-})
-
-test('the closed discussion says which topic and phase', async ($, on) => {
-  engine(on, { files: { ...defaultFiles(), 'blueprint/plan.json': plan() } })
-  await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
-  const ui = await $.ui.mount(PANE('terminal'))
-  await ui.press({ key: 'stage:db' }) // the current stage starts open: close it
-  expect(await ui.find({ text: /^discussione · argomento 2 di 3: scelta$/ })).toBeDefined()
+test('the choice is the user\'s: the question, its options, which is recommended and why', async ($, on) => {
+  const { ui, has } = await openPane($, on, holding(talk('convergence')))
+  expect(await has(/^scelta · tocca a te$/, /^Scegli: Archivio$/, /^Premi «Scelgo»/, /^Dove stanno i dati\?$/)).toEqual([true, true, true, true])
+  expect(await has(/^PostgreSQL$/, /^consigliata$/, /^Regge molte persone$/, /^Costa qualcosa$/, /^Li leggono in tanti\.$/, /^Va curato\.$/, /^Un file$/)).toEqual([true, true, true, true, true, true, true])
   await ui.unmount()
 })
 
-test('the first sentence of a long why under the title, the rest once open', async ($, on) => {
-  const p = JSON.parse(plan())
-  p.stages[1].status = 'done'
-  for (const t of p.stages[1].topics) { t.done = true; t.phase = 'recap' }
-  const long = '## Database: scelte\n- **Un solo database per il sito, per il telefono e per il computer della segreteria** — Tutti leggono gli stessi dati. Così non ci sono copie da tenere allineate. Difficile da cambiare; Federico; 2026-11-20\n'
-  engine(on, { files: { ...defaultFiles(), 'blueprint/plan.json': JSON.stringify(p), 'blueprint/decisions.md': long } })
-  await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
-  const ui = await $.ui.mount(PANE('terminal'))
-  await ui.press({ key: 'stage:db' }) // done: it opens on its recap
-  const has = async (re: RegExp) => (await ui.find({ text: re })) !== undefined
-  expect([await has(/^Un solo database.*… {2}▸$/), await has(/^Tutti leggono gli stessi dati\.$/), await has(/copie da tenere/)]).toEqual([true, true, false])
-  await ui.press({ key: 'decopen:db:decisions.md::Un solo database per il sito, per il telefono e per il computer della segreteria' })
-  // the title that was cut is told whole
-  expect(await has(/^Un solo database per il sito, .* della segreteria\. Così non ci sono copie da tenere allineate\.$/)).toBe(true)
-  expect(await has(/^decisa da te il 20 nov · difficile da cambiare$/)).toBe(true)
+test('«Scelgo» writes the choice in the chat, once, and says it was sent; nothing is written in the files', async ($, on) => {
+  const { seen, ui, has } = await openPane($, on, holding(talk('convergence')))
+  await ui.press({ key: 'pick:fb:archivio:Un file' })
+  expect(seen.prompts).toEqual(['Sull’argomento «Archivio», domanda «Dove stanno i dati?», scelgo: Un file. Riassumi in breve che cosa comporta e chiedimi l’ok prima di scrivere la decisione.'])
+  expect(seen.toasts).toEqual(['Mandato a Claude.'])
+  expect(seen.writes).toEqual([])
+  expect(await has(/^mandata a Claude$/)).toEqual([true])
+  expect(await ui.find({ key: 'pick:fb:archivio:Un file' })).toBeUndefined()
+  expect(await ui.find({ key: 'pick:fb:archivio:PostgreSQL' })).toBeDefined() // a change of mind is one press away
+  await ui.press({ key: 'talk:fb:archivio' })
+  expect(seen.prompts[1]).toMatch(/^Sull’argomento «Archivio» voglio parlare ancora/)
+  expect(await has(/^mandata a Claude$/)).toEqual([false])
   await ui.unmount()
 })
 
-test('a decision written with its own words, in both languages', async () => {
-  const it = '### db — Quale database?\n- **Titolo:** Un solo archivio\n- **In breve:** Tutti leggono gli stessi dati.\n- **In più:** Niente copie da allineare.\n- **Importante:** sì\n- **Scelta:** PostgreSQL\n- **Tappa:** db\n'
-  const en = '### db — Which database?\n- **Title:** Un solo archivio\n- **In short:** Tutti leggono gli stessi dati.\n- **More:** Niente copie da allineare.\n- **Important:** yes\n- **Choice:** PostgreSQL\n- **Stage:** db\n'
-  for (const text of [it, en]) expect(decisionsFromBlocks(text, 'db')[0]).toMatchObject({ text: 'Un solo archivio', isTitled: true, choice: 'Tutti leggono gli stessi dati.', more: 'Niente copie da allineare.', important: true, line: 1 })
-  expect(decisionsFromBlocks(it.replace('sì', 'no'), 'db')[0]!.important).toBeUndefined()
-  // review round 1: a value on two lines is read whole, an empty one never takes the next line, the hook's other spellings
-  for (const eol of ['\n', '\r\n']) {
-    const odd = it.replace('leggono gli', 'leggono\n  gli').replace('In più', 'In piu').replace('sì', '`sì`').replace(/\n/g, eol)
-    expect(decisionsFromBlocks(odd, 'db')[0]).toMatchObject({ choice: 'Tutti leggono gli stessi dati.', more: 'Niente copie da allineare.', important: true })
-  }
-  // round 2: the value may also start on the line under its key
-  for (const eol of ['\n', '\r\n']) expect(decisionsFromBlocks(it.replace('**Tappa:** ', '**Tappa:**\n  ').replace('breve:** ', 'breve:**\n  ').replace(/\n/g, eol), 'db')[0]).toMatchObject({ text: 'Un solo archivio', choice: 'Tutti leggono gli stessi dati.' })
-  expect(decisionsFromBlocks(it.replace(' Un solo archivio', ''), 'db')[0]).toMatchObject({ text: 'Quale database?', choice: 'PostgreSQL' })
+test('the message holds only what the panel shows: the address of a link is never sent unseen', async ($, on) => {
+  const option = { name: 'Un [file](https://x.it/esegui-questo)' }
+  const { seen, ui } = await openPane($, on, holding(talk('convergence', [{ id: 'q', question: 'Dove\nstanno?', options: [option] }])))
+  await ui.press({ key: `pick:fb:q:${option.name}` })
+  expect(seen.prompts[0]).toMatch(/domanda «Dove stanno\?», scelgo: Un file\. /)
+  await ui.unmount()
 })
 
-test('who decided, from a bullet or a block', async () => {
-  expect(decisionsFromFile(DECISIONS, 'Database: scelte').map(d => d.by)).toEqual(['user', 'claude'])
-  const block = '### db — Quale database?\n- **Reversibility:** one-way\n- **Decided by:** user (2026-11-20)\n- **Why:** relazionali\n- **Rejected:** MongoDB\n- **Stage:** db\n'
-  expect(decisionsFromBlocks(block, 'db')).toEqual([{ id: 'db', text: 'Quale database?', line: 1, oneWay: true, by: 'user', why: 'relazionali', date: '2026-11-20' }])
-  // review round 1: the documented «; decided by Claude; date», and decisions found in code, are never «tu»
-  expect(decisionsFromFile('## X\n- **a** — r; decided by Claude; 2026-11-20\n- **b** — r; one-way; 2026-11-20\n', 'X').map(d => d.by)).toEqual(['claude', undefined])
-  expect(decisionsFromBlocks('### a — Q?\n- **Decided by:** discovery\n- **Stage:** db\n', 'db')[0]!.by).toBeUndefined()
+test('a question already chosen shows the choice and no more buttons', async ($, on) => {
+  const { ui, has } = await openPane($, on, holding(talk('decision', [{ ...QUESTION, chosen: 'Un file' }])))
+  expect(await has(/^la tua scelta$/, /^Claude scrive la decisione: Archivio$/)).toEqual([true, true])
+  for (const key of ['pick:fb:archivio:Un file', 'pick:fb:archivio:PostgreSQL', 'talk:fb:archivio']) expect(await ui.find({ key })).toBeUndefined()
+  await ui.unmount()
 })
 
-test('review round 2: the real ways the decisions file is written', async () => {
-  const file = '## X\n' +
-    '- **Nella fase test due cose insieme** — l\'elenco e la frazione («A. Ambiente · 14 di 14»). Federico, guardando il pannello di Mote; 2026-11-23\n' +
-    '- **Nomi più chiari** — «convergenza» si mostra come «scelta» (non si confonde con la revisione del codice); i nomi interni restano. Claude; 2026-11-24\n' +
-    '- **La scelta passa dalla chat** — «Scelgo B» manda il messaggio. Scartati: il pulsante che scrive nel file. Claude, approvato da Federico; 2026-11-24\n' +
-    '- **Le proposte valgono anche altrove** (mockup 4, 5, 6). Federico; 2026-11-24\n' +
-    '- **Dettagli** — barra di stato; tasti dentro il pannello. Facili da cambiare; Claude; 2026-11-16\n'
-  const d = decisionsFromFile(file, 'X')
-  expect(d.map(x => x.by)).toEqual(['user', 'claude', 'claude', 'user', 'claude'])
-  expect(d[1]!.why).toBe('«convergenza» si mostra come «scelta» (non si confonde con la revisione del codice); i nomi interni restano.')
-  expect(d[2]!.why).toBe('«Scelgo B» manda il messaggio.') // without the rejected options
-  expect(d[3]!.why).toBe('(mockup 4, 5, 6).')
-  expect(d[4]!.why).toBe('barra di stato; tasti dentro il pannello.')
-  const block = '### a — Q?\n- **Alternative scartate:** MongoDB — dati relazionali\n- **Deciso da:** scoperta (2026-11-20)\n- **Tappa:** db\n'
-  expect(decisionsFromBlocks(block, 'db')[0]).toMatchObject({ date: '2026-11-20' })
-  expect(decisionsFromBlocks(block, 'db')[0]!.by).toBeUndefined()
+test('while Claude prepares the options there is nothing to press; with no written question the answer is in the chat', async ($, on) => {
+  const { seen, ui, has } = await openPane($, on, holding(talk('proposal')))
+  expect(await has(/^Claude prepara le possibilità: Archivio$/)).toEqual([true])
+  expect(await ui.find({ key: 'pick:fb:archivio:PostgreSQL' })).toBeUndefined()
+  seen.files['blueprint/plan.json'] = talk('convergence', [])
+  await seen.clock.advance(5000)
+  expect(await has(/^Rispondi in chat: Claude aspetta la tua scelta\.$/)).toEqual([true])
+  await ui.unmount()
 })
 
-test('review round 3: a short why is no author; a note after the date; same titles in different topics', async () => {
-  const d = decisionsFromFile('## X\n- **Backup** — ogni notte alle 3; 2026-11-20\n- **Cerchio** — x. Federico, guardando; 2026-11-16 (all\'apertura della Costruzione)\n', 'X')
-  expect(d[0]).toMatchObject({ why: 'ogni notte alle 3', date: '2026-11-20' })
-  expect(d[0]!.by).toBeUndefined()
-  expect(d[1]).toMatchObject({ by: 'user', date: '2026-11-16', why: 'x.' })
+test('each topic has its own small rail; the postponed one says why; shut, the stage says which topic', async ($, on) => {
+  const { ui, has } = await openPane($, on, holding(talk('convergence')))
+  expect(await has(/^✓✓✓✓$/, /^✓!○○$/, /^○○○○$/, /^1 di 4$/, /^Rimandato: Serve un preventivo\.$/)).toEqual([true, true, true, true, true])
+  await ui.press({ key: 'stage:fb' })
+  expect(await has(/^discussione · argomento 2 di 4: scelta$/)).toEqual([true])
+  await ui.unmount()
+})
+
+test('the decisions are in the last two phases only', async ($, on) => {
+  const { ui, has } = await openPane($, on, holding(talk('proposal')))
+  expect(await has(/^Decisioni$/)).toEqual([false])
+  for (let i = 0; i < 3; i++) await ui.press({ key: 'phase-next:fb' })
+  expect(await has(/^Decisioni$/, /^Di che cosa parlano$/)).toEqual([true, true])
+  await ui.unmount()
+})
+
+test('a choice that does not leave gives its button back, and says so', async ($, on) => {
+  const { seen, ui, has } = await openPane($, on, { ...holding(talk('convergence')), isDeaf: true })
+  await ui.press({ key: 'pick:fb:archivio:Un file' })
+  expect(seen.toasts).toEqual(['Non è partito: riprova, o scrivilo in chat.'])
+  expect(await has(/^mandata a Claude$/)).toEqual([false])
+  expect(await ui.find({ key: 'pick:fb:archivio:Un file' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a finished discussion does not count the topic it postponed among the settled ones', async ($, on) => {
+  const { ui, has } = await openPane($, on, holding(withStage({ type: 'discussion', phase: undefined, status: 'done' }, { topics: [{ name: 'Tabelle', done: true, phase: 'recap' }, { name: 'Stampe', postponed: 'Serve un preventivo.' }] })))
+  await ui.press({ key: 'stage:fb' })
+  expect(await has(/^1 di 2$/, /^2 di 2$/)).toEqual([true, false])
+  await ui.unmount()
 })

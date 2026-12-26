@@ -1,127 +1,82 @@
 /*
- * The review phase of an open implementation stage (stages «Test e revisione» and «Il pannello come
- * cruscotto», mockup «revisione» direction 2): an amber banner with «Correggi tutto ora» while
- * findings wait for the user (`open`; after three rounds it says so); then a small dashboard over
- * every round so far — «12 problemi in 2 giri», a bar fixed / open, how many per severity, and per
- * tool a bar of what it found (grey in past rounds, amber in this one); then the findings not fixed
- * from the most severe down (severity as three bars and a word, «trovato da», «Correggi» on the
- * open ones); the fixed ones behind a button. Before the first round, one line saying so.
+ * The review phase of an implementation stage: first how it stands — how many problems are left and
+ * who fixes them — with the round and, when some wait, «Correggi tutto ora»; then the problems still
+ * open, the most serious first, each with «Correggi»; the fixed ones and how they were found are
+ * closed rows. After the third round what is left is the user's to decide: the box is amber.
  * Data and sending: reviews.ts.
  */
 import type { StageModel, ViewCtx } from './types'
-import { C, severitySvg, splitBarSvg, sized } from './marks'
-import { tr } from './text'
-import { atom, read, update } from 'claude-code'
-import { allFindings, howMany, openOnes, readReviews, sendFixes, stuck, type Finding, type Reviews } from './reviews'
+import { C } from './marks'
+import { Dim, Fold, Line, Notice, Result, Row, plain } from './pieces'
+import { many, tr } from './text'
+import { MAX_ROUNDS, allFindings, openOnes, readReviews, sendFixes, stuck, type Finding, type Reviews } from './reviews'
 
 const ORDER = { high: 0, medium: 1, low: 2 }
-const LEVELS = ['high', 'medium', 'low'] as const
+const TONE = { high: C.coral, medium: C.amber, low: C.muted }
 type Found = Finding & { round: number }
-
-/** The stages whose fixed findings are shown (view only). */
-const fixedOpen = atom({ plugin: 'blueprint', key: 'fixedOpen' } as const, [] as string[], { shape: 'fixed-open-1' })
 
 const bySeverity = (a: Finding, b: Finding) => (ORDER[a.severity] ?? 3) - (ORDER[b.severity] ?? 3)
 
-function FindingRow($: any, ctx: ViewCtx, stage: StageModel, f: Found, canFix: boolean) {
-  const { Box, Text, Button, Svg } = ctx.el
-  const fix = () => void sendFixes($, ctx.main, stage.id, [f.id], ctx.lang)
-  const word = tr(ctx.lang, `sev_${f.severity}`)
-  return (
-    <Box flexDirection="row" gap={1}>
-      <Box width={6} flexShrink={0} flexDirection="column">
-        {ctx.surface !== 'terminal' && <Box key={`sev:${f.round}:${f.id}`}><Svg {...sized(severitySvg(f.severity))} alt={word} /></Box>}
-        <Text color={f.severity === 'high' ? C.ink : C.muted}>{word}</Text>
-      </Box>
-      <Box flexGrow={1} flexShrink={1} flexDirection="column">
-        <Text wrap="wrap" color={f.status === 'open' ? C.ink : C.muted}>{f.text}</Text>
-        <Text wrap="wrap" dimColor>{tr(ctx.lang, 'reviewFoundBy', { tool: f.tool })}</Text>
-      </Box>
-      {f.status === 'open' && canFix
-        ? <Button key={`fix:${f.id}`} variant="secondary" onPress={fix}>{tr(ctx.lang, 'reviewFix')}</Button>
-        : f.status === 'sent' ? <Text dimColor>{tr(ctx.lang, 'reviewSent')}</Text>
-        : f.status === 'fixed' ? <Text dimColor>{tr(ctx.lang, 'reviewDone')}</Text> : null}
-    </Box>
-  )
-}
-
-/** Every round so far in a few lines: how many found, fixed and open, per severity, per tool. */
-function Dashboard(ctx: ViewCtx, r: Reviews, all: Found[]) {
-  const { Box, Text, Svg } = ctx.el
-  const svg = ctx.surface !== 'terminal'
-  const rounds = new Set(all.map(f => f.round)).size || 1
-  const fixed = all.filter(f => f.status === 'fixed').length
-  const live = all.length - fixed
-  const tools = [...new Set([...(r.history ?? []).flatMap(h => h.tools ?? []), ...(r.tools ?? []), ...all.map(f => f.tool)])]
-  const most = Math.max(1, ...tools.map(t => all.filter(f => f.tool === t).length))
-  const title = rounds > 1 ? tr(ctx.lang, 'reviewInRounds', { what: howMany(ctx.lang, all.length), n: rounds }) : tr(ctx.lang, 'reviewInRound', { what: howMany(ctx.lang, all.length), r: all[0]?.round ?? r.round }) // the round that found them
-  return (
-    <Box key="review-dash" flexDirection="column" gap={1} borderStyle="round" borderColor={C.line} paddingX={1}>
-      <Box flexDirection="row" justifyContent="space-between" gap={1}>
-        <Text bold color={C.ink}>{title}</Text>
-        <Text dimColor>{tr(ctx.lang, 'reviewSplit', { fixed, open: live })}</Text>
-      </Box>
-      {svg && all.length > 0 && <Box key="review-split"><Svg {...sized(splitBarSvg(fixed, live, all.length, 340))} alt={tr(ctx.lang, 'reviewSplit', { fixed, open: live })} /></Box>}
-      <Box flexDirection="row" gap={2} flexWrap="wrap">
-        {LEVELS.map(level => (
-          <Box flexDirection="row" gap={1} alignItems="center">
-            {svg && <Box key={`review-sev:${level}`}><Svg {...sized(severitySvg(level))} alt={tr(ctx.lang, `sev_${level}`)} /></Box>}
-            <Text dimColor>{`${tr(ctx.lang, `sev_${level}`)} ${all.filter(f => f.severity === level).length}`}</Text>
-          </Box>
-        ))}
-      </Box>
-      {tools.length > 0 && <Text dimColor>{tr(ctx.lang, 'reviewWhoFound')}</Text>}
-      {tools.map(tool => {
-        const mine = all.filter(f => f.tool === tool)
-        const now = mine.filter(f => f.round === r.round).length
-        return (
-          <Box flexDirection="row" gap={1} alignItems="center">
-            <Box width={20} flexShrink={0}><Text wrap="truncate">{tool}</Text></Box>
-            {svg && <Box key={`review-tool:${tool}`} flexGrow={1}><Svg {...sized(splitBarSvg(mine.length - now, now, most, 120))} alt={String(mine.length)} /></Box>}
-            <Text dimColor>{mine.length ? String(mine.length) : tr(ctx.lang, 'reviewNothing')}</Text>
-          </Box>
-        )
-      })}
-    </Box>
-  )
-}
-
-export async function ReviewResults($: any, ctx: ViewCtx, stage: StageModel) {
+function FindingRow($: any, ctx: ViewCtx, stage: StageModel, f: Found, round: number) {
   const { Box, Text, Button } = ctx.el
-  const r = await readReviews($, ctx.main, stage.id)
-  // no findings file yet: in the review phase the tools are still running; elsewhere it has not started
-  if (!r) return <Text wrap="wrap" dimColor>{tr(ctx.lang, stage.phase === 'review' && stage.status === 'in_progress' ? 'reviewRunning' : 'reviewNotYet')}</Text>
+  const fix = () => void sendFixes($, ctx.main, stage.id, [f.id], ctx.lang)
+  const isMine = f.status === 'open' && f.round === round // a past round's is told, but only this one's can be sent
+  return [
+    Line(ctx),
+    <Box flexDirection="column">
+      <Box flexDirection="row" justifyContent="space-between" gap={1} alignItems="center">
+        <Text bold color={TONE[f.severity] ?? C.muted}>{tr(ctx.lang, `sev_${f.severity}`)}</Text>
+        {isMine ? <Button key={`fix:${stage.id}:${f.id}`} variant="secondary" onPress={fix}>{tr(ctx.lang, 'reviewFix')}</Button>
+          : <Text color={C.muted}>{f.status === 'sent' ? tr(ctx.lang, 'reviewSent') : tr(ctx.lang, 'roundN', { n: f.round })}</Text>}
+      </Box>
+      <Text wrap="wrap" color={C.ink}>{plain(f.text)}</Text>
+      {Dim(ctx, f.fix ?? tr(ctx.lang, 'foundBy', { tool: f.tool }))}
+    </Box>,
+  ]
+}
+
+function Head(ctx: ViewCtx, r: Reviews, all: Found[], isNow: boolean) {
+  const say = (key: string, vars = {}) => tr(ctx.lang, key, vars)
   const open = openOnes(r).length
   const sent = r.findings.filter(f => f.status === 'sent').length
-  const isStuck = stuck(r)
-  const fixAll = () => void sendFixes($, ctx.main, stage.id, 'all', ctx.lang)
+  const before = all.filter(f => f.status !== 'fixed').length - open - sent // of the rounds before this one
+  if (open > 0 && stuck(r)) return Notice(ctx, 'you', many(ctx.lang, 'stuckLeft', open), say('stuckSub'))
+  if (open > 0) return Result(ctx, many(ctx.lang, 'toFix', open), isNow ? say(open === 1 ? 'toFixSubOne' : 'toFixSub') : '')
+  if (sent > 0) return Result(ctx, many(ctx.lang, 'inFix', sent), isNow ? say('inFixSub') : '')
+  if (before > 0) return Result(ctx, many(ctx.lang, 'leftBefore', before), say('leftBeforeSub'))
+  return Result(ctx, say('noneOpen'), all.length > 0 ? many(ctx.lang, 'foundFixed', all.length) : say('noneFound'))
+}
+
+/** Every tool that ran, with what it found in all the rounds: one that found nothing says so. */
+function toolRows(ctx: ViewCtx, r: Reviews, all: Found[]) {
+  const tools = [...new Set([...(r.history ?? []).flatMap(h => h.tools ?? []), ...(r.tools ?? []), ...all.map(f => f.tool)])]
+  return tools.map(tool => {
+    const n = all.filter(f => f.tool === tool).length
+    return { tool, says: n > 0 ? many(ctx.lang, 'problem', n) : tr(ctx.lang, 'nothing') }
+  })
+}
+
+export async function ReviewResults($: any, ctx: ViewCtx, stage: StageModel, isNow: boolean) {
+  const { Box, Text, Button } = ctx.el
+  const r = await readReviews($, ctx.main, stage.id)
+  if (!r) return isNow ? Notice(ctx, 'claude', tr(ctx.lang, 'reviewRunning'), tr(ctx.lang, 'reviewRunningSub')) : Dim(ctx, tr(ctx.lang, stage.phases.find(p => p.id === 'review')?.state === 'done' ? 'reviewNoList' : 'reviewNotYet'))
   const all = allFindings(r)
-  // every finding not fixed, a past round's too (it is counted as open, so it must be found here);
-  // only this round's can be sent from here
-  const current = all.filter(f => f.status !== 'fixed')
+  const open = openOnes(r).length
+  const left = all.filter(f => f.status !== 'fixed')
   const fixed = all.filter(f => f.status === 'fixed')
-  const showFixed = (await read($, fixedOpen)).includes(stage.id)
-  const flipFixed = () => void update($, fixedOpen, list => (list.includes(stage.id) ? list.filter(id => id !== stage.id) : [...list, stage.id]))
-  return (
-    <Box flexDirection="column" gap={1}>
-      {open > 0 ? (
-          <Box flexDirection="row" gap={1} borderStyle="round" borderColor={C.amber} paddingX={1}>
-            <Box flexGrow={1} flexShrink={1}><Text wrap="wrap" color={C.amber}>{tr(ctx.lang, isStuck ? 'reviewStuck' : 'reviewWaiting', { what: howMany(ctx.lang, open) })}</Text></Box>
-            <Button key="fix-all" variant="primary" onPress={fixAll}>{tr(ctx.lang, 'reviewFixAll')}</Button>
-          </Box>
-        )
-        : sent > 0 ? <Text wrap="wrap" color={C.muted}>{tr(ctx.lang, 'reviewFixing', { what: howMany(ctx.lang, sent) })}</Text>
-        : fixed.length > 0 ? <Text wrap="wrap" color={C.muted}>{tr(ctx.lang, 'reviewAllFixed', { what: howMany(ctx.lang, fixed.length), r: r.round })}</Text>
-        : <Text wrap="wrap" color={C.muted}>{tr(ctx.lang, 'reviewNone', { r: r.round })}</Text>}
-      {Dashboard(ctx, r, all)}
-      {current.sort(bySeverity).map(f => FindingRow($, ctx, stage, f, f.round === r.round))}
-      {fixed.length > 0 && (
-        <Button key={`fixed:${stage.id}`} plain dimColor onPress={flipFixed}>
-          {`${showFixed ? '▾' : '▸'} ${tr(ctx.lang, 'reviewShowFixed', { what: howMany(ctx.lang, fixed.length) })}`}
-        </Button>
-      )}
-      {showFixed && [...fixed].sort(bySeverity).map(f => FindingRow($, ctx, stage, f, false))}
-      {open + sent > 0 && !isStuck && <Text wrap="wrap" dimColor>{tr(ctx.lang, 'reviewFoot')}</Text>}
-    </Box>
-  )
+  const tools = toolRows(ctx, r, all)
+  return [
+    Head(ctx, r, all, isNow),
+    <Box flexDirection="row" justifyContent="space-between" gap={1} alignItems="center">
+      <Text color={C.muted}>{tr(ctx.lang, r.round > MAX_ROUNDS ? 'roundN' : 'roundOf', { n: r.round, m: MAX_ROUNDS })}</Text>
+      {open > 0 && <Button key={`fix-all:${stage.id}`} variant="primary" onPress={() => void sendFixes($, ctx.main, stage.id, 'all', ctx.lang)}>{tr(ctx.lang, 'reviewFixAll')}</Button>}
+    </Box>,
+    ...left.sort(bySeverity).flatMap(f => FindingRow($, ctx, stage, f, r.round)),
+    fixed.length > 0 || tools.length > 0 ? (
+      <Box flexDirection="column">
+        {fixed.length > 0 && Fold($, ctx, `fixed:${stage.id}`, tr(ctx.lang, 'alreadyFixed'), String(fixed.length), () => [...fixed].sort(bySeverity).map(f => Row(ctx, 'done', f.text, [tr(ctx.lang, `sev_${f.severity}`), f.tool].join(' · '))))}
+        {tools.length > 0 && Fold($, ctx, `tools:${stage.id}`, tr(ctx.lang, 'howFound'), many(ctx.lang, 'tool', tools.length), () => tools.map(t => Row(ctx, 'done', t.tool, t.says)))}
+      </Box>
+    ) : null,
+  ]
 }

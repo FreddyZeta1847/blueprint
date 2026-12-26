@@ -1,17 +1,16 @@
 ---
 name: get-context
-description: "First step of every new request in a Blueprint project: derive what must be known, ask only the gaps, draw size, difficulty and pace, then route (tiny: do it; fits the plan: re-plan; new work: blueprint/context.md)."
+description: "First step of every new request in a Blueprint project: derive what must be known, ask only the gaps, draw size, difficulty and pace, then route (tiny: do it; fits the plan: re-plan; new work: the context card)."
 ---
 
 # Get Context
 
 <!--
-Header comment: Blueprint v3's context step, and the first step of every new request. It finds
+Header comment: Blueprint's context step, and the first step of every new request. It finds
 out what data/context-questions.json says must be known — derived from the request, the
 conversation, the repo and an existing card wherever possible, asked otherwise — then draws the
 conclusions (size, difficulty, pace) that route the request: tiny, fits the existing plan, or new
-work with a confirmed context card (blueprint/context.md). Planning itself is
-blueprint:create-plan.
+work with a confirmed context card, saved with the tools. Planning itself is blueprint:create-plan.
 -->
 
 Blueprint plans only after it knows the context: what the goal is, who approves, how much a
@@ -34,10 +33,9 @@ work from memory: the list can change between versions.
 ## 2. Derive first
 
 Answer on your own everything the context already settles. Sources, in this order:
-1. an existing `blueprint/context.md` (answers that still hold);
+1. an existing card, `read context` (answers that still hold);
 2. the request and the conversation;
-3. the repo: README, manifests, git remote and history, CI files, an existing
-   `blueprint/decisions/`;
+3. the repo: README, manifests, git remote and history, CI files, the decisions already there;
 4. the user's `CLAUDE.md` rules (global and project);
 5. Discovery's results, when it ran.
 
@@ -45,15 +43,14 @@ An entry that does not apply gets "not needed" with a one-line reason (for examp
 a quick personal check).
 
 **Save the draft right away — unless the work is tiny.** As soon as you see the work is not tiny
-(you usually know from the request), write `blueprint/context.md` as a **draft**, before asking
-anything and before any Discovery or search: what you derived, and every point still unknown with
-the source `open` (format in §5, no `Confirmed:` line). Update it as answers arrive. The draft is
-what keeps this step alive: after a Discovery, a long search, a compacted conversation or a new
-session, the hooks see the draft and bring you back here with its open points. For tiny work write
-nothing.
+(you usually know from the request), save the card as a **draft**, before asking anything and before any
+Discovery or search: what you derived, and every point still unknown with the source `open` (§5). Update
+it as answers arrive. The draft is what keeps this step alive: after a Discovery, a long search, a
+compacted conversation or a new session, the hooks see it and bring you back here with its open
+points. For tiny work write nothing.
 
-**Existing code you don't know.** If the repo holds code and there is no card and no decisions
-folder that describe it, offer Discovery before going on: *"There is code here I don't know yet.
+**Existing code you don't know.** If the repo holds code and there are no card and no decisions
+that describe it, offer Discovery before going on: *"There is code here I don't know yet.
 Shall I read it first (Discovery)? It answers several points by itself."* It is a proposal, never
 automatic. See `blueprint:discovery`.
 
@@ -90,13 +87,6 @@ Points that need care:
 - **`parts`** — name the parts (frontend, backend, app, documents…) and say which ones can be
   built **independently** once their shared contracts are fixed. This is what lets the plan work in
   parallel.
-- **`documentation`** — you say it, the user can object. Work that takes decisions worth keeping, of
-  any size (a project, a small feature, the direction of a redesign), keeps them in the **decisions
-  folder** from the first one: the plan creates `blueprint/decisions/`, divided into `foundations/`,
-  `contracts/` and `sections/`. Never a single file «for now». Only a one-off with nothing that must
-  outlive the session keeps them in **the card alone**.
-  Either way, every stage type (discussion, implementation, delivery feedback, quick task)
-  writes the decisions it takes into that place (`blueprint:docs-management` §1).
 
 ## 4. Draw the conclusions
 
@@ -142,35 +132,32 @@ Example (medium, card already confirmed):
 
 ## 5. The card: draft, then the yes (new work only)
 
-`blueprint/context.md` is written with the `Write` tool (it creates the folder): first as a draft
-(§2), then completed with the conclusions. Format:
+`save context`: first as a draft (§2), then with the conclusions. A later save sends only what changes.
 
-```markdown
-# Context — <project>
-Size: <small | medium | project> — <one line why>
-Difficulty: <plain words>
-Pace: <plain words>
-
-## Answers
-- **goal** · user — <answer>
-- **kind** · deduced — <answer>
-- **approver** · not needed — <reason>
-- **account-access** · user — <an extra point the work needed>
-- **timing** · open — <what is still unknown>   ← only while it is a draft
+```json
+{
+  "project": "Gym bookings",
+  "size": "project", "size_why": "a site, an area for the staff and online payments",
+  "difficulty": "Payments and personal data are hard to change once people use them.",
+  "pace": "Calm: no deadline, we discuss every hard-to-change choice.",
+  "answers": [
+    { "id": "goal", "source": "user", "text": "Members book classes from the phone; done when the gym uses it for a week." },
+    { "id": "approver", "source": "not_needed", "text": "Personal work: the user is enough." },
+    { "id": "timing", "source": "open", "text": "Is there an opening day to be ready for?" },
+    { "id": "payment-account", "title": "The account for payments", "source": "user", "text": "The gym already has one." }
+  ]
+}
 ```
 
-- One line per `id` of the questions file, each id exactly once, in the file's order; then any
-  extra point you asked about, with a kebab-case id of your choice.
-- Source is `user`, `deduced` or `not needed` (`utente`, `dedotta`, `non serve` in Italian); in the
-  draft, a point not known yet is `open` (`aperto`). The hooks read the `open` points to bring you
-  back here. In the draft the three conclusion lines may say "to be drawn".
+- One answer per `id` of the questions file; then any extra point you asked about, with an id of your choice
+  and a `title`, its name for people.
+- `source`: `user`, `deduced`, `not_needed`, or `open` while the answer is unknown (the `text` says what is
+  missing). In the draft the three conclusions may be left out.
 - **Before asking for the yes, no point is `open`** and the conclusions are drawn.
-- Keep the headings, ids, size values and source values as above; write everything else in the
-  user's language.
-- Project name: the repo folder, or the manifest's `name`.
-- **No `Confirmed:` line yet.**
+- `project`: the repo folder's name, or the manifest's.
+- **No `confirmed` yet.**
 
-Then show the card in plain words (a short list, one line per answer, not the raw file).
+Then show the card in plain words (a short list, one line per answer).
 - **Small or medium work**: the plan comes in the same message, right under the card
   (`blueprint:create-plan`, `planning.md`), and **one yes confirms both**: *"On your yes I start with
   stage 1. Is this right?"* Write nothing of the plan before that yes.
@@ -178,8 +165,8 @@ Then show the card in plain words (a short list, one line per answer, not the ra
   propose the plan. Is this right?"*
 
 The answer:
-- **Yes** → add the line `Confirmed: <YYYY-MM-DD>` right under the title, then go on with
-  `blueprint:create-plan`: write the plan and open the first stage, or propose the project's plan.
+- **Yes** → save `confirmed` with today's date, then go on with `blueprint:create-plan`: save the plan and
+  open the first stage, or propose the project's plan.
 - **Corrections** → fix the card (and the plan shown with it), show what changed, ask again.
 
 **With an open point there is no plan.** Not a draft, not "a first idea of the stages".
@@ -187,8 +174,8 @@ The answer:
 ## 6. When the card changes later
 
 The user's role, the approver, a deadline or the budget can change mid-project. Update the
-answer (and the conclusions, if they move), show the change, get a new yes (update the
-`Confirmed:` date), then propose the matching plan change through `blueprint:create-plan`
+answer (and the conclusions, if they move), show the change, get a new yes (`confirmed` with the new
+date), then propose the matching plan change through `blueprint:create-plan`
 (re-planning).
 
 ## What NOT to do
@@ -198,6 +185,6 @@ answer (and the conclusions, if they move), show the change, get a new yes (upda
 - Don't plan, or sketch stages, while a point is open, nor before a project's card is confirmed
 - Don't ask the pace — derive it
 - Don't ask more than two questions in one message
-- Don't add the `Confirmed:` line before the user's yes
+- Don't save `confirmed` before the user's yes
 - Don't run Discovery without the user's OK
 - Don't name tools, sessions or plugins here: how the work is executed is not Blueprint's business

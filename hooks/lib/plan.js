@@ -21,8 +21,7 @@
  *   4. done (stage, or a per_step topic) only at or after the last mandatory phase (a topic
  *      already done at the same phase in the plan on disk is left alone, so plans written
  *      before a loop grew a phase stay valid; an implementation stage done at `first_use` before 3.6.0 too); a done
- *      per_step stage has every topic done or postponed with a reason; a done per_stage stage
- *      has every topic done;
+ *      stage has every topic done or postponed with a reason;
  *   5. a stage that was done cannot be changed or removed → ask (the user may have asked);
  *   6. a new stage cannot be created already done.
  *
@@ -32,12 +31,12 @@
 
 const path = require('path');
 const { readJson } = require('./common');
+const { STATUSES } = require('../../store/schema');
 
 const LOOPS_FILE = path.join(__dirname, '..', '..', 'data', 'loops.json');
 /** Implementation plans written before 3.6.0, when `integrate` was optional and `first_use` the
  * last mandatory phase: a stage done then stays valid — only these two cases, only while done. */
 const BEFORE_360 = { type: 'implementation', donePhase: 'first_use', skipped: 'integrate' };
-const STATUSES = ['todo', 'in_progress', 'done', 'postponed'];
 const ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -174,7 +173,7 @@ function checkMove(who, oldPhase, newPhase, loop, skipped, deny) {
   if (to < from) {
     const back = loop.phases[from].back_to;
     if (back !== newPhase) {
-      deny.push(`rule 3: ${who}: "${oldPhase}" can go back ${back ? `only to "${back}"` : 'to no phase'}, not to "${newPhase}".`);
+      deny.push(`rule 3: ${who}: "${oldPhase}" can go back ${back ? `only to "${back}"` : 'to no phase'}, not to "${newPhase}". Do the correction in the phase it is in; bigger work on what was agreed is a new letter of its plan; what was not agreed, a new stage.`);
     }
     return;
   }
@@ -234,24 +233,17 @@ function checkDone(stage, before, loop, deny) {
         deny.push(`rule 4: topic "${topic.name}" of ${label(stage)} is done before the phase "${need}"; record "${need}" first.`);
       }
     }
-    // A per_step stage closes only when every topic is done or postponed with a reason
-    // (loops.json done_when: "every topic has a written decision or is postponed with a reason").
-    if (stage.status === 'done') {
-      const open = (stage.topics || []).filter((t) => !t.done && !nonEmpty(t.postponed));
-      if (open.length) {
-        deny.push(`rule 4: stage ${label(stage)} is done but topic(s) ${open.map((t) => `"${t.name}"`).join(', ')} are neither done nor postponed; finish them, or add "postponed": "<reason>" to the topic.`);
-      }
-    }
-    return;
   }
   if (stage.status !== 'done') return;
+  const open = (stage.topics || []).filter((t) => !t.done && !nonEmpty(t.postponed));
+  if (open.length) deny.push(`rule 4: stage ${label(stage)} is done but topic(s) ${open.map((t) => `"${t.name}"`).join(', ')} are neither done nor postponed; finish them, or add "postponed": "<reason>" to the topic.`);
+  if (loop.cycle === 'per_step') return;
   // already done at this phase on disk: a loop that grew a mandatory phase later (3.6.0) keeps it valid
   const keptDone = before && stage.type === BEFORE_360.type && before.type === stage.type && before.status === 'done'
     && before.phase === stage.phase && stage.phase === BEFORE_360.donePhase;
   if (!keptDone && ids.indexOf(stage.phase) < lastMandatory(loop)) {
     deny.push(`rule 4: stage ${label(stage)} is done before the phase "${need}"; record "${need}" first.`);
   }
-  if ((stage.topics || []).some((t) => !t.done)) deny.push(`rule 4: stage ${label(stage)} is done but some topics are not; mark every topic done (or keep the stage open).`);
 }
 
 // ---------------------------------------------------------------- rules 5 + 6 and the entry point
@@ -301,4 +293,4 @@ function validatePlan(next, previous, loops) {
   return { deny, ask };
 }
 
-module.exports = { loadLoops, currentStage, validatePlan, STATUSES };
+module.exports = { loadLoops, currentStage, validatePlan };

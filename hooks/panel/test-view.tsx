@@ -1,63 +1,61 @@
 /*
- * The test phase of an open implementation stage (group D of stage «Test e revisione», mockup 2
- * «Barre»): a total bar with «N di M», the failed tests by name, then every group of the plain plan
- * in plan order — no sessions, the children are merged and closed by then — each with its bar, its
- * fraction and its plain words. A number Claude wrote itself carries «*» and a note. Counts come
- * from checks.ts (the newest result per group). The terminal gets the fractions as text.
+ * The test phase of an implementation stage: first how it went in one line («Una prova su 49 non
+ * passa»), then every letter of the plan with what its tests cover — the red ones first, with the name
+ * of the test that fails; a letter with no automatic test says who checks it. A number Claude wrote
+ * itself carries «*» and a note. Counts come from checks.ts (the newest result per letter).
  */
 import type { StageModel, ViewCtx } from './types'
-import { C, fractionSvg, sized } from './marks'
-import { tr } from './text'
-import { readSteps } from './plan-steps'
-import { groupKey, readChecks, type GroupResult } from './checks'
+import { C, type Mark } from './marks'
+import { Dim, Meter, Notice, Result, Row, Section } from './pieces'
+import { many, momentOf, tr } from './text'
+import { groupKey, letterName, readSteps } from './plan-steps'
+import { ALL, readChecks, wholeOf, type GroupResult } from './checks'
 
-const clock = (iso: string) => new Date(iso).toTimeString().slice(0, 5)
+type Group = { name: string; covers: string; hasTest: boolean; why?: string; r?: GroupResult }
 
-function failedLine(ctx: ViewCtx, group: string, r: GroupResult): string {
-  const names = r.failed.join('», «')
-  const n = r.total - r.passed
-  return tr(ctx.lang, n === 1 ? 'testFailedOne' : 'testFailedMany', { n, group, names: names || '?' })
+/** The plan's letters with their counts, then the counts of letters the plan no longer names. */
+function groupsOf(stage: StageModel, results: Record<string, GroupResult>): Group[] {
+  const letters = readSteps(stage).map(s => ({
+    name: letterName(s), why: s.noTests, covers: s.tests.map(t => t.covers).filter(Boolean).join(' · '), hasTest: s.tests.some(t => t.run), r: results[groupKey(s)],
+  }))
+  const named = new Set([ALL, ...readSteps(stage).map(groupKey)])
+  return [...letters, ...Object.entries(results).filter(([name]) => !named.has(name)).map(([name, r]) => ({ name, covers: '', hasTest: true, r }))]
 }
 
-/** A bar (Svg needs a keyed Box around it) on surfaces that draw Svg; nothing on the terminal. */
-function Bar(ctx: ViewCtx, key: string, svg: string, alt: string) {
-  const { Box, Svg } = ctx.el
-  if (ctx.surface === 'terminal' || !Svg) return null
-  return <Box key={key} flexShrink={0}><Svg {...sized(svg)} alt={alt} /></Box>
+const isGreen = (r: GroupResult) => r.passed === r.total
+const markOf = (g: Group): Mark => (!g.r ? 'untried' : isGreen(g.r) ? 'ok' : 'fail')
+const ORDER: Partial<Record<Mark, number>> = { fail: 0, ok: 1, untried: 2 }
+
+function GroupRow(ctx: ViewCtx, g: Group) {
+  const { Text } = ctx.el
+  const say = (key: string, vars = {}) => tr(ctx.lang, key, vars)
+  const count = g.r ? `${say('ofAll', { n: g.r.passed, m: g.r.total })}${g.r.source === 'told' ? ' *' : ''}` : say('untried')
+  const color = !g.r ? C.muted : isGreen(g.r) ? C.ink : C.coral
+  const words = g.r && !isGreen(g.r) ? say(g.r.failed.length > 1 ? 'failingMany' : 'failing', { names: g.r.failed.join(' · ') || '?' })
+    : g.r || g.covers ? g.covers : g.why ?? say(g.hasTest ? 'notRunYet' : 'untriedSub')
+  return Row(ctx, markOf(g), g.name, words, { right: <Text color={color}>{count}</Text> })
 }
 
-export async function TestResults($: any, ctx: ViewCtx, stage: StageModel) {
-  const { Box, Text } = ctx.el
-  const groups = (await readSteps($, ctx.main, stage)).filter(s => s.test)
-  if (groups.length === 0) return null
-  const results = await readChecks($, ctx.main, stage.id)
-  const rows = groups.map(s => ({ name: groupKey(s), text: s.test!, r: results[groupKey(s)] }))
-  const ran = rows.filter(x => x.r)
-  const passed = ran.reduce((a, x) => a + x.r!.passed, 0)
-  const total = ran.reduce((a, x) => a + x.r!.total, 0)
-  const last = ran.map(x => x.r!.at).sort().pop()
-  const of = (p: number, t: number) => tr(ctx.lang, 'testsOf', { p, t })
-  return (
-    <Box flexDirection="column" gap={1}>
-      <Text wrap="wrap"><Text bold color={C.ink}>{tr(ctx.lang, 'checksTest')}</Text>{last ? <Text dimColor>{` · ${tr(ctx.lang, 'testsLast', { t: clock(last) })}`}</Text> : null}</Text>
-      {ran.length > 0 && (
-        <Box flexDirection="row" gap={1}>
-          {Bar(ctx, 'tests:total', fractionSvg(passed, total, 240), of(passed, total))}
-          <Text bold color={passed === total ? C.green : C.coral}>{of(passed, total)}</Text>
-        </Box>
-      )}
-      {ran.filter(x => x.r!.passed < x.r!.total).map(x => <Text wrap="wrap" color={C.coral}>{failedLine(ctx, x.name, x.r!)}</Text>)}
-      {rows.map(({ name, text, r }) => (
-        <Box flexDirection="column">
-          <Box flexDirection="row" gap={1}>
-            <Box flexGrow={1} flexShrink={1}><Text wrap="wrap" color={r ? C.ink : C.faint}>{name}</Text></Box>
-            {r ? Bar(ctx, `tests:${name}`, fractionSvg(r.passed, r.total), of(r.passed, r.total)) : null}
-            <Text color={!r ? C.faint : r.passed === r.total ? C.green : C.coral}>{r ? `${r.passed}/${r.total}${r.source === 'told' ? ' *' : ''}` : '—'}</Text>
-          </Box>
-          <Text wrap="wrap" dimColor>{text}</Text>
-        </Box>
-      ))}
-      {ran.some(x => x.r!.source === 'told') && <Text wrap="wrap" dimColor>{tr(ctx.lang, 'testToldNote')}</Text>}
-    </Box>
-  )
+function Head(ctx: ViewCtx, passed: number, total: number, at: string, isNow: boolean) {
+  const red = total - passed
+  const last = tr(ctx.lang, 'testsLast', { t: momentOf(ctx.lang, at) })
+  if (red === 0) return Result(ctx, total === 1 ? tr(ctx.lang, 'testsGreenOne') : tr(ctx.lang, 'testsGreen', { m: total }), last)
+  const fixing = isNow ? `${tr(ctx.lang, red === 1 ? 'testsFixingOne' : 'testsFixing')} ` : ''
+  return Result(ctx, tr(ctx.lang, red === 1 ? 'testsRedOne' : 'testsRed', { n: red, m: total }), fixing + last)
+}
+
+export async function TestResults($: any, ctx: ViewCtx, stage: StageModel, isNow: boolean) {
+  // no test run is no result
+  const results = Object.fromEntries(Object.entries(await readChecks($, ctx.main, stage.id)).filter(([, r]) => r.total > 0))
+  const groups = groupsOf(stage, results)
+  const { passed, total, at } = wholeOf(results)
+  const all = results[ALL] && { name: tr(ctx.lang, 'allTests'), covers: '', hasTest: true, r: results[ALL] }
+  const head = total > 0 ? Head(ctx, passed, total, at, isNow)
+    : isNow ? Notice(ctx, 'claude', tr(ctx.lang, 'testsRunning'), tr(ctx.lang, 'testsNotYet')) : Dim(ctx, tr(ctx.lang, stage.status === 'done' ? 'testsNoCount' : 'testsNotYet'))
+  return [
+    head,
+    Meter(ctx, passed, total, passed === total ? C.green : C.coral),
+    total > 0 || isNow ? Section(ctx, tr(ctx.lang, 'testsByPart'), many(ctx.lang, 'part', groups.length), [...groups].sort((a, b) => ORDER[markOf(a)]! - ORDER[markOf(b)]!).concat(all ? [all] : []).map(g => GroupRow(ctx, g))) : null,
+    Object.values(results).some(r => r.source === 'told') ? Dim(ctx, tr(ctx.lang, 'testToldNote')) : null,
+  ]
 }

@@ -1,24 +1,26 @@
 /*
  * Shared types of Blueprint's panel: the plan model the Piano view draws, the summary of the
  * child sessions the plan model and the status line use, and the context every view receives.
- * Files store neutral codes only (done, running, stopped, todo, skipped); words come from text.ts.
+ * The model holds neutral codes only (done, running, stopped, todo, skipped); words come from text.ts.
  */
+import type { BuildPlan, Project, Question, StageMore } from './project'
+
 export type Lang = 'it' | 'en'
 
 export type PhaseState = 'done' | 'running' | 'stopped' | 'todo' | 'skipped'
 
-/** `name`: the topic's title for people; `text`: its sentence, when the plan has one; `phase`: the phase a discussion topic has reached, when it has started. */
-export type TopicModel = { name: string; text?: string; done: boolean; current: boolean; phase?: string }
+/** `name`: the topic's title for people; `id`: its name in the data; `phase`: the phase a discussion topic has reached. */
+export type TopicModel = { id: string; name: string; text?: string; done: boolean; current: boolean; phase?: string; postponed?: string; questions: Question[] }
 
 export type StageModel = {
   id: string
+  /** Its place in the plan, from 1. */
+  number: number
   name: string
   type: string
   status: string
   phase?: string
-  /** One per phase of the loop (per-stage types) or one per topic (discussion). */
-  segments: PhaseState[]
-  /** The loop's phases with their state, for the phase rail of an open stage. */
+  /** The loop's phases with their state, for the bar of a closed stage and the rail of an open one. */
   phases: { id: string; state: PhaseState; user?: boolean }[]
   yourTurn: boolean
   /** Child sessions of this stage (matched to its parts), from the sessions summary; 0 elsewhere. */
@@ -28,6 +30,12 @@ export type StageModel = {
   deadline?: string
   independentParts: string[]
   topics: TopicModel[]
+  /** What the stage says besides its line in the plan. */
+  more: StageMore
+  /** The build plan, once it is written. */
+  plan?: BuildPlan
+  /** The parts whose session was launched, each with the steps it ticked. */
+  launched: Record<string, string[]>
 }
 
 export type PlanModel = {
@@ -36,6 +44,8 @@ export type PlanModel = {
   currentIndex: number
   /** The running stage built in parallel (its children, the Sessioni view); the current one when none. */
   parallelIndex: number
+  /** The data it was made from: decisions and loops. */
+  data: Project
 }
 
 /** kids: child sessions matched to the current stage's parts (any state, files older than 7 days excluded). */
@@ -54,6 +64,10 @@ export type ViewCtx = {
   surface: string
   /** The pane's width in columns (props.bodyColumns), to cut long names. */
   columns: number
+  /** The data the plan was made from: decisions and loops. */
+  data: Project
+  /** What the user opened or shut by hand (folds.tsx). */
+  folds: string[]
   /** The plugin options the views show (the notification switch). */
   options: { notifyWhenWaiting: boolean }
 }

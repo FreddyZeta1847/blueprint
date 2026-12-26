@@ -45,16 +45,18 @@ test('isStale: just made no; a file changed, added, deleted or renamed yes', () 
   assert.equal(isStale(dir), true);
 });
 
-test('isStale: what is not read does not count; a Markdown file counts wherever it is', () => {
+test('isStale: what the page does not show does not count; the data and any Markdown file do', () => {
   const dir = project();
-  for (const f of ['sessions/a.json', 'checks/b.json', 'reviews/c.json', 'x.txt']) {
+  for (const f of ['sessions/a.json', 'archive/before-json/plan.md', 'x.txt']) {
     write(path.join(dir, 'blueprint', f), 'x');
     assert.equal(isStale(dir), false, f);
   }
-  write(path.join(dir, 'blueprint', 'reviews', 'nota.md'), '# N');
-  assert.equal(isStale(dir), true);
-  buildPage(dir);
-  assert.equal(isStale(dir), false);
+  for (const f of ['decisions/nota.md', 'stages/01-a/tests.json', 'stages/01-a/stage.json', 'project/behaviour.json', 'project/decisions-history.jsonl']) {
+    write(path.join(dir, 'blueprint', f), '{}');
+    assert.equal(isStale(dir), true, f);
+    buildPage(dir);
+    assert.equal(isStale(dir), false, f);
+  }
   write(path.join(dir, 'blueprint', 'plan.json'), '{"stages":[]}');
   assert.equal(isStale(dir), true);
 });
@@ -112,7 +114,7 @@ test('in the project only blueprint/reader is written', () => {
   buildPage(dir);
   write(path.join(dir, 'blueprint', 'context.md'), '# Altra');
   ran(dir);
-  assert.match(read(pageOf(dir)), /# Altra/);
+  assert.match(read(pageOf(dir)), /"project":"Altra"/);
   assert.deepEqual(all(), before);
 });
 
@@ -148,7 +150,7 @@ test('asked again in that folder, it has its page and keeps it up to date', () =
   assert.notEqual(read(path.join(pageDir(dir), '.id')), old);
   write(path.join(dir, 'blueprint', 'context.md'), '# Cambiato');
   ran(dir);
-  assert.match(read(pageOf(dir)), /# Cambiato/);
+  assert.match(read(pageOf(dir)), /"project":"Cambiato"/);
 });
 
 test('the hook gives no id: only the person asks', () => {
@@ -175,7 +177,7 @@ test('a consent of 3.7.0 has no id: nothing is made until the person asks again'
   buildPage(dir);
   write(path.join(dir, 'blueprint', 'context.md'), '# Altra');
   ran(dir);
-  assert.match(read(pageOf(dir)), /# Altra/);
+  assert.match(read(pageOf(dir)), /"project":"Altra"/);
 });
 
 test('the consent is the person\'s, outside the project, one for each project', () => {
@@ -233,7 +235,7 @@ test('the page is made by another process, stopped after five seconds', () => {
 test('a note that cannot be written: the page is made all the same', () => {
   const dir = project({ page: false });
   fs.mkdirSync(stateFile(dir), { recursive: true });
-  assert.match(read(buildPage(dir).file), /# Scheda/);
+  assert.match(read(buildPage(dir).file), /"project":"Scheda"/);
 });
 
 test('a worktree that had its page and lost its files does not make the main one', () => {
@@ -270,7 +272,7 @@ test('a deleted file leaves the page', () => {
   const dir = project();
   fs.unlinkSync(path.join(dir, 'blueprint', 'context.md'));
   ran(dir);
-  assert.ok(!read(pageOf(dir)).includes('# Scheda'));
+  assert.ok(!read(pageOf(dir)).includes('"project":"Scheda"'));
 });
 
 test('a page nobody asked for is never made', () => {
@@ -311,7 +313,7 @@ test('a broken plan and an unwritable page are never heard', () => {
   const r = wrote(dir, plan);
   assert.equal(r.status, 0);
   assert.equal(contextOf(r), '');
-  assert.match(read(pageOf(dir)), /# Scheda/);
+  assert.match(read(pageOf(dir)), /"project":"Scheda"/);
   // the page's place is taken by a folder: it cannot be written
   fs.unlinkSync(pageOf(dir));
   fs.mkdirSync(pageOf(dir));

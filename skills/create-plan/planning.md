@@ -5,19 +5,19 @@ is in SKILL.md. -->
 
 ## 1. Before planning
 
-- **The card comes first.** `blueprint/context.md` has no open point; for a project it also has its
-  `Confirmed:` line. If not, go back to `blueprint:get-context`. No exceptions. For small or medium
+- **The card comes first.** It has no open point (`read context`); for a project it is also confirmed.
+  If not, go back to `blueprint:get-context`. No exceptions. For small or medium
   new work the card is shown in the same message, above the plan, with one question for both.
 - **Tiny work gets no plan.** If you got here with a tiny request, stop: one line saying you do it
   directly, then do it.
 - Read:
-  - the card (`blueprint/context.md`);
+  - the card (`read context`);
   - `data/loops.json` at the root of the Blueprint plugin (two folders up from this skill file):
     the stage types, their `purpose`, their phases and `done_when`;
   - the user's `CLAUDE.md` rules (global and project): their rules on reviews, git, pull requests
     and tools stay theirs, and the plan respects them;
-  - an existing `blueprint/plan.json` (then this is re-planning, §6) and, if there is a decisions
-    folder, `blueprint/decisions/_architecture.md`.
+  - `read stages`: with a plan already there, this is re-planning (§6); `read areas` and
+    `read architecture`, when the project has decisions.
 
 ## 2. Best practices
 
@@ -26,8 +26,8 @@ They are universal. Follow them unless the card gives a reason not to, and say w
 1. **Aim to parallelize.** When the work has 2 or more independent parts (`parts` on the card),
    plan first a **discussion of the shared contracts** between those parts (and of the shared
    choices they all rely on), then
-   an **implementation stage that builds them in parallel**, and record the parts in that stage's
-   `independent_parts`. It says *what* can run in parallel, never *how*.
+   an **implementation stage that builds them in parallel**, with the parts in that stage's
+   `parts`. It says *what* can run in parallel, never *how*.
 2. **First what other things rest on.** Shared choices and contracts before the parts that use
    them.
 3. **Unknowns first.** If a decision depends on something nobody knows (cost, feasibility,
@@ -89,8 +89,8 @@ language (in Italian: *argomenti*).
 - **A topic is never a phase.** The phases come from the loop. "Rehearsal, Demo, Feedback" are the
   delivery phases (prepare → rehearse → deliver → feedback), not topics. A demo's topics are what is
   shown ("Booking flow", "Admin area"), or there are none.
-- When a stage has `independent_parts`, each part is also a topic with the same name.
-- **Each topic has a `text`**, one sentence of at most 110 characters shown under it in the panel: what
+- When a stage has `parts`, each part is also a topic with the same name.
+- **Each topic has a `text`**, one sentence of at most 160 characters shown under it in the panel: what
   it is about while the work is ahead, how it ended once it is done. Both are for someone who did not
   follow the work: no file names, commands, versions, nor words born in this project that nobody explained. A name that has to be
   long or technical (a part's, for example) gets a short `title` too, shown in its place.
@@ -122,68 +122,61 @@ Show the plan in chat in plain words, one block per stage. Example:
   is found only at the end), then follow their call — the implementation still shows real mockups
   before building.
 
-## 5. Write `blueprint/plan.json` — only after the OK
+## 5. Save it — only after the OK
+
+`save stages`, the whole plan in one go:
 
 ```json
 {
-  "version": 3,
   "project": "Gym bookings",
-  "context": "blueprint/context.md",
   "stages": [
     {
       "id": "foundations",
       "name": "Foundations",
       "type": "discussion",
-      "status": "todo",
+      "goal": "Whoever builds the site knows what it is made with and how its parts talk.",
       "topics": [
-        { "name": "Stack and hosting", "text": "What the site is made with, and who keeps it online.", "done": false },
-        { "name": "API contract between frontend and backend", "title": "How the parts talk", "text": "What the pages ask the server, and what it answers.", "done": false }
+        { "name": "Stack and hosting", "text": "What the site is made with, and who keeps it online." },
+        { "name": "API contract between frontend and backend", "title": "How the parts talk", "text": "What the pages ask the server, and what it answers." }
       ]
     },
     {
       "id": "frontend-demo",
       "name": "Frontend demo",
       "type": "implementation",
-      "status": "todo",
       "deadline": "2026-11-13",
-      "independent_parts": ["Calendar", "Booking and cancellation"],
+      "goal": "The owner books a class from the phone, on the test data.",
+      "parts": ["Calendar", "Booking and cancellation"],
       "topics": [
-        { "name": "Calendar", "done": false },
-        { "name": "Booking and cancellation", "done": false }
+        { "name": "Calendar", "text": "The week of classes, with the places still free." },
+        { "name": "Booking and cancellation", "text": "A member takes a place, or gives it back." }
       ]
     },
     {
       "id": "publish-demo",
       "name": "Publish the demo",
       "type": "implementation",
-      "status": "todo"
+      "goal": "The owner opens the demo from their phone."
     }
   ]
 }
 ```
 
-- `id`: lowercase kebab-case (`frontend-demo`), unique, never changed later. `name` and topic
-  names in the user's language; topic names are unique inside a stage (they identify the topic).
-- `type`: a key of `loops.json`. `status`: `todo` · `in_progress` · `done` · `postponed`.
-- `deadline` optional (`YYYY-MM-DD`). `independent_parts` only where practice 1 applies.
-- A stage not open yet has no `phase`, no `how`, no `skipped`: those are set when it opens (§7).
-- `topics` (see "Topics" in §3): required, at least one, in discussion stages;
-  optional in implementation, delivery and quick task stages (the parts to do, when there are
-  several). Each topic is `{ "name", "text", "done" }`, with `title` when needed; `phase` and `postponed` are added while the stage
-  runs (§7).
-- Only the main session writes this file, with `Write` or `Edit` — never with the shell
-  (`cat >`, `printf >`, heredocs): the hooks check only Write and Edit. The same holds for every
-  file in `blueprint/`.
+- `id`: a few English words with dashes, unique, never changed. `name`, topics and words in the
+  user's language; topic names are unique inside a stage (they identify the topic).
+- **`goal`**: what the stage must leave behind, said so that anyone can check it. Always: it is the
+  "Result" you proposed, and the panel and the page show it.
+- `topics` (§3): at least one in a discussion; elsewhere only when there are several parts.
+- `parts` only where practice 1 applies. `deadline` when there is one.
+- **For a project, save also what it is made of**, as far as the card already says it: the groups and the
+  elements, `planned`, with `to_choose` where the product is still open (`blueprint:docs-management`,
+  `formats/architecture.md`). The discussions fill it.
 
-**The plan-guard hook checks every write.** If it refuses, read its reason, fix the file and
-write again. Never work around it. If it asks for confirmation (a `done` stage being changed),
-that change needs the user's explicit request.
+A refusal says which rule the plan breaks (a discussion with no topics, a stage changed after it was
+done): fix the plan. A change to a `done` stage needs the user's explicit request, then `ok: true`.
 
-Unless the card keeps the decisions in the card alone, create `blueprint/decisions/` now, if it does
-not exist yet, with the scaffold in `blueprint:docs-management` §3.
-
-**The yes opens the first stage too**: when the card was waiting for the same yes, its `Confirmed:`
-line first; then the plan, with the first stage already open (§7), and start it in the same turn.
+**The yes opens the first stage too**: when the card was waiting for the same yes, confirm it first;
+then the plan, then `move open` on the first stage (§7), and start it in the same turn.
 
 ## 6. Re-planning
 
@@ -198,9 +191,9 @@ project and fits this plan.
    parallel."* A new task that fits the plan becomes new topics in a stage that is not done yet, or
    a new stage in the right place.
 2. Wait for the user's yes.
-3. Rewrite `blueprint/plan.json`. The plan-guard hook checks it.
-4. A stage in `test` or `review` does not go back: the new work (new letters in both plans) is
+3. `save stage` for each one that changes: a new stage takes its place with `before` or `after`, one
+   that is no longer needed goes with `remove: true` and `because` (what it held is kept).
+4. A stage in `test` or `review` does not go back: the new work (new letters in the plan) is
    built where the stage is, and then the stage goes on from there.
 
-**Stages already done are not touched** unless the user explicitly asks. Git keeps the history of
-the plan; don't keep old versions in the file.
+**Stages already done are not touched** unless the user explicitly asks.

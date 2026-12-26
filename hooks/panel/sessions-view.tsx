@@ -13,6 +13,7 @@ import { readSessions } from './sessions-data'
 import { C, GLYPH, contextBarSvg, sized } from './marks'
 import { tr } from './text'
 import { activity } from './activity'
+import { cut } from './pieces'
 
 const MARK: Record<RowState, PhaseState> = { running: 'running', blocked: 'stopped', done: 'done', ended: 'skipped' }
 const WORD: Record<RowState, string> = { running: 'st_running', blocked: 'st_blocked', done: 'st_done', ended: 'st_ended' }
@@ -27,16 +28,12 @@ export function duration(ms: number): string {
   return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}`
 }
 
-export function cut(text: string, max: number): string {
-  return text.length <= max ? text : `${text.slice(0, Math.max(max - 1, 1))}…`
-}
-
 function ContextCell(ctx: ViewCtx, key: string, percent: number) {
   const { Box, Text, Svg } = ctx.el
   const p = Number.isFinite(percent) ? Math.min(Math.max(Math.round(percent), 0), 100) : 0
   // the terminal's table still holds an (empty) Svg: decide by surface
   const bar = ctx.surface !== 'terminal'
-    ? <Box key={`ctx:${key}`}><Svg {...sized(contextBarSvg(p))} alt={`${tr(ctx.lang, 'context')} ${p}%`} /></Box>
+    ? <Box key={`ctx:${key}`} alignSelf="center"><Svg {...sized(contextBarSvg(p))} alt={`${tr(ctx.lang, 'context')} ${p}%`} /></Box>
     : <Text color={p > 70 ? C.amber : C.muted}>{'█'.repeat(Math.round(p / 20)) + '░'.repeat(5 - Math.round(p / 20))}</Text>
   return <Box flexDirection="row" gap={1}>{bar}<Text dimColor>{`${p}%`}</Text></Box>
 }

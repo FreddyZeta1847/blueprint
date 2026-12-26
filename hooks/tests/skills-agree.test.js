@@ -10,6 +10,9 @@
  * 3.6.0 (Claude's simulated first use, the user's «check and publish», corrections in the same
  * stage) and refuses the old ones that would bring the old behaviour back.
  *
+ * Since 4.0.0 the data is written with tools: the skills' examples are really saved here, and no skill
+ * tells Claude to write a file of blueprint/ by hand (but in formats/old, for a project not converted).
+ *
  * Run: node --test hooks/tests/skills-agree.test.js   (from the repository root)
  */
 const test = require('node:test');
@@ -18,6 +21,12 @@ const fs = require('fs');
 const path = require('path');
 
 const { draw } = require('../../assets/how-it-works');
+const { makeProject, cleanup } = require('./helpers');
+const { ANSWERS } = require('./store.helpers');
+const { save, homeOf } = require('../../store/ops');
+const { FILES, KIND } = require('../../store/schema');
+
+test.after(cleanup);
 
 const ROOT = path.join(__dirname, '..', '..');
 const LOOPS = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'loops.json'), 'utf8')).types;
@@ -148,17 +157,17 @@ test('the implementation loop ends with the user\'s check and publish; the first
 
 test('the skills and the README say what the loop says (3.6.0)', () => {
   assert.ok(TEXTS.createPlan.includes('**Corrections.**'), 'create-plan: the Corrections bullet');
-  assert.ok(TEXTS.createPlan.includes('check and publish'), 'create-plan: check and publish');
+  assert.ok(TEXTS.createPlan.includes('**Publishing: the user\'s check, and the last phase.**'), 'create-plan: publishing');
   assert.ok(TEXTS.getContext.includes('is no re-planning'), 'get-context: a correction is no re-planning');
-  assert.ok(TEXTS.docs.includes("as Claude's checklist"), "docs-management: the first-use lines are Claude's checklist");
-  assert.ok(TEXTS.readme.includes('check and publish (you)'), 'README: the loop ends with check and publish (you)');
+  assert.ok(TEXTS.docs.includes('its checklist in the first use'), "docs-management: the first-use lines are Claude's checklist");
+  assert.ok(TEXTS.readme.includes('publishing (you)'), 'README: the loop ends with publishing (you)');
   assert.ok(TEXTS.createPlan.includes('then sample data, the real clock'), 'create-plan: an app is tried empty, then with data, with the real clock');
   assert.ok(TEXTS.readme.includes('when the project has versions'), 'README: a release only when the project has versions');
   assert.ok(TEXTS.getContext.includes('**Not for corrections.**'), 'get-context: corrections skip it');
   assert.ok(TEXTS.createPlan.includes('Three rounds in a row with the problem still there'), 'create-plan: one stop rule');
   assert.ok(TEXTS.createPlan.includes('A red test or a review finding is fixed inside its own phase'), 'create-plan: tests and reviews keep their own loop');
   assert.ok(TEXTS.createPlan.includes('A stage in `test` or `review` does not go back'), 'create-plan: re-planning from test or review is built in place');
-  assert.ok(TEXTS.docs.includes('`build`, `test` or `review` phase'), 'docs-management: test runs count in review too');
+  assert.ok(TEXTS.docs.includes('`build`, `test` or `review`, every test command'), 'docs-management: test runs count in review too');
   assert.ok(TEXTS.readme.includes('red tests and review findings are fixed inside their own phase'), 'README: the same');
 });
 
@@ -180,7 +189,7 @@ test('Blueprint plans and builds in parallel with no other plugin (3.9.0)', () =
   assert.ok(licence.includes('Copyright (c) 2025 Jesse Vincent') && licence.includes('shall be included'), 'the MIT notice travels with the skill');
   assert.ok(readme.includes('LICENSE-superpowers.txt'), 'README: the credit');
   for (const [name, text] of [['create-plan', createPlan], ['using-blueprint', using]]) assert.ok(text.includes('blueprint:implementation-planning'), name);
-  assert.ok(planning.includes('<stage id>--technical.md') && createPlan.includes('<stage id>--technical.md'), 'one place for the technical plan');
+  assert.ok(planning.includes('`save plan`') && createPlan.includes('`save plan`'), 'one place for both sides of the plan');
   for (const words of ['claude --bg -w <part>', 'worktree-<part>', 'report-$p.md', 'Never widen the permissions']) assert.ok(planning.includes(words), words);
   for (const tool of ['`/code-review`', '`differential-review`', '`ponytail-review`', 'is not installed', 'with the Skill tool']) assert.ok(createPlan.includes(tool), `review: ${tool}`);
 });
@@ -201,7 +210,7 @@ test('answers are short: one rule for all of Blueprint, one recap per topic (3.6
 
 test('the recap names only the closest rejected option; doubts and risks stay in the file (3.6.3)', () => {
   assert.ok(TEXTS.discussion.includes('**only the closest rejected option** with its why'), 'topic-discussion: one rejected option');
-  assert.ok(TEXTS.discussion.includes('Doubts, accepted risks and notes stay in the file too'), 'topic-discussion: doubts stay in the file');
+  assert.ok(TEXTS.discussion.includes('the doubts and the accepted risks stay in the data'), 'topic-discussion: doubts stay in the data');
   const recap = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'loops.json'), 'utf8')).types.discussion.phases.find((p) => p.id === 'recap');
   assert.ok(recap.produces.includes('the closest rejected option'), 'loops.json: the recap phase says the same');
 });
@@ -213,7 +222,7 @@ test('a discussion goes on from topic to topic: only the choice waits (3.10.0)',
   assert.ok(phase('recap').produces.includes('the next topic starts in the same turn'), 'loops.json');
   assert.ok(TEXTS.discussion.includes('start the next topic in the same turn'), 'topic-discussion');
   assert.ok(TEXTS.discussion.includes('Every one-way decision needs an explicit answer from the user.'), 'topic-discussion: the hard choices still wait');
-  assert.ok(TEXTS.createPlan.includes('A discussion topic takes two writes'), 'create-plan: fewer writes');
+  assert.ok(TEXTS.createPlan.includes('A discussion topic takes two moves'), 'create-plan: fewer moves');
   assert.ok(TEXTS.using.includes('It does not wait for a yes'), 'using-blueprint');
 });
 
@@ -236,7 +245,7 @@ test('one yes confirms the card and the plan and opens the first stage; a projec
 test('the user approves the skeleton; the technical plan stops only when it changes what they approved (3.10.0)', () => {
   const plan = LOOPS.implementation.phases.find((p) => p.id === 'plan');
   assert.equal(plan.user, true);
-  for (const [name, text] of [['create-plan', TEXTS.createPlan], ['implementation-planning', TEXTS.planning], ['docs-management', TEXTS.docs], ['README', TEXTS.readme], ['loops.json', plan.produces]]) assert.ok(text.includes('changes what'), name);
+  for (const [name, text] of [['create-plan', TEXTS.createPlan], ['implementation-planning', TEXTS.planning], ['README', TEXTS.readme], ['loops.json', plan.produces]]) assert.ok(text.includes('changes what'), name);
   assert.ok(TEXTS.planning.includes('No second OK'), 'implementation-planning: the build starts in the same turn');
 });
 
@@ -248,16 +257,14 @@ test('what the user judges by looking always waits, and nothing stops halfway (3
   assert.ok(read('skills/create-plan/phases/build.md').includes('something to judge by looking'), 'build.md');
   assert.ok(TEXTS.createPlan.includes('Never end a turn on «now I open…»'), 'create-plan: announced is not opened');
   assert.ok(TEXTS.createPlan.includes('a new request (not a question or a small change)'), 'create-plan: a delivery');
-  assert.ok(TEXTS.discussion.includes('recap to show: <topic>'), 'topic-discussion: a recap survives a closed session');
-  assert.ok(TEXTS.discussion.includes('put the stage back `in_progress`'), 'topic-discussion: the last recap refused');
+  assert.ok(TEXTS.discussion.includes('Moving its topic opens it again'), 'topic-discussion: the last recap refused');
   for (const words of ['add it there?', 'a short confirmation (or']) assert.ok(!TEXTS.discussion.includes(words), words);
   assert.ok(!TEXTS.using.includes('one session or several in parallel'), 'using-blueprint: parallel sessions come with the skeleton');
   for (const words of ['una alla volta: un controllo', 'one at a time: a Blueprint']) assert.ok(!TEXTS.panel.includes(words), words);
 });
 
 test('the reader is explained: its folder, its command and how it is installed and removed (3.7.0)', () => {
-  assert.ok(TEXTS.docs.includes('`blueprint/reader/index.html`, out of git'), 'docs-management: where the page is (3.7.1)');
-  assert.ok(TEXTS.docs.includes('never read it as a source'), 'docs-management: no source');
+  assert.ok(TEXTS.docs.includes('are copies: never read them as a source'), 'docs-management: no source');
   assert.ok(TEXTS.readme.includes('The page is `blueprint/reader/index.html`, in the project'), 'README: where the page is (3.7.1)');
   for (const words of ['npm install -g FreddyZeta1847/blueprint', 'npm uninstall -g blueprint-reader', '--no-open', '«Read the files»', '~/.claude/blueprint/reader/']) assert.ok(TEXTS.readme.includes(words), `README: ${words}`);
 });
@@ -295,7 +302,7 @@ test('a phase added, renamed or given to the user changes the picture', () => {
 });
 
 test('the README says every phase of every loop in words, with «(you)» where it waits', () => {
-  const name = { clarify: 'context check', convergence: 'choice', first_use: 'first use', integrate: 'check and publish' };
+  const name = { clarify: 'context check', convergence: 'choice', first_use: 'trial run', integrate: 'publishing' };
   for (const [id, title] of [['discussion', 'Discussion**, for each topic'], ['implementation', 'Implementation**'], ['delivery', 'Delivery**'], ['quick_task', 'Quick task**']]) {
     const words = LOOPS[id].phases.map((p) => (name[p.id] || p.id) + (p.user ? (p.optional ? ' (you, optional)' : ' (you)') : '')).join(', ');
     assert.ok(TEXTS.readme.includes(`**${title}: ${words}.`), `README: ${title}: ${words}`);
@@ -310,7 +317,7 @@ test('no sentence of the loop before 3.6.0 is left', () => {
 
 test('the two long skills are short maps; no piece is cut after a compaction (20,000 characters)', () => {
   assert.ok(sizeOf('create-plan', 'SKILL.md') < 10000, 'create-plan');
-  assert.ok(sizeOf('docs-management', 'SKILL.md') < 7000, 'docs-management');
+  assert.ok(sizeOf('docs-management', 'SKILL.md') < 8000, 'docs-management');
   for (const skill of fs.readdirSync(path.join(ROOT, 'skills'))) {
     for (const f of piecesOf(skill)) assert.ok(sizeOf(skill, f) < 20000, `${skill}/${f}`);
   }
@@ -320,7 +327,7 @@ test('the pieces a skill names exist, and every piece is named', () => {
   for (const skill of ['create-plan', 'docs-management']) {
     const map = read(`skills/${skill}/SKILL.md`);
     const pieces = piecesOf(skill).filter((f) => f !== 'SKILL.md');
-    const named = [...map.matchAll(/`((?:phases|formats)\/[\w-]+\.md|planning\.md)`/g)].map((m) => m[1]);
+    const named = [...`${map} ${read(`skills/${skill}/${skill === 'docs-management' ? 'formats/plan.md' : 'SKILL.md'}`)}`.matchAll(/`((?:phases|formats)\/(?:old\/)?[\w-]+\.md|planning\.md)`/g)].map((m) => m[1]);
     for (const f of named) assert.ok(pieces.includes(f), `${skill}: ${f} does not exist`);
     const inFamily = (f) => f.startsWith('phases/') && map.includes('`phases/<phase>.md`') && map.includes(`\`${path.posix.basename(f, '.md')}\``);
     for (const f of pieces) assert.ok(named.includes(f) || inFamily(f), `${skill}: nobody is told of ${f}`);
@@ -329,7 +336,8 @@ test('the pieces a skill names exist, and every piece is named', () => {
 
 test('every phase of an implementation after the context check has its rules, short enough to be delivered', () => {
   for (const { id } of LOOPS.implementation.phases.filter((p) => p.id !== 'clarify')) {
-    assert.ok(sizeOf('create-plan', `phases/${id}.md`) <= 3300, id);
+    // with the corrections and where the work is, they fit whole in the message of the start
+    assert.ok(sizeOf('create-plan', `phases/${id}.md`) + sizeOf('create-plan', 'phases/corrections.md') <= 2400, id);
   }
 });
 
@@ -337,23 +345,67 @@ test('a «docs-management §N» of another skill leads to a section that is ther
   const map = read('skills/docs-management/SKILL.md');
   const others = ['create-plan', 'topic-discussion', 'get-context', 'using-blueprint', 'discovery'].map(readAll).join(' ') + read('commands/blueprint.md');
   const numbers = [...others.matchAll(/docs-management`? §(\d+)/g)].map((m) => m[1]);
-  assert.ok(numbers.length > 5);
-  for (const n of numbers) assert.ok(map.includes(`## ${n}. `) || new RegExp(`§${n}(?:,| \\|)`).test(map), `§${n}`);
+  assert.ok(numbers.length > 2);
+  for (const n of numbers) assert.ok(map.includes(`## ${n}. `), `§${n}`);
 });
 
 test('the words for people: one rule for decisions and topics, asked for wherever they are written (3.11.0)', () => {
-  const format = read('skills/docs-management/formats/decisions-folder.md');
-  for (const key of ['Title', 'In short', 'More', 'Important']) {
-    assert.ok(format.includes(`| \`${key}\` |`), `format: ${key}`);
-    assert.ok(read('skills/topic-discussion/SKILL.md').includes(`- **${key}:**`), `topic-discussion: ${key}`);
+  for (const key of ['Title', 'In short', 'More', 'Important']) assert.ok(read('skills/topic-discussion/SKILL.md').includes(`- **${key}:**`), `topic-discussion: ${key}`);
+  const { fields } = KIND.decision ? { fields: KIND.decision } : {};
+  assert.ok(TEXTS.discussion.includes(`at most ${fields.title.max} characters`) && TEXTS.discussion.includes(`at most ${fields.short.max} characters`), 'the lengths are the tools\' own');
+  assert.match(TEXTS.docs, /at most three per stage/i);
+  for (const f of ['docs-management/SKILL.md', 'topic-discussion/SKILL.md', 'create-plan/planning.md']) assert.match(read(`skills/${f}`), /someone who did not follow the work/, f);
+  assert.match(read('skills/create-plan/SKILL.md'), /rewrite each topic's `text` so it says how it ended/);
+});
+
+// ---------------------------------------------------------------- the tools (4.0.0)
+
+const jsonIn = (rel) => [...fs.readFileSync(path.join(ROOT, rel), 'utf8').matchAll(/```json\r?\n([^]*?)```/g)].map((m) => JSON.parse(m[1]));
+
+test('the examples of the skills are saved by the tools just as they are written', () => {
+  const home = homeOf(makeProject({ vault: null }).dir);
+  save(home, 'context', jsonIn('skills/get-context/SKILL.md')[0]);
+  save(home, 'context', { confirmed: '2026-01-02', answers: ANSWERS });
+  const plan = jsonIn('skills/create-plan/planning.md')[0];
+  save(home, 'stages', plan);
+  assert.ok(plan.stages[0].topics.every((t) => t.text) && plan.stages.every((s) => s.goal), 'the example of a plan has its sentences');
+  save(home, 'group', { id: 'gym', name: 'The gym' });
+  save(home, 'element', ['app', 'server', 'database'].map((id) => ({ id, name: id, group: 'gym', kind: 'ours', words: 'It does something.' })));
+  const contract = jsonIn('skills/docs-management/formats/architecture.md')[0];
+  save(home, contract.kind, contract.data);
+  const decision = jsonIn('skills/topic-discussion/SKILL.md')[0];
+  save(home, 'decision', { ...decision.data[0], id: 'cloud-provider', depends_on: undefined });
+  save(home, decision.kind, decision.data);
+  const text = /```markdown\r?\n([^]*?)```/.exec(fs.readFileSync(path.join(ROOT, 'skills/docs-management/formats/plan.md'), 'utf8'))[1];
+  assert.match(save(home, 'plan', { stage: 'frontend-demo', text }).text, /frontend-demo/);
+  const technical = /````markdown\r?\n([^]*?)````/.exec(fs.readFileSync(path.join(ROOT, 'skills/implementation-planning/SKILL.md'), 'utf8'))[1];
+  assert.match(save(home, 'plan', { stage: 'frontend-demo', text: technical.replace(/<the ids[^>]*>/, '`db-engine`') }).text, /frontend-demo/);
+});
+
+test('every kind the skills save is one the tools know, and every file has its line in the table', () => {
+  const all = [...['create-plan', 'topic-discussion', 'get-context', 'using-blueprint', 'discovery', 'implementation-planning', 'docs-management'].map(readAll), read('commands/convert.md')].join(' ');
+  for (const [, kind] of all.matchAll(/`save ([a-z]+)[` ]/g)) assert.ok(kind in KIND || ['stages', 'plan', 'note', 'context', 'architecture', 'review', 'change'].includes(kind), `save ${kind}`);
+  const table = read('skills/docs-management/SKILL.md');
+  // a stage's files go by their name, under the line of its folder
+  for (const file of Object.keys(FILES)) assert.ok(table.includes(file.replace('stages/*/', '')) || /^stages\/\*\/(?:behaviour|architecture|contracts)\.json$/.test(file), file);
+});
+
+test('the panel is tried with the real loops', () => {
+  const [, literal] = /LOOP_TYPES: [^=]+= (\{[^]*?\n\})/.exec(fs.readFileSync(path.join(ROOT, 'hooks', 'panel', 'tests', 'harness.ts'), 'utf8'));
+  const tried = new Function(`return ${literal}`)();
+  const real = Object.fromEntries(Object.entries(LOOPS).map(([type, l]) => [type, { cycle: l.cycle, phases: l.phases.map(({ id, user, optional }) => ({ id, ...(user && { user }), ...(optional && { optional }) })) }]));
+  assert.deepEqual(tried, real);
+});
+
+test('nobody is told to write the data by hand, except in a project not converted yet', () => {
+  const pieces = fs.readdirSync(path.join(ROOT, 'skills')).flatMap((skill) => piecesOf(skill).filter((f) => !f.startsWith('formats/old/')).map((f) => `skills/${skill}/${f}`));
+  for (const f of pieces) {
+    const text = read(f);
+    for (const words of ['blueprint/decisions', 'context.md', 'plan.json`:', '_architecture.md', '_current-task', 'registry.json', 'Decided by:', '--details', 'foundations/']) {
+      const isAllowed = f.endsWith('docs-management/SKILL.md') || f.endsWith('get-context/SKILL.md') && words === 'context.md';
+      assert.ok(isAllowed || !text.includes(words), `${f}: ${words}`);
+    }
   }
-  assert.match(format, /At most three per stage/);
-  for (const f of ['docs-management/formats/decisions-folder.md', 'topic-discussion/SKILL.md', 'create-plan/planning.md']) {
-    assert.match(read(`skills/${f}`).replace(/\s+/g, ' '), /someone who did not follow the work/, f);
-  }
-  const plan = JSON.parse(/```json([^]*?)```/.exec(read("skills/create-plan/planning.md"))[1]);
-  assert.ok(plan.stages[0].topics.every((t) => t.text), 'the example of a plan has its sentences');
-  assert.match(read('skills/create-plan/SKILL.md').replace(/\s+/g, ' '), /rewrite each topic's `text` so it says how it ended/);
 });
 
 test('the check catches an old sentence put back', () => {

@@ -9,20 +9,15 @@ declare module 'claude-code' {
     blueprint: {
       view: Shaped<PanelView>
       tick: Shaped<number>
-      expanded: Shaped<string[]>
+      /** rows opened or shut by hand: `open:<key>` / `shut:<key>` (view only) */
+      folds: Shaped<string[]>
       /** per stage id, the phase the user looks at and the running phase when chosen (view only) */
       phaseLens: Shaped<Record<string, { at: number; live: number }>>
       /** the note shown as a field, `<stage id>:<index in notes.json>`, or null */
       noteEdit: Shaped<string | null>
       waiting: Shaped<boolean>
-      /** Tasks of the work tree opened or shut by hand: `open:<key>` / `shut:<key>` (view only) */
-      taskOpen: Shaped<string[]>
-      /** per discussion stage id, the decisions filter chosen (view only) */
-      decFilter: Shaped<Record<string, 'all' | 'hard' | 'mine' | 'claude'>>
-      /** decision cards opened or shut by hand: `open:<stage>:<index>` / `shut:…` (view only) */
-      decOpen: Shaped<string[]>
-      /** review: the stages whose fixed findings are shown (view only) */
-      fixedOpen: Shaped<string[]>
+      /** a discussion's questions answered from the panel: `<stage id>:<question id>` → the option, '' for «Ne parliamo» */
+      asked: Shaped<Record<string, string>>
     }
   }
 }

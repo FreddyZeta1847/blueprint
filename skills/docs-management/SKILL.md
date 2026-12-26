@@ -1,102 +1,119 @@
 ---
 name: docs-management
-description: "Blueprint's file formats: the blueprint/ folder, the decisions folder and its decision blocks, the plain plan, test counts and review files. Load before writing or reading them."
+description: "Blueprint's data: what blueprint/ holds, the tools that read and write it (read, save, move, tick), where a decision goes (behaviour, architecture, contract), its words and language. Load before writing a decision, an element, a contract or a plan."
 ---
 
 # Docs Management
 
 <!--
-Header comment (Markdown has no native comment syntax, so this HTML comment stands in for one):
-the canonical file schema of the Blueprint plugin, v3. Every other Blueprint skill points here
-instead of carrying its own copy. The hooks (file-watcher, one-way-guard, plan-guard,
-orientation, step-close) parse exactly the formats defined below, so the block format, the
-Decided-by values and the folder names are an interface, not a style choice. Change them only
-together with hooks/.
+Header comment: how a project's data is kept since Blueprint 4: JSON files in blueprint/, read and
+written only by the tools of store/. Every other Blueprint skill points here instead of repeating
+it. The fields of each kind are said by the tools (`read fields <kind>`), from store/schema.js. The
+formats before version 4 are in formats/old/, for a project not converted yet.
 -->
 
-The single source of truth for where Blueprint's files live and how they are written. The **main
-session is the only writer** of `blueprint/`. Agents (specialists, search helpers) may read it;
-none of them writes it.
+A project's data is JSON in `blueprint/`. **Only Blueprint's tools read and write it**: never open
+those files, never write them with Write, Edit or the shell (a hook refuses the first two). The **main
+session is the only writer**; agents may read, and a session that builds one part only ticks.
 
-## 1. The `blueprint/` folder
+## 1. What there is
 
-Everything Blueprint keeps in a project sits in one folder at the repo root:
-
-| File | Written by | What it holds |
+| In `blueprint/` | It holds | Written with |
 |---|---|---|
-| `blueprint/context.md` | Claude, after the user's yes | the context card: one answer per context question, with its source. Format in `blueprint:get-context` §5 |
-| `blueprint/plan.json` | the main session only, after the user's OK | stages, topics, current phase, how, deadlines, independent parts. Format in `blueprint:create-plan` §5; checked by the plan-guard hook |
-| `blueprint/plans/<stage id>.md` | Claude | the **plain plan** of an implementation stage, written in its `plan` phase, to follow the work (format in `formats/plain-plan.md`); next to it `<stage id>--technical.md`, the technical plan |
-| `blueprint/checks/<stage id>--<session>.json` | the panel (a hook on test commands) | the test counts of each group of the plain plan, one file per session (`main` or the child's worktree), local only (`.gitignore`). Format in `formats/checks.md` |
-| `blueprint/reviews/<stage id>.json` | the main session, in the `review` phase | the findings of the review tools, one round at a time; the panel marks the ones it sends to be fixed. Local only (`.gitignore`). Format in `formats/reviews.md` |
-| `blueprint/notes.json` | the user (optional) | notes per stage: `{ "notes": [{ "stage": "<id>", "text": "...", "read": false }] }`. Read them when a stage opens; mark them `read` once told to the user |
-| `blueprint/decisions/` | Claude, checked by the hooks | **only decisions**: those taken in discussions, and the corrections an implementation or a delivery forces on them — filed by shared area, contract and section. Created with the plan, unless the card's `documentation` answer is the card alone |
-| `blueprint/decisions.md` | Claude | the old **single decisions file** (before 3.9.0): never create it, propose the folder (`formats/decisions-folder.md` §3). One `## <stage name>` section per stage, `### <topic>` headings, one bullet per decision (`- **<the choice>** — how it works and why, 1–3 plain sentences; one-way/two-way; decided by user/Claude; date`). A change: the old bullet ends with `· cambiata in «<stage>» (<date>)`, the new one, in the stage of the change, has `(dalla tappa «<first stage>»)` after its bold words. The hooks refuse only a hard-to-change decision decided by Claude |
+| `plan.json` | the stages in order, and where each one is | `save stages`, `move` |
+| `project/context.json` | the context card | `save context` |
+| `project/behaviour.json` | what the product does: areas and decisions | `save area`, `save decision`, `save change` |
+| `project/architecture.json` | what it is made of: groups, elements, decisions | `save element`, `save group`, `save architecture` |
+| `project/contracts.json` | what the elements tell each other: contracts, paths, decisions | `save contract`, `save path` |
+| `project/analysis.json` | longer texts: an analysis, the costs, a design direction | `save document` |
+| `project/notes.json`, `project/decisions-history.jsonl` | the user's notes; every change of a decision | the panel; the tools |
+| `stages/<number>-<name>/`: `stage.json` | one stage: goal, topics, what it left, how it ended | `save stage`, `move` |
+| … `plan.json`, `technical-plan.json` | the plan of a building stage (`formats/plan.md`) | `save plan`, `tick` |
+| … `tests.json`, `review.json` | test counts of each letter, review findings; out of git | the panel, `save tests`; `save review` |
+| … `analysis.json` | the longer texts of this stage | `save document` |
 
-**The reader's page.** The panel's button and the `blueprint-reader` command show this folder to the
-user as a page, `blueprint/reader/index.html`, out of git: it is a copy of these files, so never read it
-as a source, nor write in its folder.
+A decision is written **once**, in `project/`, with every value it had. A stage's own (as it left
+them), `full-plan.json`, `reader/` (the page the user opens) and `md/` (`/blueprint:to-md`) are copies: never read
+them as a source.
 
-**Where a stage writes its decisions**, by the card's `documentation` answer: decisions folder →
-`blueprint/decisions/`, from the first decision; card alone → the card's `## Decisions` section.
-This holds for **every** stage type, not only discussions: a choice settled
-in a quick task or in the feedback of a delivery is a decision too, and it must not live only in the
-chat.
+The folder is committed with the code; a private project ignores it.
+`archive/` and `sessions/` are its own too; other folders are not.
 
-**Where each format is.** Read a file **only when you are about to write or read that kind of file**;
-its path is next to this one. The section numbers are the ones the other skills name.
+## 2. The tools
 
-| You are about to write or read | § | Read |
-|---|---|---|
-| the plain plan, `blueprint/plans/` | §1 | `formats/plain-plan.md` |
-| the test counts, `blueprint/checks/` | §1 | `formats/checks.md` |
-| the review findings, `blueprint/reviews/` | §1 | `formats/reviews.md` |
-| anything in `blueprint/decisions/`: where it goes, the scaffold, names, the decision block, tags, how the hooks talk, the save sequence, the checks | §2, §3, §4, §6, §7, §8, §9, §10 | `formats/decisions-folder.md` |
-| a new file of `blueprint/decisions/` | §11 | `formats/templates.md` |
-| the card's `## Decisions`, or an old `decisions.md` | §1 | nothing more |
+`read`, `save`, `move` and `tick` of the server `blueprint`. Not there? The same from Bash:
+`node "${CLAUDE_PLUGIN_ROOT}/store/cli.js" help` (the plugin's folder is two up from this file); the fields go in as
+JSON: `… save decision <<'E'` … `E`.
 
-Other folders that the execution of a stage may create inside `blueprint/` are not Blueprint's: never
-read them as decisions and never write them from a Blueprint step.
+- **`read`** gives one piece at a time, as short text. Nothing given: where the work is. Ask for what
+  you need (`read stage <id>`, `read decisions` with a filter, `read plan` with `part: "A1"`), not for everything.
+- **`save`** adds or changes one record, or a list of one kind, all or nothing. Send only the fields that
+  change. **Before a kind you have not written yet in this session: `read fields <kind>`.**
+- **`move`** opens a stage, takes it (or a topic) to a phase, closes it. It answers with what the phase
+  must leave and its rules: follow them.
+- **`tick`** marks sub-tasks as done, one at a time, as soon as each is.
 
-- Create every file with the `Write` tool, never with shell redirection (UTF-16 on Windows).
-- A legacy v2 vault (`vault-<project>/` at the repo root) is still read by the hooks; never create
-  a new one there.
+A refusal says what is wrong: fix it and save again, never work around it. Too long → rewrite it shorter. `ok: true` only when the user has just said yes to that change.
+Write each thing when you know it; `read missing` says what is still a hole.
+
+## 3. Where a decision goes
+
+One place per decision, by what it is **about**, never by the stage or the topic it was born in.
+
+| Type | What it says | It is about | Example |
+|---|---|---|---|
+| `behaviour` | what the product does, how it looks, the rules we follow | an **area** | «A booking can be cancelled up to 2 hours before» |
+| `architecture` | what it is made of, where it runs, where data stays | an **element** | «The data is in PostgreSQL, managed by the provider» |
+| `contract` | what two elements tell each other, in what shape | a **contract** | «Dates travel as UTC text» |
+
+- Would it still hold with another technology? `behaviour`. Must two elements change together? `contract`.
+- **An area** is something the user would name («Bookings», «Payments», «How it looks», «How we
+  release»): never a technology, a stage, a topic or a file. Look at `read areas` first and reuse one.
+- Before the first element, contract or path: `formats/architecture.md`.
+- **Every stage writes the choices it takes**, not only discussions: a quick task, a build forced to
+  correct one, a delivery's feedback. A choice that lives only in the chat is lost.
+- **It changes** → `save change`: `id`, the new `choice`, `because`, `by` (who decides now) and the
+  words that change. What it was is kept by itself: never a second decision beside it. **It no longer holds** →
+  `save decision {id, retire: "why", by}`, nothing else in it.
+- **New, or a change?** Another answer to the same question is a change, also in other words («Cosmos» where it
+  was «SQL»). Only who reads can tell, so the tools give you what was decided before: **once, at the opening of a
+  discussion**; elsewhere **when you add one**, with a code to send back (`seen`) if it is new. Read it each time.
+- **Who decided** (`by`): `user` or `rule` (a binding rule of the project) count as decided. `claude`:
+  yours, only when easy to change; a hard one is refused until the user has chosen, and so is a change of its
+  choice or of its words: with their yes, `by: "user"`. `discovery` and `inherited`: found in the code,
+  waiting to be confirmed.
+- **Hard to change** needs what was left out and why (`rejected`).
+- **No decision**: a fact, a limit found, a risk accepted, something to verify → a `note` on the thing
+  it is about. A longer text → a `document`.
+
+## 4. The words
+
+`title`, `short` and `more` are what the panel and the page show, for someone who did not follow the
+work, as you would tell a friend who opens the project today: the thing itself and what happens to
+people; no file names, fields, commands, versions, nor words nobody explained. So too a topic's `text`, a goal, an outcome.
+Not «The stage of origin is not touched: the change writes where and when», but «When a decision changes,
+you still see what was chosen before».
+
+`choice` and `why` are for whoever works on it later: exact, with names and values. `important` only
+when it changes what the user sees or does, or others rest on it: **at most three per stage**.
+
+**The title is the subject, never the answer**: «Database», not «Everything in SQL». It stays right when the
+choice changes, and the next session finds by it what was already decided.
 
 ## 5. Language
 
-**Write the card and the decisions in the language the user speaks with you** — prose, headings, the
-questions in block headings, and the block keys. An Italian-speaking user gets Italian decisions.
-`_doc-rules.md` can override this ("write the decisions in English").
+Everything a person reads is in **the language the user speaks with you**. Ids are short English words
+with dashes (`db-engine`), and never change.
 
-What stays in English in every language, because tools read it: folder and file names, frontmatter
-tags, decision ids, stage ids, the context card's headings and question ids, and the values
-`one-way` / `two-way` and `claude`.
+## 6. When a message is signed `[Blueprint]`
 
-Italian keys and values (the hooks accept both languages; never mix them inside one block):
+It comes from a hook or a tool. A clash between decisions, or a doubt on one of the user's: explain it
+in one plain line and let the user decide. A form fix (a missing sentence, a wrong id) is yours: do it.
 
-| English | Italian |
-|---|---|
-| `Choice` | `Scelta` |
-| `Reversibility` | `Reversibilità` (values stay `one-way` / `two-way`) |
-| `Decided by` — `user` / `claude` / `rule` / `discovery` / `inherited` | `Deciso da` — `utente` / `claude` / `regola` / `scoperta` / `ereditata` |
-| `Rejected` | `Alternative scartate` |
-| `Why` | `Perché` |
-| `Stage` | `Tappa` |
-| `Topic` | `Argomento` |
-| `Title` / `In short` / `More` / `Important` (`yes`) | `Titolo` / `In breve` / `In più` / `Importante` (`sì`) |
-| `Changed` — `before` | `Cambiata` — `prima` |
-| `Depends on` | `Dipende da` |
-| `Used by` | `Usata da` |
-| `Facts` | `Fatti` |
+## 7. A project still in Markdown
 
-Translate the headings of the §11 templates too (`## Decisions` → `## Decisioni`).
-
-## 12. When to read
-
-- Session start: the orientation hook summarises the plan; read `blueprint/plan.json` and
-  `_current-task.md` when you need more.
-- Before a stage opens: its entry in `plan.json`, the card, its notes in `notes.json`.
-- Before building a section: its `SECTION.md`, the contracts it uses, the foundation areas it
-  depends on — that slice, nothing more.
-- Architectural doubt: `_architecture.md` first.
-- Before locking a decision: `Vocabulary/registry.json`, to reuse an existing id.
+Before version 4 the same things were Markdown files; a hook says so at the start. `read` works, the
+other tools don't. **Propose once, in one line, to convert it** (`/blueprint:convert`: nothing is lost, the old files
+are kept). If the user says no, go on with Write and Edit in the old formats, which the hooks still check:
+decisions `formats/old/decisions-folder.md`, new files `formats/old/templates.md`; plans `formats/old/plain-plan.md`;
+card and plan `formats/old/context-and-plan.md`; `formats/old/checks.md`, `formats/old/reviews.md`.

@@ -1,6 +1,6 @@
 # Phase `test` (implementation)
 
-- **`test` and `review` (implementation) belong to the main session.** While building, every
-session (the children too) runs its tests, and the panel already counts them per group. When the
-stage reaches `test`, the children are merged and closed: the main session runs every group's
-tests again on the merged work, and those counts are the ones that hold.
+**`test` and `review` belong to the main session.** The parts are merged and their sessions closed: run
+every letter's tests again on the merged work, each with its own command, then all of them together. Those
+counts are the ones that hold in the panel, and every letter with a command needs its own to go on: one the panel
+cannot read is yours to save (`save tests`). All green → `review`, in the same turn.

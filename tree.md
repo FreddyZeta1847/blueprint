@@ -9,9 +9,12 @@
 │   └── logo.png
 ├── commands/
 │   ├── blueprint.md
-│   └── deep-review.md
+│   ├── convert.md
+│   ├── deep-review.md
+│   └── to-md.md
 ├── data/
 │   ├── context-questions.json
+│   ├── files.json
 │   └── loops.json
 ├── hooks/
 │   ├── lib/
@@ -25,18 +28,18 @@
 │   │   ├── phase-rules.js
 │   │   ├── plan.js
 │   │   ├── reader-refresh.js
-│   │   ├── single-file.js
+│   │   ├── store-guard.js
 │   │   └── vault.js
 │   ├── panel/
 │   │   ├── tests/
 │   │   │   ├── activity.test.ts
+│   │   │   ├── build-view.test.tsx
 │   │   │   ├── checks.test.tsx
-│   │   │   ├── decisions-tree.test.tsx
+│   │   │   ├── decisions.test.tsx
 │   │   │   ├── discussion-view.test.tsx
 │   │   │   ├── entry.test.tsx
 │   │   │   ├── harness.ts
 │   │   │   ├── integration.accept.test.tsx
-│   │   │   ├── now-view.test.tsx
 │   │   │   ├── phases.test.tsx
 │   │   │   ├── plan-steps.test.tsx
 │   │   │   ├── plan-view.accept.test.tsx
@@ -46,41 +49,51 @@
 │   │   │   ├── sessions.accept.test.tsx
 │   │   │   ├── sessions.test.tsx
 │   │   │   ├── shared.test.ts
+│   │   │   ├── signals.test.tsx
 │   │   │   ├── steady.test.tsx
 │   │   │   ├── test-output.test.ts
 │   │   │   ├── test-view.test.tsx
+│   │   │   ├── tools.test.ts
 │   │   │   └── tree-view.test.tsx
 │   │   ├── activity.ts
+│   │   ├── build-view.tsx
 │   │   ├── checks.ts
 │   │   ├── decisions-view.tsx
+│   │   ├── discussion-view.tsx
+│   │   ├── folds.tsx
 │   │   ├── header.tsx
 │   │   ├── legend-view.tsx
 │   │   ├── marks.ts
-│   │   ├── now-data.ts
-│   │   ├── now-view.tsx
+│   │   ├── notes.ts
+│   │   ├── pieces.tsx
+│   │   ├── places.ts
 │   │   ├── plan-data.ts
-│   │   ├── plan-extras.ts
 │   │   ├── plan-steps.ts
 │   │   ├── plan-view.tsx
+│   │   ├── project.ts
 │   │   ├── reader-button.tsx
 │   │   ├── repo.ts
 │   │   ├── review-view.tsx
 │   │   ├── reviews.ts
 │   │   ├── sessions-data.ts
 │   │   ├── sessions-view.tsx
+│   │   ├── signals.tsx
+│   │   ├── stage-decisions.ts
 │   │   ├── status-writer.ts
 │   │   ├── test-output.ts
 │   │   ├── test-view.tsx
 │   │   ├── text.ts
+│   │   ├── tools.ts
 │   │   ├── tree-view.tsx
-│   │   └── types.ts
+│   │   ├── types.ts
+│   │   └── work-view.tsx
 │   ├── tests/
 │   │   ├── build-gate.test.js
-│   │   ├── decisions-by-stage.fixture.mjs
 │   │   ├── decisions.test.js
 │   │   ├── file-watcher.test.js
 │   │   ├── helpers.js
 │   │   ├── hooks-json.test.js
+│   │   ├── json-format.test.js
 │   │   ├── one-way-guard.test.js
 │   │   ├── orientation.test.js
 │   │   ├── parts.test.js
@@ -88,14 +101,22 @@
 │   │   ├── plan-guard.test.js
 │   │   ├── reader-build.test.js
 │   │   ├── reader-cli.test.js
+│   │   ├── reader-files.test.js
 │   │   ├── reader-hook.test.js
 │   │   ├── reader-markdown.test.js
 │   │   ├── reader-pages.test.js
 │   │   ├── reader-search.test.js
-│   │   ├── single-file.test.js
+│   │   ├── reader.helpers.js
 │   │   ├── skills-agree.test.js
 │   │   ├── step-close.test.js
-│   │   └── subfolder.test.js
+│   │   ├── store-convert.test.js
+│   │   ├── store-decisions.test.js
+│   │   ├── store-layout.test.js
+│   │   ├── store-ops.test.js
+│   │   ├── store-tests.test.js
+│   │   ├── store.helpers.js
+│   │   ├── subfolder.test.js
+│   │   └── untrusted.test.js
 │   ├── file-watcher.js
 │   ├── hooks.json
 │   ├── one-way-guard.js
@@ -112,16 +133,22 @@
 │   │   │   ├── jetbrains-mono-400.woff2
 │   │   │   ├── literata.woff2
 │   │   │   └── OFL.txt
+│   │   ├── vendor/
+│   │   │   ├── elk.bundled.js
+│   │   │   └── LICENSE-elkjs.md
 │   │   ├── app.js
+│   │   ├── core.js
 │   │   ├── inline.js
+│   │   ├── map.js
 │   │   ├── markdown.js
 │   │   ├── page.css
 │   │   ├── page.html
-│   │   └── search.js
+│   │   ├── pieces.js
+│   │   ├── search.js
+│   │   └── views.js
 │   ├── build.js
 │   ├── cli.js
 │   ├── open.js
-│   ├── plan-pages.js
 │   ├── project.js
 │   ├── state.js
 │   └── words.js
@@ -141,11 +168,16 @@
 │   │   └── SKILL.md
 │   ├── docs-management/
 │   │   ├── formats/
+│   │   │   ├── old/
+│   │   │   │   ├── checks.md
+│   │   │   │   ├── context-and-plan.md
+│   │   │   │   ├── decisions-folder.md
+│   │   │   │   ├── plain-plan.md
+│   │   │   │   ├── reviews.md
+│   │   │   │   └── templates.md
+│   │   │   ├── architecture.md
 │   │   │   ├── checks.md
-│   │   │   ├── decisions-folder.md
-│   │   │   ├── plain-plan.md
-│   │   │   ├── reviews.md
-│   │   │   └── templates.md
+│   │   │   └── plan.md
 │   │   └── SKILL.md
 │   ├── get-context/
 │   │   └── SKILL.md
@@ -158,6 +190,23 @@
 │   │   └── SKILL.md
 │   └── using-blueprint/
 │       └── SKILL.md
+├── store/
+│   ├── cli.js
+│   ├── convert.js
+│   ├── files.js
+│   ├── known.js
+│   ├── labels.js
+│   ├── layout.js
+│   ├── letters.js
+│   ├── missing.js
+│   ├── ops.js
+│   ├── panel.js
+│   ├── plan-text.js
+│   ├── proof.js
+│   ├── read.js
+│   ├── rules.js
+│   ├── schema.js
+│   └── to-md.js
 ├── types/
 │   └── index.d.ts
 ├── .gitignore

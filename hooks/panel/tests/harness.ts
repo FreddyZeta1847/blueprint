@@ -1,40 +1,83 @@
 /*
- * Test harness of the panel's acceptance tests (owned by the mother: children do not edit it).
- * engine(on, world) answers the engine events the mod raises from a fake project world —
- * files (paths matched exactly under MAIN), .git, settings, the sessions list, a mock clock —
- * and records what the mod did: commands, panes, status lines, pushes, file writes, copies,
- * toasts, option changes. Mods have no file delete: old status files are ignored by the
- * reader and deleted by the mother at stage close. Staleness uses updatedAt, never mtime.
+ * Test harness of the panel's tests: engine(on, world) answers the engine events the mod raises from
+ * a fake project — files (paths matched exactly under MAIN), .git, settings, the sessions list, a mock
+ * clock — and records what the mod did: commands, panes, status lines, pushes, file writes, copies,
+ * toasts, option changes.
+ * The project's data are one object (project(), the shape `node store/cli.js panel` prints), kept whole
+ * in the fake blueprint/plan.json: the fake engine prints that file, so a test that rewrites it changes
+ * the project. Mods have no file delete: old status files are ignored by the reader and deleted by the
+ * main session at stage close. Staleness uses updatedAt, never mtime.
  */
 import { mock } from 'claude-code/testing'
+import type { BuildPlan, Project, StageLine, StageMore } from '../project'
 
 export const MAIN = 'C:/proj'
 
-export const LOOPS = JSON.stringify({ types: {
+export const LOOP_TYPES: Project['loops'] = {
   discussion: { cycle: 'per_step', phases: [{ id: 'clarify' }, { id: 'proposal' }, { id: 'convergence', user: true }, { id: 'decision' }, { id: 'recap' }] },
-  implementation: { cycle: 'per_stage', phases: [{ id: 'clarify' }, { id: 'plan', user: true },{ id: 'build' }, { id: 'test' }, { id: 'review' }, { id: 'first_use' }, { id: 'integrate', user: true, back_to: 'build' }] },
-  delivery: { cycle: 'per_stage', phases: [{ id: 'clarify' }, { id: 'prepare' }, { id: 'rehearse', optional: true }, { id: 'deliver', user: true }, { id: 'feedback', user: true }] },
+  implementation: { cycle: 'per_stage', phases: [{ id: 'clarify' }, { id: 'plan', user: true }, { id: 'build' }, { id: 'test' }, { id: 'review' }, { id: 'first_use', optional: true }, { id: 'integrate', user: true }] },
+  delivery: { cycle: 'per_stage', phases: [{ id: 'clarify' }, { id: 'prepare' }, { id: 'rehearse', user: true, optional: true }, { id: 'deliver', user: true }, { id: 'feedback' }] },
   quick_task: { cycle: 'per_stage', phases: [{ id: 'clarify' }, { id: 'do' }, { id: 'check' }, { id: 'report' }] },
-} })
+}
 
 export const LONG_NAME = 'Una tappa con un nome lunghissimo che non entra nel pannello stretto e deve essere tagliata con i puntini finali'
 
-export function planJson(opts: { phase?: string; longName?: boolean } = {}): string {
-  return JSON.stringify({ version: 3, project: 'sito-parrucchiere', context: 'blueprint/context.md', stages: [
-    { id: 'repo', name: 'Repository e struttura', type: 'quick_task', status: 'done', phase: 'report', how: 'git init e repository privato' },
-    { id: 'db', name: 'Database: scelte', type: 'discussion', status: 'done',
-      topics: [{ name: 'Tabelle e campi', done: true, phase: 'decision' }, { name: 'Login cifrato', done: true, phase: 'decision' }] },
-    { id: 'fb', name: 'Frontend e backend in parallelo', type: 'implementation', status: 'in_progress', phase: opts.phase ?? 'build',
-      how: 'madre + 2 figlie (area admin, area clienti)', independent_parts: ['Area admin', 'Area clienti'],
-      topics: [{ name: 'Area admin', done: true }, { name: 'Area clienti', done: false }] },
-    { id: 'sec', name: opts.longName ? LONG_NAME : 'Controllo di sicurezza', type: 'quick_task', status: 'todo' },
-    { id: 'end', name: 'Chiusura', type: 'quick_task', status: 'todo', deadline: '2026-11-20' },
-  ] })
+/** The sample project: a hairdresser's site, its third stage in progress with two parts. */
+export function project(phase = 'build'): Project {
+  return {
+    plan: { project: 'sito-parrucchiere', stages: [
+      { id: 'repo', name: 'Repository e struttura', type: 'quick_task', status: 'done', phase: 'report' },
+      { id: 'db', name: 'Database: scelte', type: 'discussion', status: 'done' },
+      { id: 'fb', name: 'Frontend e backend in parallelo', type: 'implementation', status: 'in_progress', phase },
+      { id: 'sec', name: 'Controllo di sicurezza', type: 'quick_task', status: 'todo' },
+      { id: 'end', name: 'Chiusura', type: 'quick_task', status: 'todo', deadline: '2026-11-20' },
+    ] },
+    stages: {
+      db: { topics: [{ name: 'Tabelle e campi', done: true, phase: 'recap' }, { name: 'Login cifrato', done: true, phase: 'recap' }] },
+      fb: { parts: ['Area admin', 'Area clienti'], topics: [{ name: 'Area admin', done: true }, { name: 'Area clienti' }] },
+    },
+    plans: {}, architecture: { elements: [] }, contracts: { contracts: [] },
+    decisions: { areas: [{ id: 'grafica', name: 'Grafica' }, { id: 'rilascio', name: 'Rilascio' }], decisions: [
+      { id: 'porte', type: 'behaviour', about: 'rilascio', title: 'Le porte delle figlie', short: 'Una per figlia.', by: 'claude', date: '2026-11-07', stage: 'fb' },
+      { id: 'salone', type: 'behaviour', about: 'grafica', title: 'Salone chiaro', short: 'Sfondo bianco e legno.', more: 'Scelta guardando tre disegni.', important: true, hard: true, by: 'user', date: '2026-11-07', stage: 'fb' },
+    ] },
+    loops: LOOP_TYPES, children: {}, broken: [],
+    folders: { repo: '01-repo', db: '02-db', fb: '03-fb', sec: '04-sec', end: '05-end' },
+  }
 }
 
-export const CARD = '# Context — sito-parrucchiere\nConfirmed: 2026-11-06\nSize: project — un sito\nDifficulty: difficile — dati personali\nPace: calma — nessuna scadenza\n'
+/** The project as the fake blueprint/plan.json holds it. */
+export const planJson = (opts: { phase?: string; longName?: boolean } = {}): string => {
+  const p = project(opts.phase)
+  if (opts.longName) p.plan!.stages[3]!.name = LONG_NAME
+  return JSON.stringify(p)
+}
 
-export const DECISIONS = '# Decisioni\n\n## Frontend e backend in parallelo\n\n- **Le figlie usano le porte 3001 e 3002** — una per figlia; facile da cambiare; Claude; 2026-11-07\n\n### Grafica\n\n- **Grafica: direzione «salone chiaro»** — scelta guardando; difficile da cambiare; Federico; 2026-11-07\n\n## Chiusura\n\n- **Rilascio il venerdì** — x\n'
+/** The project with the stage in progress replaced: its line, what it says, its build plan. */
+export function withStage(line: Partial<StageLine>, more: StageMore = {}, plan?: BuildPlan): string {
+  const p = project()
+  p.plan!.stages[2] = { ...p.plan!.stages[2]!, ...line }
+  p.stages.fb = more
+  if (plan) p.plans.fb = plan
+  return JSON.stringify(p)
+}
+
+/** A build plan with two parts and the main session's last letter: A done, C and M to do. */
+export const twoParts = (): BuildPlan => ({ letters: [
+  { id: 'A', title: 'Corsi', words: 'La reception vede i corsi.', session: 'Area admin', tests: [{ run: 'npm test -- corsi', covers: 'un corso chiuso non si prenota' }], done_when: ['La reception crea un corso.'],
+    tasks: [{ id: 'A1', title: 'Elenco', words: 'Tutti i corsi.', steps: [{ id: 'A1.1', title: 'Elenco dei corsi', done: true }, { id: 'A1.2', title: 'Posti liberi' }] }] },
+  { id: 'C', title: 'Calendario', session: 'Area clienti', tests: [{ run: 'calendario.test.ts', covers: 'settimana che cambia' }],
+    tasks: [{ id: 'C1', title: 'Settimana', words: 'La settimana del socio.', steps: [{ id: 'C1.1', title: 'Sette colonne', words: 'Una per giorno.' }] }] },
+  { id: 'M', title: 'Unione', session: 'Madre', tasks: [{ id: 'M1', title: 'Unione', steps: [{ id: 'M1.1', title: 'Unire e provare' }] }] },
+] })
+
+/** A build plan for one session: four levels, A1.2 in progress. */
+export const oneSession = (): BuildPlan => ({ letters: [
+  { id: 'A', title: 'Lettore', words: 'Legge il piano.', tests: [{ run: 'a.test.tsx', covers: 'legge' }], done_when: ['Il piano si legge.'], tasks: [
+    { id: 'A1', title: 'Livelli', words: 'Ogni livello ha un nome.', steps: [{ id: 'A1.1', title: 'Titoli', words: 'I titoli con il nome.', done: true }, { id: 'A1.2', title: 'Spiegazioni', words: 'Le righe sotto i titoli.' }] },
+    { id: 'A2', title: 'Stato', words: 'Lo stato risale.', steps: [{ id: 'A2.1', title: 'Risale' }] }] },
+  { id: 'B', title: 'Albero', tasks: [{ id: 'B1', title: 'Righe' }, { id: 'B2', title: 'Vuoto', steps: [{ id: 'B2.1', title: 'Qualcosa' }] }] },
+] })
 
 export const NOTES = JSON.stringify({ notes: [{ stage: 'fb', text: 'Provarlo anche sul telefono', read: false }] })
 
@@ -46,7 +89,7 @@ export type World = {
   cwd?: string
   /** contents of .git when it is a file (a child worktree) */
   gitFile?: string
-  /** files under MAIN by relative path (undefined = missing); data/loops.json is the plugin's */
+  /** files under MAIN by relative path (undefined = missing) */
   files?: Record<string, string | undefined>
   agents?: Agent[]
   language?: string
@@ -54,10 +97,16 @@ export type World = {
   sessionId?: string
   /** how reader/cli.js ends ('missing': node cannot start); it succeeds when not said */
   reader?: { exitCode: number; stderr: string } | 'missing'
+  /** what store/cli.js prints for a call of the tools ('missing': node cannot start) */
+  store?: string
   /** stdout of a Bash / PowerShell command, by the command as typed */
   toolOut?: Record<string, string>
   /** a Bash / PowerShell command that ends with an error: the text the model reads, by the command */
   toolErr?: Record<string, string>
+  /** what is a link among the files under MAIN */
+  links?: string[]
+  /** a prompt the mod submits is refused */
+  isDeaf?: boolean
 }
 
 export type Seen = {
@@ -68,6 +117,8 @@ export type Seen = {
   runs: string[][]
   /** the folder each of them ran in */
   runCwds: (string | undefined)[]
+  /** the tools the mod gave the model, and what each call sent to store/cli.js */
+  tools: string[]; calls: any[]
   /** the prompts the mod submitted ($.prompt.submit) */
   prompts: string[]
   /** where the session works now (what $.session.cwd() answers); a test may move it */
@@ -80,21 +131,29 @@ export type Seen = {
 
 export function defaultFiles(): Record<string, string | undefined> {
   return {
-    'blueprint/plan.json': planJson(), 'blueprint/context.md': CARD, 'blueprint/decisions.md': DECISIONS,
-    'blueprint/notes.json': NOTES, 'data/loops.json': LOOPS,
+    'blueprint/plan.json': planJson(), 'blueprint/project/notes.json': NOTES,
   }
 }
 
+/** A time that follows the content: another text of the same length is another file. */
+const timeOf = (text: string) => [...text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 1_000_003, 7)
+
 const norm = (p: string) => p.replace(/\\/g, '/')
+
+/** What `store/cli.js panel` prints for the fake project; a text that is no JSON is a project it cannot read. */
+function printed(text: string | undefined) {
+  const shape = { isStdoutTruncated: false, isStderrTruncated: false }
+  try { JSON.parse(text ?? ''); return { exitCode: 0, stdout: text!, stderr: '', ...shape } }
+  catch { return { exitCode: 1, stdout: '', stderr: 'plan.json cannot be read', ...shape } }
+}
 
 export function engine(on: any, world: World = {}): Seen {
   const clock = mock.clock(on, { now: NOW })
   const files: Record<string, string | undefined> = { ...defaultFiles(), ...(world.files ?? {}) }
-  const seen: Seen = { commands: [], opened: [], closed: [], status: [], pushes: [], writes: [], copies: [], toasts: [], config: [], agentRuns: 0, runs: [], runCwds: [], prompts: [], clock, cwd: world.cwd ?? MAIN, files }
-  // exact paths under MAIN; the plugin's loops.json and a worktree's .git by their ending
+  const seen: Seen = { commands: [], opened: [], closed: [], status: [], pushes: [], writes: [], copies: [], toasts: [], config: [], agentRuns: 0, runs: [], runCwds: [], tools: [], calls: [], prompts: [], clock, cwd: world.cwd ?? MAIN, files }
+  // exact paths under MAIN; a worktree's .git by its ending
   const rel = (p: string): string | undefined => {
     const n = norm(p)
-    if (n.endsWith('/data/loops.json')) return 'data/loops.json'
     if (n.endsWith('/.git')) return world.gitFile !== undefined ? '.git' : undefined
     return n.startsWith(`${MAIN}/`) ? n.slice(MAIN.length + 1) : undefined
   }
@@ -116,7 +175,7 @@ export function engine(on: any, world: World = {}): Seen {
     const below = Object.keys(files).filter(k => files[k] !== undefined && k.startsWith(dir))
     if (below.length === 0) throw new Error(`ENOENT ${e.path}`)
     const entries = below.filter(k => !k.slice(dir.length).includes('/'))
-      .map(k => ({ name: k.slice(dir.length), kind: 'file', size: files[k]!.length, mtimeMs: NOW, isLink: false }))
+      .map(k => ({ name: k.slice(dir.length), kind: 'file', size: files[k]!.length, mtimeMs: timeOf(files[k]!), isLink: false }))
     const dirs = [...new Set(below.map(k => k.slice(dir.length)).filter(r => r.includes('/')).map(r => r.split('/')[0]!))]
       .map(name => ({ name, kind: 'dir', size: 0, mtimeMs: NOW, isLink: false }))
     return { value: [...entries, ...dirs] }
@@ -129,12 +188,15 @@ export function engine(on: any, world: World = {}): Seen {
       if (n === `${MAIN}/.git`) return { value: { kind: 'dir', size: 0, mtimeMs: NOW, isLink: false } }
       throw new Error(`ENOENT ${n}`)
     }
+    if (world.links?.includes(rel(n) ?? '')) return { value: { kind: 'dir', size: 0, mtimeMs: NOW, isLink: true } }
     const c = content(n)
     if (c === undefined) throw new Error(`ENOENT ${n}`)
     return { value: { kind: 'file', size: c.length, mtimeMs: NOW, isLink: false } }
   })
   on('settings.read', () => ({ value: { language: world.language ?? 'italian' } }))
   on('command.register', (_: any, e: any) => { seen.commands.push(e.name); return { value: { command: e.name } } })
+  on('tool.register', (_: any, e: any) => { seen.tools.push(e.name); return { value: { tool: `mcp__blueprint__${e.name}` } } })
+  on('process.hookEnv', () => ({ value: {} }))
   on('ui.open', (_: any, e: any) => { seen.opened.push(e.id); return { value: { isPlaced: true } } })
   on('ui.close', (_: any, e: any) => { seen.closed.push(e.id); return { value: undefined } })
   on('ui.panes', () => ({ value: seen.opened.map(id => ({ id, title: 'Blueprint', isShown: true, isFocused: false })) }))
@@ -151,6 +213,12 @@ export function engine(on: any, world: World = {}): Seen {
       seen.agentRuns++
       return { value: { exitCode: 0, stdout: JSON.stringify(world.agents ?? []), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     }
+    if (String(argv[1] ?? '').endsWith('store/cli.js')) {
+      if (argv[2] === 'panel') return { value: printed(files['blueprint/plan.json']) }
+      if (world.store === 'missing') throw new Error('spawn node ENOENT')
+      seen.calls.push(JSON.parse(e.init?.stdin ?? e.stdin))
+      return { value: { exitCode: 0, stdout: world.store ?? '{"ok":true,"text":"fatto"}', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    }
     if (String(argv[1] ?? '').endsWith('cli.js')) {
       seen.runs.push(argv)
       seen.runCwds.push(e.init?.cwd ?? e.cwd)
@@ -166,7 +234,7 @@ export function engine(on: any, world: World = {}): Seen {
     if (e.tool === 'Bash' || e.tool === 'PowerShell') return { result: { stdout: world.toolOut?.[e.command] ?? '', stderr: '', interrupted: false } }
     return { result: {} }
   })
-  on('prompt.submit', (_: any, e: any) => { seen.prompts.push(e.text); return { text: e.text } })
+  on('prompt.submit', (_: any, e: any) => { if (world.isDeaf) throw new Error('no session'); seen.prompts.push(e.text); return { text: e.text } })
   // where the session works: the folder it started in, or the one the test moves it to
   on('session.cwd', () => ({ value: seen.cwd }))
   on('session.start', (_: any, e: any) => { seen.cwd = e.cwd ?? seen.cwd; return { cwd: e.cwd } })
@@ -177,6 +245,17 @@ export const PANE = (surface: 'terminal' | 'desktop') => ({
   plugin: 'blueprint', component: 'Pane', requestId: 'blueprint', surface,
   props: { title: 'Blueprint', isFocused: true, bodyColumns: 48, placement: 'dock', scroll: { offset: 0, bodyRows: 60 }, view: {} },
 } as const)
+
+/** Starts a session on the fake project and draws the pane; `has` says whether a text is on screen. */
+export async function openPane($: any, on: any, world: World = {}, surface: 'terminal' | 'desktop' = 'terminal') {
+  const seen = engine(on, { ...world, files: { ...defaultFiles(), ...(world.files ?? {}) } })
+  await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount(PANE(surface))
+  const has = async (...texts: RegExp[]): Promise<boolean[]> => { const out: boolean[] = []; for (const t of texts) out.push((await ui.find({ text: t })) !== undefined); return out }
+  return { seen, ui, has }
+}
+/** The fake project with this data. */
+export const holding = (data: string, files: Record<string, string | undefined> = {}): World => ({ files: { 'blueprint/plan.json': data, ...files } })
 
 /** Two children of stage «fb»: area-admin finished, area-clienti blocked; one stray worktree. */
 export function sessionsWorld(): World {

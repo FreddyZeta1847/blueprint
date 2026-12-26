@@ -1,52 +1,11 @@
 /*
- * Tests for the panel's entry (Task 2 of the panel plan): what a session does at start
- * (child: nothing visible; mother with a plan: command, pane, status line), the toggle
- * command, and the one-shot push notification when it becomes the user's turn.
- * Hooks on `on` stand for the engine and record what the mod asked for.
+ * Tests for the panel's entry (panel.tsx): what a session does at start (child: nothing visible;
+ * mother with a plan: command, pane, status line), the toggle command, and the one-shot push
+ * notification when it becomes the user's turn.
+ * Run: claude plugin test .   (from the repository root)
  */
-import { expect, mock, test } from 'claude-code/testing'
-
-const MAIN = 'C:/proj'
-const LOOPS = JSON.stringify({ types: {
-  implementation: { cycle: 'per_stage', phases: [{ id: 'clarify' }, { id: 'plan' }, { id: 'build' }, { id: 'test' }, { id: 'review' }, { id: 'first_use' }, { id: 'integrate', user: true, back_to: 'build' }] },
-  quick_task: { cycle: 'per_stage', phases: [{ id: 'clarify' }, { id: 'do' }, { id: 'check' }, { id: 'report' }] },
-} })
-const plan = (phase: string) => JSON.stringify({ version: 3, project: 'demo', stages: [
-  { id: 'a', name: 'Primo', type: 'quick_task', status: 'done', phase: 'report' },
-  { id: 'b', name: 'Costruzione', type: 'implementation', status: 'in_progress', phase },
-  { id: 'c', name: 'Rilascio', type: 'quick_task', status: 'todo' },
-] })
-
-type World = { cwd?: string; gitFile?: string; plan?: string | null; panes?: string[] }
-
-function engine(on: any, world: World) {
-  const seen = { cwd: world.cwd ?? MAIN, clock: undefined as any, commands: [] as string[], opened: [] as string[], closed: [] as string[], status: [] as (string | undefined)[], pushes: [] as string[] }
-  const files: Record<string, string | undefined> = {
-    'blueprint/plan.json': world.plan === undefined ? plan('build') : (world.plan ?? undefined),
-    'data/loops.json': LOOPS,
-    '.git': world.gitFile,
-  }
-  // the plan exists only under MAIN (a spare session's folder has none)
-  const find = (p: string) => Object.entries(files).find(([k, v]) => v !== undefined && p.replace(/\\/g, '/').endsWith(k)
-    && (k !== 'blueprint/plan.json' || p.replace(/\\/g, '/').startsWith(MAIN)))
-  on('fs.read', (_: any, e: any) => { const hit = find(e.path); if (!hit) throw new Error(`ENOENT ${e.path}`); return { value: hit[1] } })
-  on('fs.exists', (_: any, e: any) => ({ value: !!find(e.path) }))
-  on('fs.stat', (_: any, e: any) => {
-    if (!e.path.replace(/\\/g, '/').endsWith('/.git')) throw new Error('ENOENT')
-    return { value: { kind: world.gitFile ? 'file' : 'dir', size: 1, mtimeMs: 0, isLink: false } }
-  })
-  on('settings.read', () => ({ value: { language: 'italian' } }))
-  on('command.register', (_: any, e: any) => { seen.commands.push(e.name); return { value: { command: e.name } } })
-  on('ui.open', (_: any, e: any) => { seen.opened.push(e.id); return { value: { isPlaced: true } } })
-  on('ui.close', (_: any, e: any) => { seen.closed.push(e.id); return { value: undefined } })
-  on('ui.panes', () => ({ value: (world.panes ?? []).map(id => ({ id, title: 'Blueprint', isShown: true, isFocused: false })) }))
-  on('ui.status', (_: any, e: any) => { seen.status.push(e.text); return { value: undefined } })
-  seen.clock = mock.clock(on, { now: 0 })
-  on('tool.call', (_: any, e: any) => { if (e.tool === 'PushNotification') seen.pushes.push(e.message); return { result: {} } })
-  on('session.cwd', () => ({ value: seen.cwd }))
-  on('session.start', (_: any, e: any) => { seen.cwd = e.cwd ?? seen.cwd; return { cwd: e.cwd } })
-  return seen
-}
+import { expect, test } from 'claude-code/testing'
+import { defaultFiles, engine, holding, MAIN, PANE, planJson } from './harness'
 
 test('a child session (worktree) shows nothing: no pane, no status line', async ($, on) => {
   const seen = engine(on, { gitFile: `gitdir: ${MAIN}/.git/worktrees/area-admin\n` })
@@ -60,7 +19,7 @@ test('the mother with a plan gets the command, the pane and the status line', as
   await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
   expect(seen.commands).toContain('blueprint-panel')
   expect(seen.opened).toEqual(['blueprint'])
-  expect(seen.status).toContain('Blueprint · tappa 2/3')
+  expect(seen.status).toContain('Blueprint · tappa 3/5')
 })
 
 test('autoOpen off: the command is there, the pane does not open by itself', { options: { autoOpen: false } }, async ($, on) => {
@@ -71,27 +30,27 @@ test('autoOpen off: the command is there, the pane does not open by itself', { o
 })
 
 test('no plan: no pane by itself, no status line', async ($, on) => {
-  const seen = engine(on, { plan: null })
+  const seen = engine(on, { files: { 'blueprint/plan.json': undefined, 'blueprint/project/notes.json': undefined } })
   await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
   expect(seen.opened).toEqual([])
   expect(seen.status.filter(Boolean)).toEqual([])
 })
 
 test('your turn: status line says so, and one push when the option is on', { options: { notifyWhenWaiting: true } }, async ($, on) => {
-  const seen = engine(on, { plan: plan('integrate') })
+  const seen = engine(on, holding(planJson({ phase: 'integrate' })))
   await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
-  expect(seen.status).toContain('Blueprint · tocca a te: tappa 2')
-  expect(seen.pushes).toEqual(['Blueprint: tocca a te nella tappa «Costruzione»'])
+  expect(seen.status).toContain('Blueprint · tocca a te: tappa 3')
+  expect(seen.pushes).toEqual(['Blueprint: tocca a te nella tappa «Frontend e backend in parallelo»'])
 })
 
 test('your turn with the option off: no push', async ($, on) => {
-  const seen = engine(on, { plan: plan('integrate') })
+  const seen = engine(on, holding(planJson({ phase: 'integrate' })))
   await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
   expect(seen.pushes).toEqual([])
 })
 
 test('/blueprint-panel closes an open pane, and with "sessioni" switches view instead', async ($, on) => {
-  const seen = engine(on, { panes: ['blueprint'] })
+  const seen = engine(on)
   await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
   await $.command.run({ command: 'blueprint-panel', args: 'sessioni' } as any)
   expect(seen.closed).toEqual([])
@@ -106,11 +65,30 @@ test('a spare session moved into the project later: the panel finds the plan and
   seen.cwd = MAIN // the app moves the session into the project
   await seen.clock.advance(5000)
   expect(seen.opened).toEqual(['blueprint'])
-  expect(seen.status.at(-1)).toMatch(/2\/3/)
+  expect(seen.status.at(-1)).toMatch(/3\/5/)
 })
 
-test('the simulated first use sends no push: only «controllo e pubblicazione» calls the user (3.6.0)', { options: { notifyWhenWaiting: true } }, async ($, on) => {
-  const seen = engine(on, { plan: plan('first_use') })
+test('the simulated first use sends no push: only publishing calls the user (3.6.0)', { options: { notifyWhenWaiting: true } }, async ($, on) => {
+  const seen = engine(on, holding(planJson({ phase: 'first_use' })))
   await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
   expect(seen.pushes).toEqual([])
+})
+
+test('a view that cannot be drawn says why, and the tabs still work; notes out of place are left out', async ($, on) => {
+  const p = JSON.parse(planJson())
+  p.plans.fb = { letters: [null] } // no file the store lets through looks like this
+  const seen = engine(on, { files: { ...defaultFiles(), 'blueprint/plan.json': JSON.stringify(p) } })
+  await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount(PANE('desktop'))
+  expect(await ui.find({ text: /^Questa vista non si può mostrare: / })).toBeDefined()
+  await ui.press({ key: 'tab:legenda' })
+  expect(await ui.find({ text: /^Le tappe e le loro fasi$/ })).toBeDefined()
+  await ui.press({ key: 'tab:piano' })
+  seen.files['blueprint/plan.json'] = planJson()
+  seen.files['blueprint/project/notes.json'] = '{"notes":[null,{"stage":"fb","text":3},{"stage":"fb","text":"Buona"}]}'
+  await seen.clock.advance(5000)
+  expect(await ui.find({ text: /^• Buona$/ })).toBeDefined()
+  await ui.press({ key: 'note-del:fb:2' })
+  expect(JSON.parse(seen.files['blueprint/project/notes.json']!).notes.length).toBe(2)
+  await ui.unmount()
 })
