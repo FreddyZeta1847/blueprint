@@ -1,4 +1,6 @@
-# Format: the plain plan (docs-management §1)
+# Old format: the plain plan (before Blueprint 4)
+
+Only for a project still in Markdown whose user does not want to convert it (docs-management §7).
 
 **The plain plan** (`blueprint/plans/<stage id>.md`). The technical plan says how the code is
 written; this one lets the user follow the stage at a glance, and it is the index of the technical

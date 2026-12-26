@@ -1,4 +1,6 @@
-# Format: the test counts (docs-management §1)
+# Old format: the test counts (before Blueprint 4)
+
+Only for a project still in Markdown whose user does not want to convert it (docs-management §7).
 
 **Test counts** (`blueprint/checks/`). While an implementation stage is in its `build`, `test` or
 `review` phase, every Bash or PowerShell command a session runs is matched against the `Test (…)` lines; the

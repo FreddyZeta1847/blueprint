@@ -2,17 +2,16 @@
 
 <!--
 Header comment: how the main session starts, follows, checks, merges and closes one background
-session per independent part (3.9.0). Read only when the build of such a stage starts: the hook says
-so. The names, the copy of the plan, the ticks and the report are an interface with the panel, the
-orientation hook and the plan-guard: change them only together with hooks/.
+session per part. Read only when the build of such a stage starts: the hook says so. The names, the
+ticks and the report are an interface with the panel and the hooks: change them only together with
+hooks/ and store/.
 -->
 
 One session per part, each in its own folder and branch (a git worktree). You stay the **main
-session**: the only one that talks to the user, writes `plan.json` and the decisions, and merges.
+session**: the only one that talks to the user, writes the plan and the decisions, and merges.
 
 If the user has their own way to run sessions (a skill, a rule: plugins, models, limits), **add it**
-to this. The names, the copy of the plan, the ticks and the report stay as written here: the panel
-reads them.
+to this. The names, the ticks and the report stay as written here: the panel reads them.
 
 **Use one session instead** when the project is not under git, a contract between the parts is not
 written, or the parts touch the same files. Say it in one line and build the parts one after the other.
@@ -22,26 +21,27 @@ written, or the parts touch the same files. Say it in one line and build the par
 1. From the updated base: `git switch -c int/<stage id>`.
 2. Put `.claude/worktrees/` and `.claude/coordination/` in `.gitignore` if they are missing.
 3. Build your own letters that the parts need (contracts, shared files, setup), run their tests and
-   commit everything (the plans too, when `blueprint/` is in git).
-4. For each part, a folder from that branch. `<part>` is its name in `plan.json` in lowercase, no
+   commit everything (`blueprint/` too, when it is in git).
+4. For each part, a folder from that branch. `<part>` is its name in the stage's `parts` in lowercase, no
    accents, dashes for spaces and signs («Area admin» → `area-admin`): with any other name the panel
    cannot tie the session to its part.
    ```
    git worktree add .claude/worktrees/<part> -b worktree-<part> int/<stage id>
    ```
-5. When `blueprint/` is **not** in git, copy both plans, `blueprint/plans/<stage id>.md` and
-   `<stage id>--technical.md`, into `.claude/worktrees/<part>/blueprint/plans/`: the session reads
-   them there and ticks its copy.
+
+The plan needs no copying: each session reads it from here, and its ticks go in its own folder. (A project still
+in Markdown, with `blueprint/` out of git: copy `blueprint/plans/<stage id>.md` and
+`<stage id>--technical.md` into `.claude/worktrees/<part>/blueprint/plans/`.)
 
 ## 2. Start
 
 One command per part, from the project's folder, the message on **one line** (Windows cuts it at the
 first line break):
 ```
-claude --bg -w <part> -n <part> --permission-mode auto --model <your model> "You build the part <part> of the stage <stage name>. Follow the [Blueprint] messages you got at the start: they say which letters are yours, where the technical plan is and the rules. Finish with your report."
+claude --bg -w <part> -n <part> --permission-mode auto --model <your model> "You build the part <part> of the stage <stage name>. Follow the [Blueprint] messages you got at the start: they say which letters are yours, how to read them and the rules. Finish with your report."
 ```
-- `-w` finds the folder you made. At its start the hook gives the session its letters, the technical
-  plan and the rules of `child.md`: don't repeat them.
+- `-w` finds the folder you made. At its start the hook gives the session its letters, how to read their
+  tasks and the rules of `child.md`: don't repeat them.
 - Never widen the permissions on your own (no bypass, no extra allowed tools): that is the user's
   choice. If the automatic mode is not available to them, ask how they want the sessions to run.
 - «Workspace not trusted»: the user must open `claude` once in the project's folder and accept.
@@ -70,8 +70,8 @@ claude --bg -w <part> -n <part> --permission-mode auto --model <your model> "You
    `blueprint/`. Read the changes.
 3. Something wrong → tell the session what to fix, and check again.
 4. `git merge --no-ff worktree-<part>` on `int/<stage id>`, then the tests again.
-5. Carry its ticks from its copy into the main plain plan (the plan-guard refuses to leave `build`
-   otherwise).
+5. `tick` with `from: "<part>"`: it carries what the session ticked into the main plan (`build` cannot be
+   left otherwise).
 
 Then go on as always: the `test`, `review` and `first_use` phases are yours, on the merged work.
 

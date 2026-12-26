@@ -14,9 +14,9 @@ const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
 const C = { bg: '#1c4fa0', grid: 'rgba(255,255,255,.12)', ink: '#f4f8ff', soft: '#cbdaf5', line: '#dce9ff', sheet: '#ffffff', navy: '#10284f', mid: '#4a5f8a', you: '#ffd479' };
-const NAME = { clarify: 'context check', convergence: 'choice', first_use: 'first use', integrate: 'check & publish' };
+const NAME = { clarify: 'context check', convergence: 'choice', first_use: 'trial run', integrate: 'publishing' };
 const TYPES = [['discussion', 'Discussion', 'decide, topic by topic'], ['implementation', 'Implementation', 'build'], ['delivery', 'Delivery', 'show something'], ['quick_task', 'Quick task', 'find out, or a small fix']];
-const PROBLEM = ['a problem in first use or in your check goes', 'back to build, until you say «publish»'];
+const PROBLEM = ['a problem in the trial run or in your check goes', 'back to build, until you say «publish»'];
 
 // ---------------------------------------------------------------- the pieces
 
@@ -171,7 +171,7 @@ function phoneRail(loops, [id, title], x, y, i) {
   const stops = phases.map((p, k) => dot(x, ys[k], 12, p.user) + text(x + 26, ys[k] + 7 - (p.who ? 5 : 0), p.name, { size: 20, fill: p.user ? C.you : C.ink }) + (p.who ? text(x + 26, ys[k] + 22, p.who, { size: 17, fill: C.you }) : ''));
   const backs = id === 'implementation' ? backsOf(phases) : [];
   const back = backs.map(([from, to], k) => arc(ys[from], ys[to] + 8 - k * 16, 34 + k * 22, { you: true }));
-  const why = backs.length ? ['a problem in first use', 'or in your check goes', 'back to build, until', 'you say «publish»'].map((s, k) => text(x - 22, last + 54 + k * 22, s, { size: 18, fill: C.you })).join('') : '';
+  const why = backs.length ? ['a problem in the trial run', 'or in your check goes', 'back to build, until', 'you say «publish»'].map((s, k) => text(x - 22, last + 54 + k * 22, s, { size: 18, fill: C.you })).join('') : '';
   const each = loops[id].cycle === 'per_step' ? arc(last, ys[0], 44) + text(x - 22, last + 54, 'for each topic', { size: 18, fill: C.soft }) : '';
   const d = `M${x} ${ys[0]}V${last}`;
   return [text(x - 22, y, title, { size: 24, cls: 't' }), line(d, 5), ...stops, ...back, why, each, run(d, 5 + phases.length * 0.6, 6, i * 0.7)].join('');

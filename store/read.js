@@ -118,6 +118,9 @@ function readPlan(data, { id, part }, lang) {
 const low = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const decisionLine = (d) => `${d.id} · ${d.type || 'type?'}/${d.about || '?'}${d.hard ? ' · hard' : ''}${d.important ? ' · important' : ''}${d.retired ? ' · retired' : ''}${d.changes ? ' · changed' : ''} — ${d.title}: ${d.short || d.choice}`;
 
+/** For the recap of a topic: what was chosen, by whom, why, and the closest option left out. */
+const decisionRecap = (d) => [decisionLine(d), `  chosen by ${d.by}: ${d.choice}`, d.why && `  why: ${d.why}`, d.rejected && d.rejected[0] && `  left out: ${d.rejected[0].what}${d.rejected[0].why ? ` — ${d.rejected[0].why}` : ''}`].filter(Boolean).join('\n');
+
 function readDecisions(data, f) {
   const words = low(f.text).split(/\s+/).filter(Boolean);
   const found = data.decisions.decisions.filter((d) => (!f.stage || d.stage === f.stage || (d.changes || []).some((c) => c.stage === f.stage))
@@ -127,6 +130,7 @@ function readDecisions(data, f) {
   if (!found.length) return 'No decision matches.';
   // with no filter the list is long: only how many there are, and where
   const isFiltered = ['stage', 'topic', 'type', 'about', 'by', 'hard', 'important', 'text'].some((k) => f[k] !== undefined);
+  if (f.topic && found.length <= 10) return found.map(decisionRecap).join('\n');
   if (isFiltered || found.length <= 15) return found.map(decisionLine).join('\n');
   const groups = new Map();
   for (const d of found) { const k = `${d.type || 'no type'} / ${d.about || '?'}`; groups.set(k, (groups.get(k) || 0) + 1); }

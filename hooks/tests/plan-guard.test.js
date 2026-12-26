@@ -166,7 +166,7 @@ test('a per_stage stage cannot be done before the last mandatory phase, nor with
   expectDecision(writePlan(q, planOf([impl({ status: 'done', phase: 'integrate', skipped: sk, topics: doneTopics })])), 'allow');
 });
 
-test('implementation: a stage closes only after «controllo e pubblicazione», which can send it back to build (3.6.0)', () => {
+test('implementation: a stage closes only after publishing, which can send it back to build (3.6.0)', () => {
   const doneTopics = [{ name: 'Calendar', done: true }, { name: 'Booking', done: true }];
   const f = setup(planOf([impl({ status: 'in_progress', phase: 'first_use' })]));
   expectDecision(writePlan(f, planOf([impl({ status: 'done', phase: 'first_use', topics: doneTopics })])), 'deny', /done before the phase "integrate"/);
@@ -292,7 +292,7 @@ test('plans written before the recap phase stay valid: a topic already done at "
   expectDecision(writePlan(q, planOf([disc([{ name: 'Stack', done: true, phase: 'decision' }], { status: 'done' }), impl({ status: 'in_progress', phase: 'clarify' })])), 'allow');
 });
 
-test('implementation: the plan and «controllo e pubblicazione» are the user\'s; the simulated first use is Claude\'s (3.5.1, 3.6.0)', () => {
+test('implementation: the plan and publishing are the user\'s; the simulated first use is Claude\'s (3.5.1, 3.6.0)', () => {
   const { loadLoops } = require('../lib/plan');
   const phases = loadLoops().types.implementation.phases;
   const phase = (id) => phases.find((p) => p.id === id);
@@ -316,7 +316,7 @@ test('plans written before 3.6.0 stay valid: done stages that ended at first use
   expectDecision(writePlan(p, planOf([{ ...old, name: 'Renamed' }, oldSkipped, impl({ status: 'in_progress', phase: 'build' })])), 'ask', /done and would be changed/);
 });
 
-test('a running stage that skipped the merge before 3.6.0 drops the skip and goes on to «controllo e pubblicazione»; a new skip is refused (3.6.0, review round 1)', () => {
+test('a running stage that skipped the merge before 3.6.0 drops the skip and goes on to publishing; a new skip is refused (3.6.0, review round 1)', () => {
   const skipped = [{ id: 'integrate', reason: 'no merge' }];
   const p = setup(planOf([impl({ status: 'in_progress', phase: 'first_use', skipped })]));
   // kept, the old skip would draw the user's check as «skipped» in the panel: it must go

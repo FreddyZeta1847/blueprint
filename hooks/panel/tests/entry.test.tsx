@@ -68,7 +68,7 @@ test('a spare session moved into the project later: the panel finds the plan and
   expect(seen.status.at(-1)).toMatch(/3\/5/)
 })
 
-test('the simulated first use sends no push: only «controllo e pubblicazione» calls the user (3.6.0)', { options: { notifyWhenWaiting: true } }, async ($, on) => {
+test('the simulated first use sends no push: only publishing calls the user (3.6.0)', { options: { notifyWhenWaiting: true } }, async ($, on) => {
   const seen = engine(on, holding(planJson({ phase: 'first_use' })))
   await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
   expect(seen.pushes).toEqual([])

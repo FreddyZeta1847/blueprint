@@ -183,3 +183,15 @@ test('an old project is told to propose the conversion; a new one and a converte
   assert.doesNotMatch(start(makeProject({ vault: null }).dir), /Markdown/);
   assert.doesNotMatch(start(makeStore().dir), /Markdown/);
 });
+
+test('at the start the rules of the phase arrive whole; the decisions hard to change have the room that is left', () => {
+  const { dir, home } = building();
+  save(home, 'area', AREA);
+  save(home, 'decision', Array.from({ length: 30 }, (_, i) => ({ ...DECISION, id: `hard-${i}`, question: `Question number ${i}?`, title: `Decision ${i}`, short: `A sentence long enough to take some room in the message, number ${i}.`, hard: true, by: 'user', rejected: [{ what: 'x', why: 'y' }] })));
+  const ctx = start(dir);
+  assert.match(ctx, /is in «build» .*these are the rules of this phase/);
+  assert.match(ctx, /call the user \(in `review` only for a high finding\)\.$/, 'to the last line');
+  assert.match(ctx, /- hard-\d+ → /);
+  assert.match(ctx, /more: read decisions, hard: true\)/);
+  assert.ok(ctx.length <= 3400, String(ctx.length));
+});

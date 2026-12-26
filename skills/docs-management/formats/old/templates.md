@@ -1,4 +1,6 @@
-# Format: the decisions folder's file templates (docs-management §11)
+# Old format: the decisions folder's file templates (before Blueprint 4)
+
+Only for a project still in Markdown whose user does not want to convert it (docs-management §7).
 
 ## 11. File templates
 

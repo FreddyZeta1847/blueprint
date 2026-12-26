@@ -21,7 +21,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const fs = require('fs');
-const { readPlan, readText, readJson, writeJson, toPosix, worktreeOf, slug } = require('./common');
+const { readPlan, readText, readJson, writeJson, toPosix, worktreeOf, slug, formatOf } = require('./common');
 const { loadLoops } = require('./plan');
 
 const SKILLS = path.join(__dirname, '..', '..', 'skills');
@@ -32,7 +32,7 @@ const PARALLEL = 'implementation-planning/parallel.md';
 const MORE = {
   build: [CORRECTIONS], // a correction is built here
   test: [CORRECTIONS],
-  review: [CORRECTIONS, 'docs-management/formats/reviews.md'],
+  review: [CORRECTIONS],
   first_use: [CORRECTIONS],
   integrate: [CORRECTIONS],
 };
@@ -79,9 +79,11 @@ function parallelLine(stage, child) {
   return ` (independent parts: before building them read \`${toPosix(path.join(SKILLS, PARALLEL))}\`, one session per part)`;
 }
 
-function textOf(stage, room, child) {
+const IN_MARKDOWN = '\n\nThis project is still in Markdown: where a rule names a tool (`save`, `tick`, `move`), write the old file by hand (blueprint:docs-management §7).';
+
+function textOf(stage, room, child, isOld) {
   const head = `Stage «${stage.name || stage.id}» is in «${stage.phase}»${parallelLine(stage, child)}: `;
-  const whole = `${head}these are the rules of this phase (part of blueprint:create-plan: follow them).\n\n${rulesOf(stage, child)}`;
+  const whole = `${head}these are the rules of this phase (part of blueprint:create-plan: follow them).\n\n${rulesOf(stage, child)}${isOld ? IN_MARKDOWN : ''}`;
   if (whole.length <= room) return whole;
   return `${head}read ${filesOf(stage.phase, child).map((f) => `\`${toPosix(f)}\``).join(', ')} before working: the rules of this phase, part of blueprint:create-plan.`;
 }
@@ -91,10 +93,11 @@ function deliver(stages, { session, dir, always = false, room = ROOM, prefix = '
   const due = stages.filter((s) => rulesOf(s, child) && (always || told[s.id] !== s.phase));
   if (!due.length) return [];
   const more = (n) => `${prefix}(+${n} more: create-plan/phases/<phase>.md)`;
+  const isOld = formatOf(dir) === 'markdown';
   let left = room - more(due.length).length;
   const lines = [];
   for (const [i, stage] of due.entries()) {
-    const text = prefix + textOf(stage, left - prefix.length, child);
+    const text = prefix + textOf(stage, left - prefix.length, child, isOld);
     if (text.length > left) { lines.push(more(due.length - i)); break; } // not told: the next start tells them
     lines.push(text);
     left -= text.length + 1;

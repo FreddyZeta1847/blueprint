@@ -262,7 +262,8 @@ function phaseRules(input, projectDir, room) {
   return deliver(stages, { ...options, prefix: '[Blueprint] ' });
 }
 
-function buildContext(projectDir) {
+/** Where the work is, then the decisions hard to change as far as `budget` goes. */
+function buildContext(projectDir, budget) {
   const { wt, plan, own } = planFor(projectDir);
   const planDir = plan && !own ? wt.main : projectDir;
   const vaultRoot = findVaultRoot(projectDir);
@@ -275,7 +276,7 @@ function buildContext(projectDir) {
   if (!focus && formatOf(planDir) === 'markdown') lines.push(TO_CONVERT);
   const fixed = lines.join('\n');
   let digest = [];
-  const room = BUDGET - fixed.length - 1;
+  const room = budget - fixed.length - 1;
   try {
     if (formatOf(planDir) === 'json') digest = digestLines(focus ? [] : hardOnes(planDir), room, ': read decisions, hard: true');
     else if (vaultRoot) digest = digestLines(confirmedOnes(vaultRoot), room, ' in _index/decisions.json');
@@ -287,11 +288,13 @@ function buildContext(projectDir) {
 try {
   const input = readStdinJson();
   const projectDir = projectDirOf(input);
-  const orientation = buildContext(projectDir);
+  const bare = buildContext(projectDir, 0);
   let rules = [];
   const start = (input && input.cwd) || projectDir;
-  const away = orientation && path.relative(path.resolve(start), projectDir) !== '' ? `[Blueprint] This session is in a subfolder: the project's blueprint/ is ${toPosix(projectDir)}/blueprint/.` : '';
-  try { rules = phaseRules(input, projectDir, ROOM - orientation.length - away.length - 2); } catch { /* never fail the session */ }
+  const away = bare && path.relative(path.resolve(start), projectDir) !== '' ? `[Blueprint] This session is in a subfolder: the project's blueprint/ is ${toPosix(projectDir)}/blueprint/.` : '';
+  try { rules = phaseRules(input, projectDir, ROOM - bare.length - away.length - 2); } catch { /* never fail the session */ }
+  // the rules of the phase come first: the decisions have the room that is left
+  const orientation = buildContext(projectDir, Math.min(BUDGET, ROOM - away.length - rules.join('\n').length - 2));
   // a name of the project may hold signs nobody sees: they never reach Claude
   const additionalContext = [orientation, away, ...rules].filter(Boolean).join('\n').replace(/[^\P{C}\n]|[\u2028\u2029]/gu, '');
   if (additionalContext) {

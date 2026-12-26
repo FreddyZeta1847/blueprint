@@ -7,10 +7,9 @@
     { "id": "approver", "ask": "Who approves the result?", "why": "delivery stages and pull requests" },
     { "id": "timing", "ask": "Who decides the timing? Are there deadlines (final and intermediate)?", "why": "stage deadlines and pace" },
     { "id": "existing", "ask": "What already exists: code, decisions, inherited constraints?", "why": "Discovery, what is not up for discussion" },
-    { "id": "risk", "ask": "How costly is a mistake (a demo, a product that must last, sensitive data)?", "why": "how much to discuss, whether a decisions folder is needed" },
+    { "id": "risk", "ask": "How costly is a mistake (a demo, a product that must last, sensitive data)?", "why": "how much to discuss" },
     { "id": "constraints", "ask": "Budget, mandatory technologies, rules (personal data, NDA)?", "why": "choices already decided" },
     { "id": "roles", "ask": "What do you decide, and what do you leave to Claude?", "why": "who decides each area of choices" },
-    { "id": "parts", "ask": "Which parts is the work made of (frontend, backend, app, documents...)?", "why": "parallel work: independent parts get their contracts discussed first" },
-    { "id": "documentation", "ask": "Does this work take decisions worth keeping? Then they go in the decisions folder; a one-off keeps them in the context card alone", "why": "Claude says it, the user can object" }
+    { "id": "parts", "ask": "Which parts is the work made of (frontend, backend, app, documents...)?", "why": "parallel work: independent parts get their contracts discussed first" }
   ]
 }

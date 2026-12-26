@@ -1,4 +1,6 @@
-# Format: the decisions folder (docs-management §2–4, §6–10)
+# Old format: the decisions folder (before Blueprint 4)
+
+Only for a project still in Markdown whose user does not want to convert it (docs-management §7).
 
 ## 2. The decisions folder — hierarchy and structure
 
