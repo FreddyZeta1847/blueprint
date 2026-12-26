@@ -155,8 +155,10 @@ function namesOnlyNear(dir, from) {
   if (!isNear(dir, from) || !inside(dir).every((f) => isNear(f, from))) return false;
   if (![...inside(path.join(dir, 'info')), path.join(dir, 'objects', 'info', 'alternates'), path.join(dir, 'objects', 'pack')].every((f) => isNear(f, from))) return false;
   if ((readText(path.join(dir, 'objects', 'info', 'alternates')) || '').trim()) return false;
-  const settings = ['config', 'config.worktree'].map((f) => readText(path.join(dir, f)) || '').join('\n').replace(/\\\r?\n|"/g, '');
-  return !/\[\s*include|=\s*(?::\([^)]*\))?\s*[\\/]{2}/i.test(settings);
+  const files = ['config', 'config.worktree'].map((f) => path.join(dir, f)).filter((f) => fs.existsSync(f)).map(readText);
+  if (files.includes(null)) return false; // there, and not to be read
+  const settings = files.join('\n').replace(/\\\r?\n|"/g, '');
+  return !/\[\s*include|=\s*(?:[:%]\([^)]*\))?\s*[\\/]{2}/i.test(settings);
 }
 
 /**
