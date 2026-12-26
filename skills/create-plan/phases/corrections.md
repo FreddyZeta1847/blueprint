@@ -5,7 +5,7 @@
   contract touched (another button, a text, a small bug). Say so, do it, run that part's tests, commit
   (in `integrate` push it too). First finish the sub-task in hand.
 - **Bigger, but still what was agreed**: no asking. From `first_use` and `integrate` back to `build`; in
-  `test` and `review`, built there. It is the plan's next letter (`correction: true`), with its words, `Test
+  `test` and `review`, built there. It is the plan's next letter (`Correction: <what>` as title), with its words, `Test
   (…)`, `Done when`, tasks and sub-tasks; then the usual round.
 - **It changes what was agreed** (a new feature, a decision, the data): before → after, and wait (§6).
 - A question, or an idea for later, moves nothing.

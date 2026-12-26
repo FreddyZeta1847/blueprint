@@ -101,6 +101,23 @@ test('a change keeps everything the old choice came with, in the stage that took
   assert.equal(files.readLog(dir).pop().what, 'changed');
 });
 
+test('a change has a topic and a day of its own: the ones of the first choice stay', () => {
+  const { home, dir, load } = later();
+  save(home, 'decision', { id: 'loan-length', topic: 'Loans', by: 'user', hard: true });
+  save(home, 'change', { id: 'loan-length', choice: 'Two weeks', because: 'x', by: 'user', topic: 'Pages', date: '2026-02-03', hard: false, change_cost: 'a setting' });
+  const [d] = load().decisions.decisions;
+  assert.deepEqual([d.topic, d.date, d.changes[0].topic, d.changes[0].date, d.changes[0].before_hard], ['Loans', '2026-02-03', 'Pages', '2026-02-03', true]);
+  const copy = (stage) => JSON.parse(fs.readFileSync(at(dir, `stages/${stage}/behaviour.json`), 'utf8')).decisions[0];
+  assert.deepEqual([copy('01-the-rules'), copy('02-the-site')].map((c) => [c.topic, c.hard]), [['Loans', true], ['Pages', false]]);
+  for (const topic of ['Loans', 'Pages']) assert.match(read(home, { what: 'decisions', topic }), /loan-length/, 'the recap of either topic has it');
+});
+
+test('one that no longer holds says in which stage, and is not counted among the others', () => {
+  const { home } = later();
+  assert.match(save(home, 'decision', { id: 'loan-length', retire: 'no loans', by: 'user' }).text, /in site\./);
+  assert.match(read(home, { what: 'areas' }), /\(0 decisions, 1 retired\)/);
+});
+
 test('with two stages open a change says where it happens, and the decision stays of the stage that took it', () => {
   const { home, load } = later();
   move(home, { stage: 'prices', to: 'open' });

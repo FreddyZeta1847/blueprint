@@ -290,6 +290,7 @@ const HARD = /one-way|difficile da cambiare|irreversibil|hard to change/i;
 const NOT_HARD = /two-way|facile da cambiare|easy to change/i;
 const CHANGED_IN = /(?:cambiat[ao]|changed) in «([^»]+)»\s*(?:\((\d{4}-\d{2}-\d{2})\))?/i;
 const BORN_IN = /(?:dalla tappa|from stage) «([^»]+)»/i;
+const BY_CLAUDE = /\b(?:decis[oa]|scelt[oa]|decided|chosen) (?:da|by) claude\b/i; // also when it waits for the user's word
 
 /** The bold bullets of the single decisions.md, or of the card: `- **choice** — words; …; date`. */
 function readBullets(text, stages, about) {
@@ -315,7 +316,7 @@ function readBullets(text, stages, about) {
       taken.add(id);
       last = some({
         id, question: /\?$/.test(topic) ? topic : undefined, title: choice, choice, why: words || choice, hard: HARD.test(line) && !NOT_HARD.test(line),
-        by: /\bclaude\b/i.test(words) && !/\b(?:federico|utente|user)\b/i.test(words) ? 'claude' : 'user',
+        by: BY_CLAUDE.test(words) || (/\bclaude\b/i.test(words) && !/\b(?:federico|utente|user)\b/i.test(words)) ? 'claude' : 'user',
         date: dates[dates.length - 1], stage: byName.get(stage), topic: topic || (byName.has(stage) ? '' : stage), about,
         facts: born ? `Cambia una decisione della tappa «${born[1]}»` : undefined,
       });

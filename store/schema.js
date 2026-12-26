@@ -204,7 +204,7 @@ const FILL = {
     check: ['checks: what you verified, and how it went'],
     report: ['outcome', 'changes'],
   },
-  close: ['outcome', 'topics.text: how each one ended'],
+  close: ['topics.text: how each one ended'],
 };
 
 // ---------------------------------------------------------------- the build plan: plan.json and technical-plan.json of a stage
@@ -304,6 +304,7 @@ const decision = {
   topic: line('the topic it belongs to, in a few plain words'),
   changes: many({
     stage: ref('stage', 'where it changed'),
+    topic: line('the topic of that stage'),
     date: date('when'),
     by: one(DECIDERS, 'who changed it'),
     before: text('the choice before this change', need),
@@ -312,6 +313,7 @@ const decision = {
     before_why: text('why it had been chosen'),
     before_words: text('how it was told in plain words'),
     before_rejected: many({ what: line('the option', need), why: text('why not') }, 'what had been left out then'),
+    before_hard: bool('it was hard to change then'),
     why: text('why it changed'),
   }, 'every time the choice changed, oldest first', auto),
   depends_on: list(ref('decision', 'a decision'), 'decisions it rests on'),
@@ -430,7 +432,7 @@ const document = {
 
 const review = {
   v: { type: 'any', words: '1', auto: true },
-  round: { type: 'any', words: 'which round this is: 1, 2 or 3', auto: true },
+  round: { type: 'any', words: 'which round this is; three at most for the same work', auto: true },
   foundAt: time('when', auto),
   commit: line('the git commit that was reviewed', auto),
   tools: list(line('a tool'), 'every tool that ran', need),

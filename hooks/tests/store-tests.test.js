@@ -85,12 +85,54 @@ test('the test phase is not left while a letter with tests has no counts', () =>
   save(home, 'tests', count('A'));
   // the panel writes them too, and the session of a part in a file of its own
   write(at(dir, 'stages/02-the-site/tests--server.json'), JSON.stringify({ v: 1, groups: { 'B. The books': { passed: 1, total: 2, failed: ['reads'], source: 'seen', at: '2026-01-05T10:00:00Z' } } }));
-  assert.match(move(home, { to: 'review' }).text, /Look first: tests that fail in B\./);
+  assert.match(refused(() => move(home, { to: 'review' })), /tests that fail in B \(1\/2: reads\)[^]*ok: true/);
+  assert.match(move(home, { to: 'review', ok: true }).text, /Look first: tests that fail in B\./, 'the user may go on with them');
+});
+
+/** Every letter green, in the review phase. */
+function reviewing() {
+  const s = testing();
+  save(s.home, 'tests', [count('A'), count('B')]);
+  move(s.home, { to: 'review' });
+  return { ...s, review: (findings, more) => save(s.home, 'review', { stage: 'site', tools: ['one'], findings, ...more }) };
+}
+const FOUND = { id: 'f1', letter: 'A', tool: 'one', severity: 'low', text: 'it breaks', status: 'sent' };
+
+test('the review is not left before it is written, nor with a problem half fixed, nor with a serious one', () => {
+  const { home, review } = reviewing();
+  assert.match(refused(() => move(home, { to: 'first_use' })), /no review of «The site»[^]*also when it finds nothing/);
+  review([FOUND]);
+  assert.match(refused(() => move(home, { to: 'first_use' })), /still being fixed: f1/);
+  review([{ id: 'f1', status: 'open', severity: 'high' }]);
+  assert.match(refused(() => move(home, { to: 'first_use' })), /serious problems not fixed: f1[^]*ok: true/);
+  move(home, { to: 'first_use', ok: true });
+});
+
+test('a new round says first what became of the problems being fixed', () => {
+  const { review, load } = reviewing();
+  review([FOUND]);
+  assert.match(refused(() => review([], { new_round: true })), /still being fixed: f1/);
+  review([{ id: 'f1', status: 'fixed', fix: 'a check' }]);
+  review([], { new_round: true });
+  assert.equal(load().reviews.site.round, 2);
+});
+
+test('the first use is not left with nothing tried, unless it is skipped with a reason', () => {
+  const inUse = () => { const s = reviewing(); s.review([]); move(s.home, { to: 'first_use' }); return s.home; };
+  const home = inUse();
+  assert.match(refused(() => move(home, { to: 'integrate' })), /nothing tried is written[^]*checks/);
+  save(home, 'stage', { id: 'site', checks: [{ what: 'the list opens', how: 'opened it', outcome: 'ok' }] });
+  move(home, { to: 'integrate' });
+  const other = reviewing();
+  other.review([]);
+  move(other.home, { to: 'integrate', skip: { id: 'first_use', reason: 'only documents' } });
+  assert.match(refused(() => move(inUse(), { to: 'review' })), /can go back only to "build"[^]*a new letter of its plan/);
 });
 
 test('a letter with a reason needs no counts', () => {
   const { home } = testing(PLAN.replace('- Test (node --test b.test.js): a book is read', '- No tests: looked at'));
   save(home, 'tests', count('A'));
+  assert.match(refused(() => save(home, 'tests', count('B'))), /B has no tests: looked at/);
   move(home, { to: 'review' });
 });
 

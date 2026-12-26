@@ -234,3 +234,11 @@ test('the folders the conversion empties go; one that holds something else stays
   assert.deepEqual(['plans', 'reports', 'decisions', 'maps'].filter((f) => fs.existsSync(at(dir, f))), ['maps']);
   assert.deepEqual(fs.readdirSync(at(dir, 'maps')), ['two.html']);
 });
+
+test('a decision taken by Claude and waiting for the user\'s word is Claude\'s, not the user\'s', () => {
+  const { dir } = makeOld();
+  write(at(dir, 'decisions.md'), '# Decisions\n\n## The site\n### Words\n- **A list of 700 words** — short ones; decided by Claude, the user has to confirm it; 2026-01-09\n- **The list in a file** — easy to change; the user asked Claude for it; 2026-01-09\n');
+  const { decisions } = convert(dir).decisions;
+  const by = (id) => decisions.find((d) => d.id === id).by;
+  assert.deepEqual([by('a-list-of-700-words'), by('the-list-in-a-file')], ['claude', 'user']);
+});

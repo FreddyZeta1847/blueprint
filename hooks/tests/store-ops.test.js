@@ -7,6 +7,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
+const { spawnSync } = require('child_process');
 const { makeProject, cleanup, write } = require('./helpers');
 const { ANSWERS, makeStore, saveNew, refused, at, AREA, DECISION, PLAN, TECHNICAL } = require('./store.helpers');
 const { save, move, tick, homeOf, childDir } = require('../../store/ops');
@@ -340,6 +341,14 @@ test('a topic of a closed discussion is opened again with the user\'s yes, and i
   const { plan, stages } = load();
   assert.equal(plan.stages[0].status, 'in_progress');
   assert.deepEqual(stages.rules.topics.map((t) => Boolean(t.done)), [false, true]);
+});
+
+test('«open» with no stage opens the next one of the plan, and what is given for a stage may leave it out', () => {
+  const { home, dir, load } = makeStore();
+  assert.match(move(home, { to: 'open' }).text, /^rules «The rules»: opened/);
+  assert.deepEqual(load().plan.stages.map((s) => s.status), ['in_progress', 'todo', 'todo', 'todo']);
+  const said = spawnSync(process.execPath, [path.join(__dirname, '..', '..', 'store', 'cli.js'), 'save', 'plan', 'site'], { cwd: dir, input: JSON.stringify({ letters: [{ id: 'A', title: 'One' }] }), encoding: 'utf8' });
+  assert.match(said.stdout, /the plan of site: 1 letter/, said.stderr);
 });
 
 test('with two stages in progress the tools ask which one', () => {

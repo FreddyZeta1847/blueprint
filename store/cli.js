@@ -197,7 +197,8 @@ function fromArgs(argv) {
   if (rest[0] === 'plan' && flags.remove) return answer('save', { kind: 'plan', ok: flags.ok, data: { stage: rest[1], remove: String(flags.remove).split(/[\s,]+/) } }, cwd);
   const text = stdin();
   const isPlanText = rest[0] === 'plan' && !text.trimStart().startsWith('{');
-  return answer('save', { kind: rest[0], ...flags, data: isPlanText ? { stage: rest[1], text } : parse(text, 'What was given') }, cwd);
+  const data = isPlanText ? { text } : parse(text, 'What was given');
+  return answer('save', { kind: rest[0], ...flags, data: rest[0] === 'plan' && rest[1] ? { stage: rest[1], ...data } : data }, cwd);
 }
 
 function main() {

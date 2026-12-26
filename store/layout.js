@@ -79,18 +79,19 @@ function wholePlan(plain, technical) {
 
 // ---------------------------------------------------------------- the decisions of each stage
 
-const FIXED = ['id', 'title', 'question', 'about', 'topic'];
-const PAST = { before: 'choice', before_why: 'why', before_words: 'words', before_rejected: 'rejected', before_by: 'by', before_date: 'date' };
+const FIXED = ['id', 'title', 'question', 'about'];
+const PAST = { before: 'choice', before_why: 'why', before_words: 'words', before_rejected: 'rejected', before_by: 'by', before_date: 'date', before_hard: 'hard' };
 
 /** Every value a decision had, oldest first, each with the stage that gave it. */
 function versionsOf(d) {
   const changes = d.changes || [];
+  const topicAt = (i) => { const topic = (i && changes[i - 1].topic) || d.topic; return topic ? { topic } : {}; };
   const old = changes.map((c, i) => ({
     stage: i ? changes[i - 1].stage : d.stage,
     // of what it said then only what was kept is written: never today's words as if they were those
-    says: { ...pick(d, FIXED), ...Object.fromEntries(Object.entries(PAST).filter(([k]) => !isEmpty(c[k])).map(([k, name]) => [name, c[k]])) },
+    says: { ...pick(d, FIXED), ...topicAt(i), ...Object.fromEntries(Object.entries(PAST).filter(([k]) => !isEmpty(c[k])).map(([k, name]) => [name, c[k]])) },
   }));
-  return [...old, { stage: changes.length ? changes[changes.length - 1].stage : d.stage, says: without(d, ['stage', 'type', 'changes', 'retired']) }];
+  return [...old, { stage: changes.length ? changes[changes.length - 1].stage : d.stage, says: { ...without(d, ['stage', 'type', 'changes', 'retired']), ...topicAt(changes.length) } }];
 }
 
 /** What each stage did to one decision: the last value it gave it, and what was there before. */

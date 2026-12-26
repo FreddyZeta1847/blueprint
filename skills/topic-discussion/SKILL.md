@@ -201,7 +201,7 @@ When a later discussion, a build or a delivery needs something from what is alre
 - **Addition** — new decisions that contradict nothing ("add a queue", "add a field to the request"). Light:
   saved straight away and told in the recap; one that is hard to change still needs the user's clear choice.
 - **Revision** — an existing decision changes. A real discussion of that point, with its specialists,
-  decided by whoever owns the area. `save change` on the **same id**: the new choice, `because`, the words that
+  decided by whoever owns the area. `save change` on the **same id**: the new choice, `because`, the `topic` of today, the words that
   change with it. Then tell the user, in plain words, what it was and what it is, and what rests on it. A
   **correction** forced by an implementation (the chosen library cannot do what we need) is a revision too.
 - If it is unclear which of the two it is, ask as a multiple-choice question.

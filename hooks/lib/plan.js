@@ -173,7 +173,7 @@ function checkMove(who, oldPhase, newPhase, loop, skipped, deny) {
   if (to < from) {
     const back = loop.phases[from].back_to;
     if (back !== newPhase) {
-      deny.push(`rule 3: ${who}: "${oldPhase}" can go back ${back ? `only to "${back}"` : 'to no phase'}, not to "${newPhase}". Do the correction in the phase it is in; what is new work goes in a new stage.`);
+      deny.push(`rule 3: ${who}: "${oldPhase}" can go back ${back ? `only to "${back}"` : 'to no phase'}, not to "${newPhase}". Do the correction in the phase it is in; bigger work on what was agreed is a new letter of its plan; what was not agreed, a new stage.`);
     }
     return;
   }

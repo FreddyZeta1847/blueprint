@@ -9,5 +9,5 @@ is not installed, a separate agent looks for that.
   goes wrong, and when.
 - Fix them **at once, without asking**; each becomes `fixed`, with `fix`. Then the tests, and the review again:
   `new_round: true` with the `tools` that ran, also when it finds nothing: that ends it.
-- **Three rounds at most**. In the third a **high** finding stays `open`: stop and call the user. The
+- **Three rounds at most** for the same work. In the third a **high** finding stays `open`: stop and call the user. The
   others are fixed, the tests run again and the stage goes on. At the handover say what it found.

@@ -123,13 +123,15 @@ const decisionLine = (d) => `${d.id} · ${d.type || 'type?'}/${d.about || '?'}${
 /** For the recap of a topic: what was chosen, by whom, why, and the closest option left out. */
 const decisionRecap = (d) => [decisionLine(d), `  chosen by ${d.by}: ${d.choice}`, d.why && `  why: ${d.why}`, d.rejected && d.rejected[0] && `  left out: ${d.rejected[0].what}${d.rejected[0].why ? ` — ${d.rejected[0].why}` : ''}`].filter(Boolean).join('\n');
 
+const countOf = (all) => { const gone = all.filter((d) => d.retired).length; return `${all.length - gone} decisions${gone ? `, ${gone} retired` : ''}`; };
+
 function readDecisions(data, f) {
   const words = low(f.text).split(/\s+/).filter(Boolean);
   // a topic has a name and a title, and a decision may have been saved with either
   const named = Object.values(data.stages).flatMap((s) => s.topics || []).filter((t) => f.topic && [t.name, t.title].some((n) => low(n) === low(f.topic)));
   const topics = [f.topic, ...named.flatMap((t) => [t.name, t.title])].filter(Boolean).map(low);
   const found = data.decisions.decisions.filter((d) => (!f.stage || d.stage === f.stage || (d.changes || []).some((c) => c.stage === f.stage))
-    && (!f.topic || topics.includes(low(d.topic))) && (!f.type || d.type === f.type) && (!f.about || d.about === f.about || (d.affects || []).includes(f.about))
+    && (!f.topic || [d, ...(d.changes || [])].some((x) => topics.includes(low(x.topic)))) && (!f.type || d.type === f.type) && (!f.about || d.about === f.about || (d.affects || []).includes(f.about))
     && (!f.by || d.by === f.by) && (f.hard === undefined || Boolean(d.hard) === f.hard) && (f.important === undefined || Boolean(d.important) === f.important)
     && words.every((w) => low(JSON.stringify(d)).includes(w)));
   if (!found.length) return 'No decision matches.';
@@ -138,8 +140,8 @@ function readDecisions(data, f) {
   if (f.topic && found.length <= 10) return found.map(decisionRecap).join('\n');
   if (isFiltered || found.length <= 15) return found.map(decisionLine).join('\n');
   const groups = new Map();
-  for (const d of found) { const k = `${d.type || 'no type'} / ${d.about || '?'}`; groups.set(k, (groups.get(k) || 0) + 1); }
-  return [`${found.length} decisions. Narrow them with stage, type, about, by, hard, important or text.`, ...[...groups].sort().map(([k, n]) => `${k}: ${n}`)].join('\n');
+  for (const d of found.filter((x) => !x.retired)) { const k = `${d.type || 'no type'} / ${d.about || '?'}`; groups.set(k, (groups.get(k) || 0) + 1); }
+  return [`${countOf(found)}. Narrow them with stage, type, about, by, hard, important or text.`, ...[...groups].sort().map(([k, n]) => `${k}: ${n}`)].join('\n');
 }
 
 function readDecision(data, { id }) {
@@ -255,7 +257,7 @@ function read(home, input = {}) {
     plan: () => readPlan(data, input, langOf(data)),
     decisions: () => readDecisions(data, input),
     decision: () => readDecision(data, input),
-    areas: () => data.decisions.areas.map((a) => `${a.id} — ${a.name}: ${a.words || ''} (${data.decisions.decisions.filter((d) => d.about === a.id).length} decisions)`).join('\n') || 'No area yet.',
+    areas: () => data.decisions.areas.map((a) => `${a.id} — ${a.name}: ${a.words || ''} (${countOf(data.decisions.decisions.filter((d) => d.about === a.id))})`).join('\n') || 'No area yet.',
     area: () => readPlace(data, 'area', data.decisions.areas, id),
     element: () => readPlace(data, 'element', data.architecture.elements, id),
     contract: () => readPlace(data, 'contract', data.contracts.contracts, id),

@@ -360,14 +360,14 @@ function saveDecision(data, input, opts) {
 
 /** Another answer to the same question: the decision keeps its name, and what it was before. */
 function saveChange(data, input, opts) {
-  const { because, stage: here, ...given } = input; // «stage», here, is where it changes
+  const { because, stage: here, topic, ...given } = input; // «stage» and «topic», here, are where it changes
   const old = decisionOf(data, given.id) || refuse(`There is no decision «${given.id}» to change. They are in: read decisions. If it is a new one: save, kind "decision".`);
   if (isEmpty(given.choice) || same(old.choice, given.choice)) refuse(`Not saved: say the new "choice" of «${old.id}» (now it is «${old.choice}»). To correct its words and not what it chose: save, kind "decision".`);
   if (!because) refuse(`Not saved: the choice of «${old.id}» changes. Say why in "because"; the old one is kept by itself.`);
   const stage = here ? needStage(data, here).id : (theOne(data) || {}).id;
   const whole = wholeDecision(data, old, given, opts);
   checkWho(old, given, 'changes its choice');
-  whole.changes = [...(old.changes || []), { ...(stage && { stage }), date: today(), by: whole.by, ...asItWas(old, whole), why: because }];
+  whole.changes = [...(old.changes || []), { ...(stage && { stage }), ...(topic && { topic }), date: given.date || today(), by: whole.by, ...asItWas(old, whole), why: because }];
   whole.date = given.date || today();
   delete whole.retired;
   const kept = ['short', 'more', 'why', 'rejected'].filter((f) => !(f in given) && !isEmpty(old[f]));
@@ -378,7 +378,7 @@ function saveChange(data, input, opts) {
 /** Everything the old choice came with, also what stays the same: later nobody could tell. */
 function asItWas(old, whole) {
   const words = [!same(old.title, whole.title) && `«${old.title}».`, old.short, old.more].filter(Boolean).join(' ');
-  const all = { before: old.choice, before_by: old.by, before_date: old.date, before_why: old.why, before_words: words, before_rejected: old.rejected };
+  const all = { before: old.choice, before_by: old.by, before_date: old.date, before_why: old.why, before_words: words, before_rejected: old.rejected, before_hard: old.hard };
   return Object.fromEntries(Object.entries(all).filter(([, v]) => !isEmpty(v)));
 }
 
@@ -387,7 +387,7 @@ function retireDecision(data, old, given, why) {
   checkWho(old, given, 'says it no longer holds');
   const stage = inStage(data, given);
   old.retired = { ...(stage && { stage }), date: today(), why };
-  return { text: `Retired: ${given.id}. It stays in the history of its stage.`, log: [{ what: 'retired', id: old.id, choice: old.choice, why, by: given.by || old.by, hard: old.hard }] };
+  return { text: `Retired: ${given.id}${stage ? `, in ${stage}` : ''}. It is kept, with why.${stage ? '' : ' To have it in the folder of a stage too, say its "stage".'}`, log: [{ what: 'retired', id: old.id, choice: old.choice, why, by: given.by || old.by, hard: old.hard }] };
 }
 
 /** The decision with what is given put in it, once it is sure that it may be. */
@@ -534,11 +534,15 @@ function saveNote(data, input) {
 }
 
 /** A round of the review, or what became of its findings. */
+const SAY_FIXED = 'Say first what became of each (save review): "fixed", with "fix", or "open" if it stays.';
+
 function saveReview(data, input, { dir }) {
   const { stage, new_round: isNew, ...given } = input;
   needStage(data, stage);
   const old = data.reviews[stage];
   const starts = !old || isNew;
+  const halfway = (old && isNew ? old.findings : []).filter((f) => f.status === 'sent').map((f) => f.id);
+  if (halfway.length) refuse(`Not saved: still being fixed: ${quoted(halfway)}. ${SAY_FIXED} Then the new round.`);
   checkFindings(data.plans[stage], given.findings, starts ? [] : old.findings);
   let whole;
   if (starts) {
@@ -567,6 +571,8 @@ function saveTests(data, input) {
   const letters = ((data.plans[stage] || {}).letters || []).map((l) => l.id);
   check('tests', KIND.tests, input, input, true);
   if (letter !== ALL && !letters.includes(letter)) refuse(`Not saved: the plan of ${stage} has no letter «${letter}». It has: ${quoted(letters, 60)}; or "${ALL}", for the command that runs everything.`);
+  const { no_tests: none } = ((data.plans[stage] || {}).letters || []).find((l) => l.id === letter) || {};
+  if (none) refuse(`Not saved: ${letter} has no tests: ${none}. If it has them now, give it its command first (save plan).`);
   if (!total || passed > total) refuse('Not saved: "total" is how many tests ran, at least one, and "passed" how many of them passed.');
   const name = `${stage}--main`;
   data.checks[name] = { v: 1, groups: { ...(data.checks[name] || {}).groups, [letter]: { passed, total, failed, source: 'told', at: now() } } };
@@ -813,13 +819,16 @@ function checkBuilt(data, short, more, home) {
 }
 
 /** Building needs sub-tasks to tick, and what comes after it needs them ticked. */
-function checkBuild(data, short, more, to, home) {
+function checkBuild(data, short, more, to, { home, ok }) {
   const order = phasesOf(short.type).map((p) => p.id);
   const [from, at, build] = [short.phase, to, 'build'].map((p) => order.indexOf(p));
   if (from <= build && at >= build && !stepsOf(data.plans[short.id]).length) refuse(`Not moved: ${named(short)} has no sub-tasks to build yet. Save its plan first (save plan).`);
   if (from <= build && at >= build) checkLetters(data.plans[short.id]);
   if (at > build) checkBuilt(data, short, more, home);
-  if (from <= order.indexOf('test') && at > order.indexOf('test')) checkTested(data, short);
+  const leaves = (phase) => from <= order.indexOf(phase) && at > order.indexOf(phase);
+  if (leaves('test')) checkTested(data, short, ok);
+  if (leaves('review')) checkReviewed(data, short, ok);
+  if (leaves('first_use') && !(more.checks || []).length && !(more.skipped || []).some((s) => s.id === 'first_use')) refuse(`Not moved: nothing tried is written of ${named(short)}. Use it as a person would, then save in its "checks" what you tried and how it went; with nothing to use, skip: {id: "first_use", reason}.`);
 }
 
 function checkLetters(plan) {
@@ -828,9 +837,23 @@ function checkLetters(plan) {
 }
 
 /** Each letter that has tests says how they went, before anybody reviews it. */
-function checkTested(data, short) {
-  const left = uncounted(data.plans[short.id] || { letters: [] }, countsOf(data, short.id));
+function checkTested(data, short, ok) {
+  const counts = countsOf(data, short.id);
+  const left = uncounted(data.plans[short.id] || { letters: [] }, counts);
   if (left.length) refuse([`Not moved: ${named(short)} has letters whose tests were not run, or not counted:`, ...left.map((l) => `- ${l.id}: ${runsOf(l).join(' · ')}`), 'Run each command as it is written. If the counts are not taken by themselves: save tests {letter, passed, total, failed}.']);
+  const failing = red(counts).map((l) => `${l} (${counts[l].passed}/${counts[l].total}${(counts[l].failed || []).length ? `: ${counts[l].failed.slice(0, 3).join(', ')}` : ''})`);
+  if (failing.length && !ok) refuse(`Not moved: tests that fail in ${quoted(failing)}. Fix them and run them again. ${ONLY_IF_AGREED}`);
+}
+const ONLY_IF_AGREED = 'To go on as it is the user has to agree, knowing it: then ok: true.';
+
+/** The review is over when it is written, nothing is half fixed, and the user knows of what is serious. */
+function checkReviewed(data, short, ok) {
+  const { findings } = data.reviews[short.id] || refuse(`Not moved: there is no review of ${named(short)}. Run it, then write it (save review), also when it finds nothing: findings: [].`);
+  const ids = (is) => findings.filter(is).map((f) => f.id);
+  const halfway = ids((f) => f.status === 'sent');
+  if (halfway.length) refuse(`Not moved: still being fixed: ${quoted(halfway)}. ${SAY_FIXED}`);
+  const serious = ids((f) => f.severity === 'high' && f.status === 'open');
+  if (serious.length && !ok) refuse(`Not moved: serious problems not fixed: ${quoted(serious)}. ${ONLY_IF_AGREED}`);
 }
 
 function move(home, input) {
@@ -839,7 +862,8 @@ function move(home, input) {
   let at = '';
   let opens = false;
   const { data } = change(home, (all) => {
-    const short = id ? needStage(all, id) : theOne(all) || refuse('Say which stage.');
+    const next = to === 'open' && all.plan ? all.plan.stages.find((s) => s.status === 'todo') : null;
+    const short = id ? needStage(all, id) : theOne(all) || next || refuse('Say which stage.');
     const more = (all.stages[short.id] = all.stages[short.id] || {});
     at = short.id;
     if (!to) refuse('Say where: open, a phase, done, or postponed.');
@@ -850,7 +874,7 @@ function move(home, input) {
       return [{ plan: true }];
     }
     if (to === 'done' && !topic) {
-      if (short.type === 'implementation') { checkBuilt(all, short, more, home); if (['build', 'test'].includes(short.phase)) checkTested(all, short); }
+      if (short.type === 'implementation') { checkBuilt(all, short, more, home); if (['build', 'test'].includes(short.phase)) checkTested(all, short, ok); }
       closeStage(all, short, more, outcome);
     } else {
       opens = short.status !== 'in_progress';
@@ -859,7 +883,7 @@ function move(home, input) {
         if (isTopical(short.type)) moveTopic(all, short, more, topic, to, outcome);
         else {
           if (!phasesOf(short.type).some((p) => p.id === to)) refuse(`«${to}» is no phase of ${short.type}: ${phasesOf(short.type).map((p) => p.id).join(', ')}.`);
-          if (short.type === 'implementation') checkBuild(all, short, more, to, home);
+          if (short.type === 'implementation') checkBuild(all, short, more, to, { home, ok });
           short.phase = to;
           stamp(more, to);
         }

@@ -42,17 +42,20 @@ decisions whole, some at a time (`read decision a,b,c`; their ids: `read decisio
    order (the choice only with words it had); after, a new word is a change like any other.
    One entry with many decisions in it: the first keeps the id, each other one is new, with the `stage`, `date`
    and `by` it had.
-4. **Two that answer the same question**: show both to the user, in plain words, and ask which one holds. That one
-   says what it was before (`save change`); the other goes (`save decision {id, retire: "why"}`). Only a sentence of
+4. **Two that answer the same question**: show both to the user, in plain words, and ask which one holds. The
+   **older** keeps its id. The newer one holds → `save change` on the older: the newer's choice and words, `because`, and the
+   newer's `stage` and `date`. Then the newer goes: `save decision {id, retire: "it is in «…» now", stage}`. Only a sentence of
    one is out of date → correct that sentence, with their yes.
-5. An area made by the conversion only to hold them («Decisions of the project») goes when it is empty:
+5. **What is no decision**: a fact worth keeping → the `facts` of the decision it goes with, or a `document`; a reminder or a measure of that day
+   → `retire`, saying what it was.
+6. An area made by the conversion only to hold them («Decisions of the project») goes when it is empty:
    `save area {id, remove: true}`.
 
 ## 4. Fill what is missing
 
 `read missing`, until it says that nothing is. A sentence for people, a goal, an outcome: write them from what
 the data already says. A stage still being built needs a test command of its own for each letter, or the
-reason it has none, before it leaves `build`. What only the user knows is asked at the end, all together; never invent it.
+reason it has none, before it enters `build`. What only the user knows is asked at the end, all together; never invent it.
 
 ## 5. Show it
 

@@ -42,7 +42,7 @@ Seven columns, one a day, with the free places of each class.
 - **`Test (…)`** holds the command that runs **only** that letter's tests, or the name of their file when
   one command runs all of them and prints them file by file: the panel counts by it (`formats/checks.md`).
   Two letters never share one, and a command that runs everything goes on top, in `- All tests (…)`. A letter that
-  cannot be tested says why: `- No tests: …`. Without one of the two the stage does not leave `build`.
+  cannot be tested says why: `- No tests: …`. Without one of the two the stage does not enter `build`.
 - **`Done when`** lines are concrete checks Claude can do by using the work («the light goes on when the
   bell rings»), chosen for the kind of project: its checklist in the first use. What can be tested
   automatically goes in `Test`; taste is the user's, at the end.
@@ -62,4 +62,4 @@ with `part: "technical"`.
 - `tick` each sub-task as it is finished: no stage leaves `build` with one open.
 - To change a piece, save only that piece (`{"stage": …, "letters": [{"id": "A", "tasks": […]}]}`) or its
   text; to take one out, `remove: ["A1.2"]`. Work found on the way is a new sub-task, before it is done.
-- A correction that is not small is the next letter.
+- A correction that is not small is the next letter; its title begins with `Correction:` (or `Correzione:`).
