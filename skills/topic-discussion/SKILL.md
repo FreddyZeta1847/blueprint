@@ -135,7 +135,8 @@ the recap (§7) is the one check.
   does is one decision, what it is made of another, tied with `depends_on`.
 - **Does it belong to an area, an element or a contract that is not there yet?** Save that first. If it
   changes the plan (a new part to build), propose it as re-planning (`blueprint:create-plan` §6).
-- **Does it touch something already decided?** `read decision` it: an addition or a revision (below).
+- **Does it answer again something already decided?** You got the list of what was decided when the stage opened (gone
+  after a compaction: `read decisions`). Compare by meaning, not by words: an addition or a revision (below).
 
 ### 6. Save, read the answer, *then* speak
 
@@ -145,7 +146,7 @@ Never show the recap before the decisions are saved. In the user's language, all
 { "kind": "decision", "data": [
   { "id": "db-engine", "type": "architecture", "about": "database",
     "question": "Which database engine does the system use?",
-    "title": "One archive for everything",
+    "title": "Database",
     "short": "Orders and customers live in the same database, on the server.",
     "more": "The site and the app always see the same data. It costs a little every month.",
     "important": true, "hard": true, "by": "user",
@@ -156,7 +157,7 @@ Never show the recap before the decisions are saved. In the user's language, all
     "topic": "Database", "depends_on": ["cloud-provider"] } ] }
 ```
 
-- **Title:** what it is about, at most 40 characters; the only name the user sees.
+- **Title:** what it is about, never the answer, at most 40 characters: it has to stay right when the choice changes.
 - **In short:** what was decided, one sentence, at most 140 characters.
 - **More:** how it works in practice and what it costs. All three for someone who did not follow the work.
 - **Important:** only when it changes what the user sees or does, or others rest on it; at most three per stage.
@@ -200,9 +201,9 @@ When a later discussion, a build or a delivery needs something from what is alre
 - **Addition** — new decisions that contradict nothing ("add a queue", "add a field to the request"). Light:
   saved straight away and told in the recap; one that is hard to change still needs the user's clear choice.
 - **Revision** — an existing decision changes. A real discussion of that point, with its specialists,
-  decided by whoever owns the area. Save the **same id** with the new choice, its words and `because`; then
-  tell the user, in plain words, what `affects` it or depends on it. A **correction** forced by an
-  implementation (the chosen library cannot do what we need) is a revision too.
+  decided by whoever owns the area. `save change` on the **same id**: the new choice, `because`, the words that
+  change with it. Then tell the user, in plain words, what it was and what it is, and what rests on it. A
+  **correction** forced by an implementation (the chosen library cannot do what we need) is a revision too.
 - If it is unclear which of the two it is, ask as a multiple-choice question.
 - If the change is not part of the current plan, propose it as new topics first (re-planning).
 

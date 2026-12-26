@@ -1,6 +1,6 @@
 # The plan of a building stage (docs-management §1)
 
-One plan, `blueprint/plans/<stage id>.json`, with four levels: **letter** (a group of tasks with alike
+One plan, in the stage's folder (`plan.json` the plain side, `technical-plan.json` the other), with four levels: **letter** (a group of tasks with alike
 tests) → **task** → **sub-task**, and the **session** that builds each letter. It is written as text with
 `save plan` (`stage`, `text`), in two steps, and read back in pieces with `read plan`.
 
@@ -13,6 +13,7 @@ same text again with tasks and sub-tasks.
 # The members' app and the admin area
 
 Members book from the phone; the staff sees who comes.
+- All tests (npm test)
 
 ## Members' app
 ### A. Calendar and booking
@@ -28,6 +29,7 @@ Seven columns, one a day, with the free places of each class.
 
 ## Main
 ### C. Putting the parts together
+- No tests: it only merges the two parts, and the tests of A and B say whether it went well.
 ```
 
 - **Names**: a letter is unique in the whole plan, across sessions; a task is named after its letter
@@ -39,13 +41,15 @@ Seven columns, one a day, with the free places of each class.
   the stage's `parts`**, plus `## Main` for the letters of the main session. One session → no `## `.
 - **`Test (…)`** holds the command that runs **only** that letter's tests, or the name of their file when
   one command runs all of them and prints them file by file: the panel counts by it (`formats/checks.md`).
+  Two letters never share one, and a command that runs everything goes on top, in `- All tests (…)`. A letter that
+  cannot be tested says why: `- No tests: …`. Without one of the two the stage does not leave `build`.
 - **`Done when`** lines are concrete checks Claude can do by using the work («the light goes on when the
   bell rings»), chosen for the kind of project: its checklist in the first use. What can be tested
   automatically goes in `Test`; taste is the user's, at the end.
 - **Only the build**, up to the merge of the parts: test, review, first use and the pull request are phases, never
   letters.
 
-In the user's language `Finita quando` and `## Madre` are read too; `Test (…)` stays as it is.
+In the user's language `Finita quando`, `## Madre`, `Tutti i test (…)` and `Senza test: …` are read too; `Test (…)` stays as it is.
 
 ## How each task is done
 

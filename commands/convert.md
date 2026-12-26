@@ -34,13 +34,16 @@ decisions a piece at a time (`read decisions`, with `stage`), then, in this orde
 1. **What the project is made of**: groups, elements (with their files), contracts, the paths that matter.
    Look at the code too, not only at the decisions.
 2. **The areas**, with the names the user would use: 5–12.
-3. **Each decision** gets `type` and `about`: `save decision` with a list, 20–30 at a time. Nothing else of it
-   changes: not the choice, not who took it, not when.
+3. **Each decision** gets `type` and `about`: `save decision` with a list, 20–30 at a time. The choice, who took it
+   and when stay as they are. A title that tells the answer («Everything in SQL») becomes the subject («Database»).
+4. **Two that answer the same question**: show both to the user, in plain words, and ask which one holds; that one
+   stays, with the other as what it was before (`save change`), the other goes with `retire`.
 
 ## 4. Fill what is missing
 
 `read missing`, until it says that nothing is. A sentence for people, a goal, an outcome: write them from what
-the data already says. What only the user knows is asked at the end, all together; never invent it.
+the data already says. A stage still being built needs a test command of its own for each letter, or the
+reason it has none, before it leaves `build`. What only the user knows is asked at the end, all together; never invent it.
 
 ## 5. Show it
 

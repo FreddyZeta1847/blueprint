@@ -5,7 +5,7 @@ planning skill is installed: the panel reads its names. One plan, in this order:
 
 1. **Skeleton**: the letters only (plain words, `Test (…)`, `Done when`, the session that builds each),
    `save plan`. Show it, say how many sessions in parallel there will be if any, and wait for the OK:
-   the one approval of this phase. When the look matters and no design was approved, show real mockups
+   the one approval of this phase. Each letter has a test command of its own, or why it has none. When the look matters and no design was approved, show real mockups
    with it.
 2. **How it is done**: the technical text on the same letters (tasks `A1`, `B1`…). A task that touches files of two
    sessions means the letters are grouped wrong: fix it now.

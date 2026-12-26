@@ -384,9 +384,10 @@ test('the examples of the skills are saved by the tools just as they are written
 
 test('every kind the skills save is one the tools know, and every file has its line in the table', () => {
   const all = [...['create-plan', 'topic-discussion', 'get-context', 'using-blueprint', 'discovery', 'implementation-planning', 'docs-management'].map(readAll), read('commands/convert.md')].join(' ');
-  for (const [, kind] of all.matchAll(/`save ([a-z]+)[` ]/g)) assert.ok(kind in KIND || ['stages', 'plan', 'note', 'context', 'architecture', 'review'].includes(kind), `save ${kind}`);
+  for (const [, kind] of all.matchAll(/`save ([a-z]+)[` ]/g)) assert.ok(kind in KIND || ['stages', 'plan', 'note', 'context', 'architecture', 'review', 'change'].includes(kind), `save ${kind}`);
   const table = read('skills/docs-management/SKILL.md');
-  for (const file of Object.keys(FILES)) assert.ok(table.includes(file.replace('*.json', '')), file);
+  // a stage's files go by their name, under the line of its folder
+  for (const file of Object.keys(FILES)) assert.ok(table.includes(file.replace('stages/*/', '')) || /^stages\/\*\/(?:behaviour|architecture|contracts)\.json$/.test(file), file);
 });
 
 test('the panel is tried with the real loops', () => {

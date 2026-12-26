@@ -89,7 +89,7 @@ The phases run in order, with the tools at hand. A discussion runs its topics th
 - **every stage writes the choices it settles** (a quick task's parameters, the direction a
   delivery's feedback converges on) as decisions: a choice that lives only in the chat is lost;
 - if the work shows that a decision is wrong, stop and tell the user (a two-way one of yours: correct
-  it and say so in one line). The same decision is saved again with `because`: it keeps the stage that
+  it and say so in one line). `save change` on the same decision: it keeps the stage that
   first took it, and this one as where it changed. If later stages change too, propose the re-planning (§6);
 - anything the user must judge by looking (a mockup, a page, a design) is shown as **real images**
   or a running page, never only described in words; the user's OK counts only on what they saw;

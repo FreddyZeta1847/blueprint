@@ -38,7 +38,8 @@ installed: the panel and the hooks read these names.
 
 List the files to create or change and what each is responsible for: files that change together stay
 together, one clear purpose each, following the patterns the code already has. Then:
-- a **letter** is work that touches the same files and has alike tests;
+- a **letter** is work that touches the same files and has tests of its own: a command no other letter has, so that
+  a red test says which piece is broken. No test possible → `- No tests: why`, and the first use checks it;
 - two letters are **independent** when they share no file and neither needs the other's result, only a
   contract (an API, a type, an event) already written;
 - when the stage has `parts`, each is a section `## <part>` of the plain text, named exactly like it, with
