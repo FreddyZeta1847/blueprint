@@ -13,6 +13,7 @@ import { readSessions } from './sessions-data'
 import { C, GLYPH, contextBarSvg, sized } from './marks'
 import { tr } from './text'
 import { activity } from './activity'
+import { cut } from './pieces'
 
 const MARK: Record<RowState, PhaseState> = { running: 'running', blocked: 'stopped', done: 'done', ended: 'skipped' }
 const WORD: Record<RowState, string> = { running: 'st_running', blocked: 'st_blocked', done: 'st_done', ended: 'st_ended' }
@@ -25,10 +26,6 @@ export function money(lang: Lang, value: number): string {
 export function duration(ms: number): string {
   const min = Math.max(Math.round(ms / 60_000), 0)
   return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}`
-}
-
-export function cut(text: string, max: number): string {
-  return text.length <= max ? text : `${text.slice(0, Math.max(max - 1, 1))}…`
 }
 
 function ContextCell(ctx: ViewCtx, key: string, percent: number) {

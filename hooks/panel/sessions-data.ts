@@ -52,7 +52,10 @@ let listCache: { main: string; at: number; agents: Promise<Agent[] | null> } | n
 const listed = new Set<string>()
 const lastGood = new Map<string, StatusFile>()
 
-export function currentParts(plan: PlanModel | null): string[] {
+/** The stage whose children are read: all a view needs of the plan here. */
+type Parallel = Pick<PlanModel, 'stages' | 'parallelIndex'> | null
+
+export function currentParts(plan: Parallel): string[] {
   return plan?.stages[plan.parallelIndex]?.independentParts ?? []
 }
 
@@ -139,7 +142,7 @@ export function toRow(file: StatusFile, list: Agent[] | null, now: number, main?
 }
 
 /** The rows of the current stage's children and of the other sessions with a status file. */
-export async function readSessions($: any, main: string, plan: PlanModel | null): Promise<Sessions> {
+export async function readSessions($: any, main: string, plan: Parallel): Promise<Sessions> {
   const parts = currentParts(plan)
   if (parts.length === 0) return { parts, kids: [], others: [] }
   const now: number = await $.clock.now()
@@ -152,7 +155,7 @@ export async function readSessions($: any, main: string, plan: PlanModel | null)
   return { parts, kids: rows.filter(r => wanted.has(r.worktree)), others: rows.filter(r => !wanted.has(r.worktree)) }
 }
 
-export async function sessionsSummary($: any, main: string, plan: PlanModel | null): Promise<SessionsSummary> {
+export async function sessionsSummary($: any, main: string, plan: Parallel): Promise<SessionsSummary> {
   const { kids } = await readSessions($, main, plan)
   return {
     kids: kids.length,

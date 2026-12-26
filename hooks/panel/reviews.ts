@@ -11,7 +11,7 @@ import type { Lang } from './types'
 import { tr } from './text'
 import { SAFE_ID } from './repo'
 
-export type Finding = { id: string; tool: string; severity: 'high' | 'medium' | 'low'; text: string; status: 'open' | 'sent' | 'fixed' }
+export type Finding = { id: string; tool: string; severity: 'high' | 'medium' | 'low'; text: string; /** what the fix does, in plain words */ fix?: string; status: 'open' | 'sent' | 'fixed' }
 /** A past round, as it ended (its findings fixed or still open). */
 export type PastRound = { round: number; foundAt?: string; tools?: string[]; findings: Finding[] }
 /**
@@ -55,7 +55,6 @@ export function stuck(r: Reviews): boolean {
   if (before.length < MAX_ROUNDS - 1) return r.round >= MAX_ROUNDS
   return before.every(h => h.findings.length > 0)
 }
-export const howMany = (lang: Lang, n: number) => (n === 1 ? tr(lang, 'reviewOne') : tr(lang, 'reviewMany', { n }))
 
 let sending = false
 

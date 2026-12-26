@@ -5,7 +5,7 @@
  * Button `enter:<worktree>` per child, Button `notify-switch`; a Box `ctx:<worktree>` wrapping the context-bar Svg (Svg takes no key).
  */
 import { expect, test } from 'claude-code/testing'
-import { engine, defaultFiles, MAIN, NOW, PANE, sessionsWorld } from './harness'
+import { engine, defaultFiles, MAIN, NOW, PANE, project, sessionsWorld } from './harness'
 
 const WT = `${MAIN}/.claude/worktrees/area-clienti`
 const KEYS = ['context', 'costUsd', 'lastTool', 'sessionId', 'since', 'startedAt', 'tool', 'turns', 'updatedAt', 'v', 'worktree']
@@ -147,7 +147,7 @@ test('B2: a stale child shows «terminata»; a file older than 7 days is ignored
 
 test('F: no parallel stage — the mother alone, no children, and no sessions list run', async ($, on) => {
   const world = sessionsWorld()
-  world.files!['blueprint/plan.json'] = JSON.stringify({ version: 3, project: 'x', stages: [{ id: 'a', name: 'Solo', type: 'quick_task', status: 'in_progress', phase: 'do' }] })
+  world.files!['blueprint/plan.json'] = JSON.stringify({ ...project(), plan: { project: 'x', stages: [{ id: 'a', name: 'Solo', type: 'quick_task', status: 'in_progress', phase: 'do' }] } })
   const seen = engine(on, world)
   await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
   const ui = await $.ui.mount(PANE('terminal'))

@@ -4,7 +4,8 @@
  * technical half of the plans), with the loops of the stages and what the child sessions ticked.
  *
  *   panelData(projectDir) → { context, plan, stages, plans, decisions, architecture, contracts, loops,
- *                             children: { <stage id>: { <part>: [ids ticked in its own copy] } } }
+ *                             children: { <stage id>: { <part>: [ids ticked in its own copy] } },
+ *                             broken: [files that cannot be read] }
  *
  * A part is in `children` once its session has a worktree. Used by `node store/cli.js panel`, which
  * the panel runs when a file of the project changed (hooks/panel/project.ts).
@@ -53,6 +54,7 @@ function panelData(projectDir) {
     plans: Object.fromEntries(Object.entries(data.plans).map(([id, p]) => [id, plainPlan(p)])),
     loops: loops.types,
     children: childrenOf(projectDir, data.stages, open),
+    broken: data.broken.map((b) => b.file),
   };
 }
 

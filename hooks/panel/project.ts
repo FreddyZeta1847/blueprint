@@ -1,0 +1,99 @@
+/*
+ * The project's data as the panel draws it, whatever format the project keeps it in: `node
+ * store/cli.js panel` (store/panel.js) reads the JSON files, or an old project's Markdown, and
+ * answers one object. It runs only when a file it comes from changed (name, size or time), so a
+ * refresh every five seconds costs a few folder listings. A project without a blueprint/ folder is
+ * never asked about. `$` is the mod's engine interface, always passed as a parameter.
+ */
+export type Test = { run?: string; covers?: string }
+export type Step = { id?: string; title: string; words?: string; done?: boolean }
+export type Task = { id?: string; title?: string; words?: string; steps?: Step[] }
+export type Letter = { id?: string; title: string; words?: string; session?: string; tests?: Test[]; done_when?: string[]; tasks?: Task[] }
+export type BuildPlan = { words?: string; goal?: string; letters: Letter[] }
+
+export type Option = { name: string; words?: string; pros?: string; cons?: string }
+export type Question = { id: string; question: string; options?: Option[]; recommended?: string; why?: string; risks?: string; chosen?: string }
+export type Topic = { name: string; title?: string; text?: string; done?: boolean; phase?: string; postponed?: string; questions?: Question[] }
+export type Check = { what: string; how?: string; outcome: 'ok' | 'failed' | 'not_tried' }
+export type Piece = { name: string; words?: string; state: 'todo' | 'doing' | 'done'; file?: string }
+export type Comment = { text: string; by?: string; date?: string; then?: string; where?: string; answer?: string }
+/** Everything a stage says besides its line in the plan; the fields are in store/schema.js. */
+export type StageMore = {
+  goal?: string; outcome?: string; closed?: string
+  skipped?: { id: string; reason?: string }[]; topics?: Topic[]; parts?: string[]
+  start?: string[]; tries?: string[]; changes?: { title: string; text?: string }[]; checks?: Check[]
+  files?: { name: string; at: string; words?: string }[]; pull_request?: string; release?: { version?: string; at?: string; date?: string }
+  audience?: string; format?: string; length?: string; message?: string; limits?: string; place?: string
+  pieces?: Piece[]; plan_b?: string; comments?: Comment[]
+}
+export type StageLine = { id: string; name: string; type: string; status: string; phase?: string; deadline?: string }
+
+export type Change = { stage?: string; date?: string; before?: string; why?: string }
+export type StoredDecision = {
+  id: string; type?: string; about?: string; question?: string; title?: string; short?: string; more?: string; important?: boolean
+  choice?: string; why?: string; hard?: boolean; by?: string; date?: string; stage?: string; changes?: Change[]; retired?: unknown
+}
+type Named = { id: string; name?: string; title?: string }
+
+export type LoopPhase = { id: string; optional?: boolean; user?: boolean }
+export type Loops = Record<string, { cycle: string; phases: LoopPhase[] }>
+
+export type Project = {
+  plan: { project?: string; stages: StageLine[] } | null
+  stages: Record<string, StageMore>
+  plans: Record<string, BuildPlan>
+  decisions: { areas?: Named[]; decisions?: StoredDecision[] }
+  architecture: { elements?: Named[] }
+  contracts: { contracts?: Named[] }
+  loops: Loops
+  /** per stage, the parts whose session has its worktree, each with the steps it ticked in its own copy */
+  children: Record<string, Record<string, string[]>>
+  broken: string[]
+}
+
+/** Folders of blueprint/ the panel's data never comes from, or that change by themselves. */
+const ASIDE = new Set(['archive', 'reader', 'md', 'sessions', 'checks', 'reviews', 'documents'])
+type Entry = { name: string; kind: string; size: number; mtimeMs: number; isLink?: boolean }
+
+function list($: any, dir: string): Promise<Entry[]> {
+  return $.fs.list(dir).catch(() => [])
+}
+
+/** Every data file under a folder with its size and time: another text means something changed. */
+async function print($: any, dir: string, depth = 0): Promise<string> {
+  const lines = await Promise.all((await list($, dir)).map(async e => {
+    if (e.isLink) return ''
+    if (e.kind === 'dir') return depth > 5 || ASIDE.has(e.name) ? '' : print($, `${dir}/${e.name}`, depth + 1)
+    return /\.(?:json|md)$/.test(e.name) ? `${dir}/${e.name} ${e.size} ${e.mtimeMs}` : ''
+  }))
+  return lines.filter(Boolean).join('\n')
+}
+
+/** The child sessions' worktrees: which are there (an emptied one is not), and the plans they tick. */
+async function printChildren($: any, main: string): Promise<string> {
+  const root = `${main}/.claude/worktrees`
+  const each = (await list($, root)).filter(e => e.kind === 'dir').map(async e => {
+    const isThere = (await list($, `${root}/${e.name}`)).length > 0
+    return isThere ? `${e.name}\n${await print($, `${root}/${e.name}/blueprint/plans`)}` : ''
+  })
+  return (await Promise.all(each)).filter(Boolean).join('\n')
+}
+
+async function ask($: any, main: string): Promise<Project> {
+  const root: string = $.plugin.root
+  const out = await $.process.run(['node', `${root}/store/cli.js`, 'panel', '--project', main], { cwd: root, timeoutMs: 30_000 })
+  if (out.exitCode || out.isStdoutTruncated) throw new Error(String(out.stderr || 'the project has too much data').trim())
+  return JSON.parse(out.stdout)
+}
+
+let seen: { main: string; print: string; data: Promise<Project> } | null = null
+
+/** The project's data, or null when it keeps none; throws when it cannot be read (the caller keeps the last good one). */
+export async function loadProject($: any, main: string): Promise<Project | null> {
+  const own = await print($, `${main}/blueprint`)
+  if (!own) return null
+  const now = `${own}\n${await printChildren($, main)}`
+  if (seen?.main !== main || seen.print !== now) seen = { main, print: now, data: ask($, main) }
+  const mine = seen
+  return mine.data.catch(e => { if (seen === mine) seen = null; throw e }) // asked again at the next look
+}

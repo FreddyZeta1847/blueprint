@@ -1,22 +1,33 @@
 /*
- * Tests of the test recorder (group C of stage «Test e revisione»): a command run in the build or
+ * Tests of the test recorder (checks.ts): a command run in the build or
  * test phase writes its group's counts; outside those phases, or with a command of no group,
  * nothing; the last run wins; one run whose output is split per file fills each file's group;
  * a child writes its own file (the reader's «newest wins» is tested in the test-phase view).
  * Run: claude plugin test .   (from the repository root)
  */
 import { expect, test } from 'claude-code/testing'
-import { engine, MAIN, defaultFiles, planJson } from './harness'
+import { engine, MAIN, defaultFiles, project } from './harness'
+import type { Letter, Project } from '../project'
 import { missNote } from '../checks'
 
-const STEPS = '# Piano\n\n## Area admin\n### A. Corsi\n- [x] 1. Elenco.\n- Test (npm test -- corsi): un corso chiuso non si prenota.\n### B. Chiusure\n- [ ] 2. Chiusura.\n- Test (chiusure.test.ts): gli iscritti ricevono l\'avviso.\n\n## Area clienti\n### C. Calendario\n- [ ] 1. Calendario.\n- Test (calendario.test.ts): settimana che cambia.\n\n## Madre\n### D. Integrazione\n- [ ] Unione.\n- Test (npm run e2e): le due parti insieme.\n'
+const letter = (id: string, title: string, session: string, run: string): Letter => ({ id, title, session, tests: [{ run, covers: 'x' }], tasks: [{ id: `${id}1`, steps: [{ id: `${id}1.1`, title: 'x' }] }] })
+const LETTERS = (): Letter[] => [letter('A', 'Corsi', 'Area admin', 'npm test -- corsi'), letter('B', 'Chiusure', 'Area admin', 'chiusure.test.ts'), letter('C', 'Calendario', 'Area clienti', 'test/calendario.test.ts'), letter('D', 'Integrazione', 'Madre', 'npm run e2e')]
+/** The sample project with a build plan at a phase; `parts` empty for a stage built by one session. */
+function planned(phase: string, parts = ['Area admin', 'Area clienti'], letters = LETTERS()): Project {
+  const p = project(phase)
+  p.stages.fb = { parts }
+  p.plans.fb = { letters }
+  return p
+}
 const TAP = (pass: number, fail: number) => `# tests ${pass + fail}\n# pass ${pass}\n# fail ${fail}\n`
 const SPLIT = 'test\\chiusure.test.ts:\n(pass) avviso [1ms]\n(fail) ordine [1ms]\n\ntest\\calendario.test.ts:\n(pass) settimana [1ms]\n\n 2 pass\n 1 fail\n'
 
 function world(phase: string, extra: Record<string, string> = {}) {
-  return { files: { ...defaultFiles(), 'blueprint/plan.json': planJson({ phase }), 'blueprint/plans/fb.md': STEPS, ...extra },
+  return { files: { ...defaultFiles(), 'blueprint/plan.json': JSON.stringify(planned(phase)), ...extra },
     toolOut: { 'npm test -- corsi': TAP(3, 0), 'rtk npm test -- corsi': TAP(2, 1), 'bun test': SPLIT, 'ls': 'a\nb\n' } }
 }
+/** The project with the stage built by one session (no parts), at a phase. */
+const singleSession = (phase: string) => JSON.stringify(planned(phase, []))
 const file = (seen: any, who = 'main') => {
   const text = seen.files[`blueprint/checks/fb--${who}.json`]
   return text ? JSON.parse(text).groups : undefined
@@ -35,9 +46,7 @@ test('in the test phase a group\'s command writes its counts; the last run wins;
 
 test('one run split per file fills each file\'s group, in the build phase too', async ($, on) => {
   // a stage built in one session: the main session builds it, so its runs count while building
-  const single = JSON.parse(planJson({ phase: 'build' }))
-  single.stages[2].independent_parts = []
-  const seen = engine(on, { ...world('build'), files: { ...world('build').files, 'blueprint/plan.json': JSON.stringify(single) } })
+  const seen = engine(on, { ...world('build'), files: { ...world('build').files, 'blueprint/plan.json': singleSession('build') } })
   await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
   await $.tool.call({ tool: 'Bash', command: 'bun test' })
   expect(file(seen)['B. Chiusure']).toMatchObject({ passed: 1, total: 2, failed: ['ordine'] })
@@ -95,7 +104,7 @@ test('a test run that belongs to no group is told to Claude, so it is never sile
   await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
   await $.tool.call({ tool: 'Bash', command: 'npm test -- altro' })
   expect(file(seen)).toBe(undefined)
-  expect(missNote('fb', { passed: 2, total: 2, failed: [] })).toMatch(/^\[Blueprint\] .*2 of 2 passed.*blueprint\/plans\/fb\.md.*no group matched/)
+  expect(missNote('fb', { passed: 2, total: 2, failed: [] })).toMatch(/^\[Blueprint\] .*2 of 2 passed.*not the test command of any letter of the plan of «fb»/)
 })
 
 test('a child writes its own file, next to the main session\'s', async ($, on) => {
@@ -117,18 +126,20 @@ test('a flag with its value after the key counts; a flag followed by another tes
 })
 
 test('a stage id that is not kebab-case is never used in a file name (review round 1)', async ($, on) => {
-  const plan = JSON.parse(planJson({ phase: 'test' }))
-  plan.stages[2].id = '../../fuori'
-  const seen = engine(on, { ...world('test'), files: { ...world('test').files, 'blueprint/plan.json': JSON.stringify(plan), 'blueprint/plans/../../fuori.md': STEPS } })
+  const p = planned('test', [])
+  p.plan!.stages[2]!.id = '../../fuori'
+  p.plans['../../fuori'] = p.plans.fb!
+  const seen = engine(on, { ...world('test'), files: { ...world('test').files, 'blueprint/plan.json': JSON.stringify(p) } })
   await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
   await $.tool.call({ tool: 'Bash', command: 'npm test -- corsi' })
   expect(Object.keys(seen.files).filter(k => k.includes('fuori') && k.endsWith('.json'))).toEqual([])
 })
 
 test('an earlier stage waiting at «integrate» does not take the counts: they go to the stage in test', async ($, on) => {
-  const plan = JSON.parse(planJson({ phase: 'integrate' }))
-  plan.stages[3] = { id: 'sec', name: 'Controllo', type: 'implementation', status: 'in_progress', phase: 'test' }
-  const seen = engine(on, { ...world('test'), files: { ...world('test').files, 'blueprint/plan.json': JSON.stringify(plan), 'blueprint/plans/sec.md': STEPS } })
+  const p = planned('integrate')
+  p.plan!.stages[3] = { id: 'sec', name: 'Controllo', type: 'implementation', status: 'in_progress', phase: 'test' }
+  p.plans.sec = { letters: LETTERS() }
+  const seen = engine(on, { ...world('test'), files: { ...world('test').files, 'blueprint/plan.json': JSON.stringify(p) } })
   await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
   await $.tool.call({ tool: 'Bash', command: 'npm test -- corsi' })
   expect(seen.files['blueprint/checks/fb--main.json']).toBe(undefined)
@@ -141,9 +152,6 @@ test('a parallel stage built by one session (no child worktree) counts the main 
   await $.tool.call({ tool: 'Bash', command: 'npm test -- corsi' })
   expect(file(seen)['A. Corsi']).toMatchObject({ passed: 4, total: 4 })
 })
-
-/** The plan with the stage built by one session (no independent parts), at a phase. */
-const singleSession = (phase: string) => { const p = JSON.parse(planJson({ phase })); p.stages[2].independent_parts = []; return JSON.stringify(p) }
 
 test('a command that ends with an error and prints red tests still counts for its group (3.5.1)', async ($, on) => {
   // claude plugin test, and most runners, end with an error exactly when a test is red
@@ -166,4 +174,14 @@ test('in the review of a parallel stage the main session\'s runs count, even wit
   await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
   await $.tool.call({ tool: 'Bash', command: 'npm test -- corsi' })
   expect(file(seen)).toBeDefined()
+})
+
+test('a letter with several test files adds up the ones that ran; one command run whole is its count', async ($, on) => {
+  const letters = [{ ...letter('B', 'Chiusure', '', ''), tests: [{ run: 'chiusure.test.ts' }, { run: 'test/calendario.test.ts' }, { run: 'npm run tutto' }] }]
+  const seen = engine(on, { files: { ...defaultFiles(), 'blueprint/plan.json': JSON.stringify(planned('build', [], letters)) }, toolOut: { 'bun test': SPLIT, 'npm run tutto': TAP(9, 0) } })
+  await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'bun test' })
+  expect(file(seen)['B. Chiusure']).toMatchObject({ passed: 2, total: 3, failed: ['ordine'] })
+  await $.tool.call({ tool: 'Bash', command: 'npm run tutto' })
+  expect(file(seen)['B. Chiusure']).toMatchObject({ passed: 9, total: 9 })
 })

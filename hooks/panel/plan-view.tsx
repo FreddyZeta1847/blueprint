@@ -1,218 +1,65 @@
 /*
- * Vista Piano — the plan's stages as rows (segmented phase bar, ticked circle when done, a caption
- * saying what the bar means, pills «tocca a te» / «N figlie» / «entro <data>»); only the current
- * stage and the open ones are framed, the rest are plain rows. A press opens a stage: pills, type
- * and what it is for, rail with ◀ ▶ to look at each phase, what that phase shows (topics, plain plan, steps, tests, done-when, decision
- * files: PhaseContent), notes with ✎ ✕ and a field to add one. Mockup D, decisions
- * «Mockup del pannello». Surfaces without Svg (the terminal) get text bars and text pills. Which
- * stages are open lives in the `expanded` $.state atom; "*" stands for «the current stage» until
- * the user presses a row; which phase each stage shows lives in `phaseLens`.
+ * Vista Piano. At the top the stage being worked on (with none, the next one), open in its frame: blue
+ * while Claude works, amber when it is the user's turn. Under it every stage of the plan in order, one
+ * row each — a press opens it. An open stage has its type, the line of its phases with ◀ ▶ to look at
+ * each, what that phase says (PhaseContent), its decisions and its notes. The phases themselves are in
+ * build-view, test-view, review-view, work-view (quick task, delivery) and discussion-view.
+ * Surfaces without Svg (the terminal) get text bars and text pills. Which stages are open is in
+ * folds.tsx; which phase each shows is in the `phaseLens` atom.
  */
 import { atom, read, update } from 'claude-code'
-import type { PhaseState, PlanModel, StageModel, ViewCtx } from './types'
-import { C, GLYPH, barSvg, barText, pillSvg, railSvg, stepLineSvg, stepMarkSvg, topicRailSvg, sized } from './marks'
-import { shortDate, tr } from './text'
-import { addNote, changeNote, readNotes, stageDecisions, type Note } from './plan-extras'
-import { readSteps, type StepSection } from './plan-steps'
+import type { PlanModel, StageModel, ViewCtx } from './types'
+import { C, GLYPH, barSvg, barText, pillSvg, railSvg, sized } from './marks'
+import { many, shortDate, tr } from './text'
+import { addNote, changeNote, readNotes, type Note } from './notes'
+import { stageDecisions } from './stage-decisions'
+import { flip, isOpen, redraw } from './folds'
+import { Dim, Heading, Section, cut, hasSvg, lettersIn } from './pieces'
+import { BuildPhase, FirstUsePhase, PlanPhase, PublishPhase } from './build-view'
 import { TestResults } from './test-view'
 import { ReviewResults } from './review-view'
-import { WorkTree, asTodo, sessionsOf, lettersIn } from './tree-view'
-import { NowCard } from './now-view'
-import { DecisionList } from './decisions-view'
+import { Ahead, DeliveryPhase, QuickTaskPhase } from './work-view'
+import { DiscussionPhase } from './discussion-view'
+import { DecisionList, DecisionsAside } from './decisions-view'
+import { Signals } from './signals'
 
-/**
- * The steps of the stage's plain plan (blueprint/plans/<id>.md): one column per session, one under
- * the other, its name above; the line is teal for a child, muted for the mother. Text on the terminal.
- */
-async function Steps($: any, ctx: ViewCtx, stage: StageModel, asPlan: boolean) {
-  const { Box, Text, Svg, Button } = ctx.el
-  const found = await readSteps($, ctx.main, stage)
-  if (found.length === 0) return null
-  const sections = asPlan ? found.map(asTodo) : found
-  const path = `${ctx.main}/blueprint/plans/${stage.id}.md`
-  const copy = async () => {
-    await $.ui.copy({ text: path })
-    await $.ui.toast(tr(ctx.lang, 'decisionsFileCopied', { path }))
-  }
-  // how far each session is, by its ticked steps: «App dei soci · 3 di 4» (not in the plan phase,
-  // where nothing is built yet); a single session carries it on the title
-  const progress = (s: { steps: StepSection['steps'] }) => asPlan ? '' : ` · ${tr(ctx.lang, 'stepsOf', { done: s.steps.filter(st => st.state === 'done').length, all: s.steps.length })}`
-  const sessions = sessionsOf(sections).map(s => ({ ...s, steps: s.groups.flatMap(g => g.steps) }))
-  const lone = sessions.length === 1 && sessions[0]!.role === 'single'
-  // a plan written in four levels (letters, Tasks, sub-tasks), or its skeleton of letters with no
-  // checkbox yet, is drawn as the work tree
-  const tree = sections.some(s => s.tasks) || sections.every(s => s.steps.length === 0)
-  return (
-    <Box flexDirection="column" gap={1} width="100%">
-      <Text bold color={C.ink}>{`${tr(ctx.lang, asPlan ? 'planSteps' : 'steps')}${lone || tree ? progress({ ...sections[0]!, steps: sections.flatMap(s => s.steps) }) : ''}`}</Text>
-      {asPlan && <Button key={`plan-file:${stage.id}`} plain dimColor onPress={copy}>{`⧉ blueprint/plans/${stage.id}.md`}</Button>}
-      {tree && await WorkTree($, ctx, stage, sections, asPlan)}
-      {!tree && sessions.map((s, i) => {
-        const color = s.role === 'child' ? C.teal : C.muted
-        const steps = s.steps
-        const lines = steps.map(st => `${GLYPH[st.state]} ${st.text}`)
-        return (
-          <Box flexDirection="column" width="100%">
-            {s.role !== 'single' && <Text bold color={color}>{`${s.name}${progress(s)}`}</Text>}
-            {hasSvg(ctx)
-              ? <Box key={`steps:${stage.id}:${i}`} flexDirection="column" width="100%">{steps.map((st, k) => StepRow(ctx, st, color, k === 0, k === steps.length - 1))}</Box>
-              : lines.map(line => <Text color={color} wrap="wrap">{`│ ${line}`}</Text>)}
-          </Box>
-        )
-      })}
-    </Box>
-  )
+/** The index of the phase in progress, -1 when none is. */
+const liveIndex = (stage: StageModel) => stage.phases.findIndex(p => p.state === 'running' || p.state === 'stopped')
+
+async function OwnPhase($: any, ctx: ViewCtx, stage: StageModel, id: string, isNow: boolean) {
+  if (stage.type === 'discussion') return await DiscussionPhase($, ctx, stage, id, isNow)
+  if (stage.type === 'quick_task') return QuickTaskPhase($, ctx, stage, id, isNow)
+  if (stage.type === 'delivery') return DeliveryPhase($, ctx, stage, id, isNow)
+  if (id === 'plan') return PlanPhase($, ctx, stage, isNow)
+  if (id === 'build') return await BuildPhase($, ctx, stage, isNow)
+  if (id === 'test') return await TestResults($, ctx, stage, isNow)
+  if (id === 'review') return await ReviewResults($, ctx, stage, isNow)
+  if (id === 'first_use') return FirstUsePhase(ctx, stage, isNow)
+  return await PublishPhase($, ctx, stage, isNow)
 }
 
-/**
- * One step on the desktop: the drawn mark on the session's line, then the step as real text, which
- * wraps to whatever width the pane has. The mark, with the line's pieces around it, is in the
- * flow, so it always shows; under it, from the second text row down, an absolute Box carries the
- * rest of the line, so it follows the row's height and never crosses the mark (the desktop draws
- * absolute layers over everything else).
- */
-function StepRow(ctx: ViewCtx, step: { state: PhaseState; text: string }, line: string, first: boolean, last: boolean) {
-  const { Box, Text, Svg } = ctx.el
-  const ink = step.state === 'done' ? C.muted : step.state === 'todo' ? C.faint : C.ink
-  return (
-    <Box flexDirection="row" gap={1} width="100%" alignItems="stretch">
-      <Box width={3} flexShrink={0} flexDirection="column" alignItems="flex-start" justifyContent="flex-start">
-        <Svg source={stepMarkSvg(step.state, line, first, last)} alt={GLYPH[step.state]} width={18} height={20} />
-        {!last && (
-          <Box position="absolute" top={1} bottom={0} left={0} overflow="hidden">
-            <Svg source={stepLineSvg(line)} alt="│" width={18} height={4000} />
-          </Box>
-        )}
-      </Box>
-      <Box flexGrow={1} flexShrink={1} paddingBottom={last ? 0 : 'xs'}>
-        <Text color={ink} wrap="wrap">{step.text}</Text>
-      </Box>
-    </Box>
-  )
-}
-
-/** The «Test:» or «Finita quando:» (first-use phase: Claude's concrete checks) line of each session or group. */
-async function Checks($: any, ctx: ViewCtx, stage: StageModel, key: 'test' | 'doneWhen') {
-  const { Box, Text } = ctx.el
-  const rows = (await readSteps($, ctx.main, stage)).filter(s => s[key])
-  if (rows.length === 0) return null
-  return (
-    <Box flexDirection="column" gap={1}>
-      <Text bold color={C.ink}>{tr(ctx.lang, key === 'test' ? 'checksTest' : 'checksDone')}</Text>
-      {rows.map(s => (
-        <Box flexDirection="column">
-          {(s.group || s.name) && <Text bold color={s.role === 'child' ? C.teal : C.muted}>{[s.role === 'single' ? '' : s.name, s.group].filter(Boolean).join(' · ')}</Text>}
-          <Text wrap="wrap">{s[key]}</Text>
-        </Box>
-      ))}
-    </Box>
-  )
-}
-
-/** The topics, each a title and its sentence; in a discussion also its own small rail. */
-function Topics(ctx: ViewCtx, stage: StageModel) {
-  if (stage.topics.length === 0)
-    return Section(ctx, tr(ctx.lang, 'topics'), [tr(ctx.lang, 'noTopics')])
-  // where the topic is among the discussion's phases
-  const rail = (t: StageModel['topics'][number]): PhaseState[] => {
-    if (t.done || stage.status === 'done') return stage.phases.map(() => 'done')
-    const reached = stage.phases.findIndex(p => p.id === t.phase)
-    return stage.phases.map((p, i) => (i < reached ? 'done' : i === reached ? (p.user ? 'stopped' : 'running') : 'todo'))
-  }
-  const { Box, Text, Svg } = ctx.el
-  return (
-    <Box flexDirection="column" gap={1}>
-      <Text bold color={C.ink}>{tr(ctx.lang, 'topics')}</Text>
-      {stage.topics.map((t, i) => (
-        <Box flexDirection="row" gap={1}>
-          <Box flexDirection="column" flexGrow={1} flexShrink={1}>
-            <Text wrap="wrap" bold color={C.ink}>{t.name}</Text>
-            {t.text && <Text dimColor wrap="wrap">{t.text}</Text>}
-          </Box>
-          {stage.type !== 'discussion' ? null : hasSvg(ctx)
-            ? <Box key={`topic:${stage.id}:${i}`} alignSelf="center"><Svg {...sized(topicRailSvg(rail(t)))} alt={rail(t).map(s => GLYPH[s]).join('')} /></Box>
-            : <Text dimColor>{rail(t).map(s => GLYPH[s]).join('')}</Text>}
-        </Box>
-      ))}
-    </Box>
-  )
-}
-
-/** Phases that once showed nothing: each says what it waits for (decisions «Il pannello come cruscotto»). */
-const WAITS = new Set(['do', 'check', 'report', 'prepare', 'rehearse', 'deliver', 'feedback', 'integrate'])
-
-/** What the phase looked at shows under the rail (decisions «Piano spiegato per passi»). */
+/** What the phase looked at says; a stage nobody opened yet says what it is about. */
 async function PhaseContent($: any, ctx: ViewCtx, stage: StageModel, at: number, isChosen: boolean) {
   const id = stage.phases[at]?.id
-  if (!id) return Topics(ctx, stage) // a type with no known loop
-  if (stage.type === 'discussion') {
-    return [Topics(ctx, stage), id === 'decision' || id === 'recap' ? await Decisions($, ctx, stage) : null]
-  }
-  // 3.8.0: a stage that is no discussion shows the decisions it changed, under any phase
-  // a stage that is not running opens on what it is about, whatever its phase
-  const own = stage.status !== 'in_progress' && !isChosen ? Topics(ctx, stage) : await OwnPhase($, ctx, stage, id)
-  return [own, await Decisions($, ctx, stage)]
+  const isWaiting = stage.status === 'todo' || stage.status === 'postponed'
+  // a type with no known loop has no phases
+  const own = !id || (isWaiting && !isChosen) ? Ahead(ctx, stage) : await OwnPhase($, ctx, stage, id, stage.status === 'in_progress' && at === liveIndex(stage))
+  const groups = stageDecisions(ctx.data, stage)
+  if (stage.type !== 'discussion') return [own, DecisionsAside($, ctx, stage, groups)]
+  if (id !== 'decision' && id !== 'recap') return own
+  return [own, groups.length > 0 ? DecisionList($, ctx, stage, groups) : stage.status === 'done' ? null : Section(ctx, tr(ctx.lang, 'decisions'), '', [Dim(ctx, tr(ctx.lang, 'decisionsNone'))])]
 }
-
-async function OwnPhase($: any, ctx: ViewCtx, stage: StageModel, id: string) {
-  // the phases of a delivery and a quick task: the topics, and what the running phase waits for
-  if (WAITS.has(id)) return [Topics(ctx, stage), stage.status === 'done' ? null : <ctx.el.Text dimColor wrap="wrap">{tr(ctx.lang, `waits_${id}`)}</ctx.el.Text>]
-  if (id === 'plan') return [stage.topics.length > 0 ? Topics(ctx, stage) : null, await Steps($, ctx, stage, true)]
-  if (id === 'build') return await Steps($, ctx, stage, false)
-  if (id === 'test') return await TestResults($, ctx, stage)
-  if (id === 'review') return await ReviewResults($, ctx, stage)
-  if (id === 'first_use') return await Checks($, ctx, stage, 'doneWhen') // Claude's concrete checks
-  return null
-}
-
-const CURRENT = '*'
-const expanded = atom({ plugin: 'blueprint', key: 'expanded' } as const, [CURRENT] as string[], { shape: 'expanded-1' })
-
-/** One line: longer text is cut and ends with «…». */
-export function cut(text: string, max: number): string {
-  const room = Math.max(max, 4)
-  return text.length <= room ? text : `${text.slice(0, room - 1).trimEnd()}…`
-}
-
-/** The running or stopped phase, labelled «costruzione» or «costruzione · ferma». */
-function currentPhase(ctx: ViewCtx, stage: StageModel): { label: string; stopped: boolean } | null {
-  const at = stage.phases.find(p => p.state === 'running' || p.state === 'stopped')
-  if (!at) return null
-  const stopped = at.state === 'stopped'
-  const name = tr(ctx.lang, `ph_${at.id}`)
-  return { label: stopped ? `${name} · ${tr(ctx.lang, 'stopped')}` : name, stopped }
-}
-
-function isOpen(list: string[], stage: StageModel, plan: PlanModel): boolean {
-  return list.includes(stage.id) || (list.includes(CURRENT) && plan.stages[plan.currentIndex]?.id === stage.id)
-}
-
-function toggle(list: string[], id: string, plan: PlanModel): string[] {
-  const currentId = plan.stages[plan.currentIndex]?.id
-  const resolved = list.flatMap(x => (x === CURRENT ? (currentId ? [currentId] : []) : [x]))
-  return resolved.includes(id) ? resolved.filter(x => x !== id) : [...resolved, id]
-}
-
-/** «si costruisce.» → «Si costruisce.»: the phase texts are written to follow a dash in the Legenda. */
-const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
-/** «Serve a costruire…» → «serve a costruire…», after the type's name. */
-const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1)
-
-/** The terminal hands out Svg too, but as an empty fragment: it gets text instead. */
-const hasSvg = (ctx: ViewCtx) => ctx.surface !== 'terminal'
 
 /** Svg and Text take no `key`: the key goes on a Box around them, which tests and presses find. */
-function Keyed(ctx: ViewCtx, key: string, child: unknown) {
-  const { Box } = ctx.el
-  return <Box key={key}>{child}</Box>
-}
+const Keyed = (ctx: ViewCtx, key: string, child: unknown) => <ctx.el.Box key={key}>{child}</ctx.el.Box>
 
-type Pill = { key: string; label: string; tone: 'amber' | 'accent' | 'teal' | 'muted' }
+type Pill = { key: string; label: string; tone: 'amber' | 'teal' | 'muted' }
 
-function pillList(ctx: ViewCtx, stage: StageModel): Pill[] {
+/** «tocca a te» only on a closed stage: an open one says it with its phase and its box. */
+function pillList(ctx: ViewCtx, stage: StageModel, open: boolean): Pill[] {
   const pills: Pill[] = []
-  if (stage.yourTurn) pills.push({ key: `pill:turn:${stage.id}`, label: tr(ctx.lang, 'yourTurn'), tone: 'amber' })
-  if (stage.kids > 0) pills.push({ key: `pill:kids:${stage.id}`, label: tr(ctx.lang, 'kids', { n: stage.kids }), tone: 'teal' })
+  if (stage.yourTurn && !open) pills.push({ key: `pill:turn:${stage.id}`, label: tr(ctx.lang, 'yourTurn'), tone: 'amber' })
+  if (stage.kids > 0) pills.push({ key: `pill:kids:${stage.id}`, label: many(ctx.lang, 'kids', stage.kids), tone: 'teal' })
   if (stage.deadline) pills.push({ key: `pill:due:${stage.id}`, label: tr(ctx.lang, 'due', { d: shortDate(ctx.lang, stage.deadline) }), tone: 'muted' })
   return pills
 }
@@ -220,15 +67,13 @@ function pillList(ctx: ViewCtx, stage: StageModel): Pill[] {
 /** Columns the pills take on a row: each label plus its brackets and the gap. */
 const pillColumns = (pills: Pill[]) => pills.reduce((n, p) => n + p.label.length + 3, 0)
 
-function Pills(ctx: ViewCtx, stage: StageModel) {
+function Pills(ctx: ViewCtx, pills: Pill[]) {
   const { Box, Text, Svg } = ctx.el
-  const vector = hasSvg(ctx)
-  const pills = pillList(ctx, stage)
   if (pills.length === 0) return null
-  const color = { amber: C.amber, accent: C.accent, teal: C.teal, muted: C.muted }
+  const color = { amber: C.amber, teal: C.teal, muted: C.muted }
   return (
     <Box flexDirection="row" gap={1}>
-      {pills.map(p => Keyed(ctx, p.key, vector
+      {pills.map(p => Keyed(ctx, p.key, hasSvg(ctx)
         ? <Svg {...sized(pillSvg(p.label, p.tone))} alt={p.label} />
         : <Text color={color[p.tone]}>{`[${p.label}]`}</Text>))}
     </Box>
@@ -237,63 +82,45 @@ function Pills(ctx: ViewCtx, stage: StageModel) {
 
 /**
  * What the bar of a closed stage means, in words beside it: «implementazione · fase 3 di 6:
- * costruzione», «consegna · da fare»; a finished stage only its type (its tick says the rest:
- * decision «tappa finita col cerchio spuntato»).
+ * costruzione», «consegna · da fare»; a finished stage only its type (its tick says the rest).
  */
 function caption(ctx: ViewCtx, stage: StageModel): string {
   const type = tr(ctx.lang, `type_${stage.type}`)
   const live = liveIndex(stage)
-  const topic = stage.topics.find(t => t.current) ?? stage.topics.find(t => !t.done)
-  if (stage.type === 'discussion' && stage.status === 'in_progress' && topic) {
+  const topic = stage.topics.find(t => t.current)
+  if (stage.type === 'discussion' && topic) {
     // a discussion goes topic by topic: say which one, and its phase
-    const phase = tr(ctx.lang, `ph_${topic.phase ?? stage.phases[0]?.id ?? ''}`)
-    return `${type} · ${tr(ctx.lang, 'topicOf', { n: stage.topics.indexOf(topic) + 1, m: stage.topics.length, phase })}`
+    return `${type} · ${tr(ctx.lang, 'topicOf', { n: stage.topics.indexOf(topic) + 1, m: stage.topics.length, phase: tr(ctx.lang, `ph_${topic.phase}`) })}`
   }
-  if (stage.status === 'in_progress' && live >= 0) {
-    const phase = tr(ctx.lang, `ph_${stage.phases[live]!.id}`)
-    return `${type} · ${tr(ctx.lang, 'phaseOf', { n: live + 1, m: stage.phases.length, phase })}`
-  }
+  if (live >= 0) return `${type} · ${tr(ctx.lang, 'phaseOf', { n: live + 1, m: stage.phases.length, phase: tr(ctx.lang, `ph_${stage.phases[live]!.id}`) })}`
   if (stage.status === 'done') return type
-  return `${type} · ${tr(ctx.lang, stage.status === 'postponed' ? 'stageParked' : 'stageTodo')}`
+  return `${type} · ${tr(ctx.lang, stage.status === 'postponed' ? 'stageParked' : stage.status === 'in_progress' ? 'stageRunning' : 'stageTodo')}`
 }
 
 /** The closed stage's second line: its phase bar (a text bar on the terminal) and the caption. */
 function Bar(ctx: ViewCtx, stage: StageModel) {
   const { Box, Text, Svg } = ctx.el
   const done = stage.status === 'done'
-  const alt = `${barText(stage.segments)}${done ? ` ${GLYPH.done}` : ''}`
+  const segments = stage.phases.map(p => p.state)
+  const alt = `${barText(segments)}${done ? ` ${GLYPH.done}` : ''}`
   return (
     <Box flexDirection="row" gap={1} alignItems="center">
-      {Keyed(ctx, `bar:${stage.id}`, hasSvg(ctx)
-        ? <Svg {...sized(barSvg(stage.segments, 96, done))} alt={alt} />
-        : <Text dimColor>{alt}</Text>)}
+      {Keyed(ctx, `bar:${stage.id}`, hasSvg(ctx) ? <Svg {...sized(barSvg(segments, 96, done))} alt={alt} /> : <Text dimColor>{alt}</Text>)}
       <Text dimColor wrap="truncate">{caption(ctx, stage)}</Text>
     </Box>
   )
 }
 
 /** The stage's number and name, pressed to open or close it; a finished stage's is dimmed. Its bar says the state. */
-function Row($: any, ctx: ViewCtx, plan: PlanModel, stage: StageModel, index: number, open: boolean) {
+function Title($: any, ctx: ViewCtx, stage: StageModel, open: boolean) {
   const { Box, Button, Text } = ctx.el
-  const pills = Pills(ctx, stage)
-  const room = ctx.columns - 8 - (open ? 0 : pillColumns(pillList(ctx, stage))) // 4 for the frame and its padding
-  const label = cut(`${index + 1}. ${stage.name}`, lettersIn(ctx, room))
-  const press = () => void update($, expanded, list => toggle(list, stage.id, plan))
+  const pills = open ? [] : pillList(ctx, stage, open)
+  const label = `${stage.number}. ${stage.name}`
+  const shown = open ? label : cut(label, lettersIn(ctx, ctx.columns - 8 - pillColumns(pills))) // 4 for the frame and its padding
   return (
     <Box flexDirection="row" justifyContent="space-between" gap={1}>
-      <Button key={`stage:${stage.id}`} plain onPress={press}><Text bold color={stage.status === 'done' && !open ? C.muted : C.ink}>{label}</Text></Button>
-      {!open && pills}
-    </Box>
-  )
-}
-
-/** A titled list: the title is bold and bright, so the lists stand out from the stage's own line. */
-function Section(ctx: ViewCtx, title: string, lines: string[]) {
-  const { Box, Text } = ctx.el
-  return (
-    <Box flexDirection="column">
-      <Text bold color={C.ink}>{title}</Text>
-      {lines.map(line => <Text wrap="wrap">{line}</Text>)}
+      <Button key={`stage:${stage.id}`} plain onPress={flip($, `stage:${stage.id}`, open)}><Text bold wrap="wrap" color={stage.status === 'done' && !open ? C.muted : C.ink}>{shown}</Text></Button>
+      {Pills(ctx, pills)}
     </Box>
   )
 }
@@ -304,8 +131,6 @@ function Section(ctx: ViewCtx, title: string, lines: string[]) {
  */
 type Lens = Record<string, { at: number; live: number }>
 const lens = atom({ plugin: 'blueprint', key: 'phaseLens' } as const, {} as Lens, { shape: 'phase-lens-1' })
-
-const liveIndex = (stage: StageModel) => stage.phases.findIndex(p => p.state === 'running' || p.state === 'stopped')
 
 /**
  * The phase looked at: the user's choice while it holds, else the running one; a finished stage opens
@@ -319,46 +144,26 @@ function lookedAt(stage: StageModel, chosen: Lens): { at: number; isChosen: bool
   return { at: Math.max(live >= 0 ? live : last, 0), isChosen: false }
 }
 
-/**
- * The stage's phases, always the same for its type: a rail of marks (text list on the terminal),
- * and under it ◀ phase · state ▶ with what the phase is for. The arrows only move the view.
- */
-/** The phases whose sentence says a rule worth reading; the others («Si costruisce.») say nothing new. */
-const EXPLAINS = new Set(['test', 'review', 'first_use', 'convergence', 'recap', 'rehearse', 'deliver'])
-
-function Phases($: any, ctx: ViewCtx, stage: StageModel, phase: ReturnType<typeof currentPhase>, at: number, isChosen: boolean) {
+/** The stage's phases as a rail of marks (text on the terminal), then ◀ phase · state ▶: the arrows only move the view. */
+function Phases($: any, ctx: ViewCtx, stage: StageModel, at: number) {
   const { Box, Text, Svg, Button } = ctx.el
-  if (stage.phases.length === 0) return null
-  const seen = stage.phases[at]!
-  const name = tr(ctx.lang, `ph_${seen.id}`)
-  const idle = tr(ctx.lang, stage.status === 'done' ? 'stageDone' : stage.status === 'postponed' ? 'stageParked' : 'stageTodo')
-  const label = isChosen ? name : phase?.label ?? idle
+  const seen = stage.phases[at]
+  if (!seen) return null
+  const label = `${tr(ctx.lang, `ph_${seen.id}`)} · ${tr(ctx.lang, `ps_${seen.state}`)}`
   const color = seen.state === 'stopped' ? C.amber : seen.state === 'running' ? C.accent : C.ink
   const move = (by: number) => () => void update($, lens, m => ({ ...m, [stage.id]: { at: Math.min(Math.max(at + by, 0), stage.phases.length - 1), live: liveIndex(stage) } }))
   return (
     <Box flexDirection="column">
       {hasSvg(ctx)
-        ? Keyed(ctx, `rail:${stage.id}`, <Svg {...sized(railSvg(stage.phases, 300, isChosen ? at : undefined))} alt={label} />)
-        : Section(ctx, tr(ctx.lang, 'phases'), stage.phases.map(p => `${GLYPH[p.state]} ${tr(ctx.lang, `ph_${p.id}`)}`))}
+        ? Keyed(ctx, `rail:${stage.id}`, <Svg {...sized(railSvg(stage.phases, 300, at))} alt={label} />)
+        : <Text dimColor>{stage.phases.map((p, i) => (i === at ? `[${GLYPH[p.state]}]` : GLYPH[p.state])).join(' ')}</Text>}
       <Box flexDirection="row" gap={2}>
         <Button key={`phase-prev:${stage.id}`} plain dimColor={at === 0} onPress={move(-1)}>◀</Button>
-        <Text bold color={color}>{`${name} · ${tr(ctx.lang, `ps_${seen.state}`)}`}</Text>
+        <Text bold color={color}>{label}</Text>
         <Button key={`phase-next:${stage.id}`} plain dimColor={at === stage.phases.length - 1} onPress={move(1)}>▶</Button>
       </Box>
-      {EXPLAINS.has(seen.id) && <Text dimColor wrap="wrap">{sentence(tr(ctx.lang, `phd_${seen.id}`))}</Text>}
-      {stage.waitingOn.length > 0 && <Text color={C.amber} wrap="wrap">{`${GLYPH.stopped} ${tr(ctx.lang, 'waitChild', { who: stage.waitingOn.join(', ') })}`}</Text>}
     </Box>
   )
-}
-
-/**
- * The stage's decisions (decisions-view.tsx). A discussion with none yet says where they will go;
- * any other stage shows only the ones it took or changed.
- */
-async function Decisions($: any, ctx: ViewCtx, stage: StageModel) {
-  const { groups, home } = await stageDecisions($, ctx.main, stage)
-  if (groups.length > 0) return await DecisionList($, ctx, stage, groups)
-  return stage.type === 'discussion' ? Section(ctx, tr(ctx.lang, 'decisions'), [tr(ctx.lang, 'decisionsNone', { path: home })]) : null
 }
 
 /** The note being edited, `<stage id>:<index in notes.json>`, or none: only one field at a time. */
@@ -374,7 +179,7 @@ async function NoteLines($: any, ctx: ViewCtx, stage: StageModel, notes: Note[])
   const change = async (i: number, shown: string, text: string | null) => {
     const result = await changeNote($, ctx.main, i, { stage: stage.id, text: shown }, text).catch(() => null)
     void update($, editing, () => null)
-    void update($, expanded, list => [...list]) // same value, new array: redraws with the notes as saved
+    redraw($)
     if (result === 'same') return
     await $.ui.toast(tr(ctx.lang, result === null ? 'noteNotSaved' : result === 'changed' ? 'noteChanged' : text === null ? 'noteDeleted' : 'noteEdited'))
   }
@@ -394,60 +199,70 @@ async function NoteLines($: any, ctx: ViewCtx, stage: StageModel, notes: Note[])
   })
 }
 
-async function OpenStage($: any, ctx: ViewCtx, stage: StageModel, notes: Note[]) {
+async function Notes($: any, ctx: ViewCtx, stage: StageModel, notes: Note[]) {
   const { Box, Text, Input } = ctx.el
-  const phase = currentPhase(ctx, stage)
-  const { at, isChosen } = lookedAt(stage, await read($, lens))
   const submit = async (value: string) => {
     const saved = await addNote($, ctx.main, stage.id, value).catch(() => null)
     if (saved === null) return void (await $.ui.toast(tr(ctx.lang, 'noteNotSaved')))
     if (!saved) return
     await $.ui.toast(tr(ctx.lang, 'noteSaved'))
-    void update($, expanded, list => [...list]) // same value, new array: redraws with the new note
+    redraw($)
   }
   return (
-    <Box flexDirection="column" paddingLeft={2} gap={1}>
-      {Pills(ctx, stage)}
-      <Text dimColor wrap="wrap">{tr(ctx.lang, `type_${stage.type}`)}</Text>
-      {Phases($, ctx, stage, phase, at, isChosen)}
-      {await PhaseContent($, ctx, stage, at, isChosen)}
-      <Box flexDirection="column">
-        <Text bold color={C.ink}>{tr(ctx.lang, 'notes')}</Text>
-        {await NoteLines($, ctx, stage, notes)}
-        <Input key={`note:${stage.id}`} placeholder={tr(ctx.lang, 'addNote')} onSubmit={submit} />
-      </Box>
+    <Box flexDirection="column">
+      <Text bold color={C.ink}>{tr(ctx.lang, 'notes')}</Text>
+      {await NoteLines($, ctx, stage, notes)}
+      <Input key={`note:${stage.id}`} placeholder={tr(ctx.lang, 'addNote')} onSubmit={submit} />
     </Box>
   )
 }
 
-export async function renderPlanView($: any, ctx: ViewCtx, plan: PlanModel | null) {
+/** One stage: its title, then its bar or — open — everything it says, inside a frame. A running one is always framed. */
+async function Stage($: any, ctx: ViewCtx, stage: StageModel, notes: Note[], isTop: boolean, isCurrent: boolean) {
   const { Box, Text } = ctx.el
-  if (!plan) return <Text dimColor>{tr(ctx.lang, 'noPlan')}</Text>
-  const list = await read($, expanded)
+  const open = isOpen(ctx, `stage:${stage.id}`, isCurrent)
+  const title = Title($, ctx, stage, open)
+  if (!open && !isTop) return <Box flexDirection="column" paddingX={1}>{title}{Bar(ctx, stage)}</Box>
+  const { at, isChosen } = lookedAt(stage, await read($, lens))
+  const frame = !isTop || stage.status !== 'in_progress' ? C.line : stage.yourTurn ? C.amber : C.accent
+  return (
+    <Box flexDirection="column" borderStyle="round" borderColor={frame} paddingX={1}>
+      {title}
+      {!open ? Bar(ctx, stage) : (
+        <Box flexDirection="column" gap={1}>
+          <Text dimColor>{tr(ctx.lang, `type_${stage.type}`)}</Text>
+          {Pills(ctx, pillList(ctx, stage, open))}
+          {Phases($, ctx, stage, at)}
+          {await PhaseContent($, ctx, stage, at, isChosen)}
+          {await Notes($, ctx, stage, notes)}
+        </Box>
+      )}
+    </Box>
+  )
+}
+
+export async function renderPlanView($: any, ctx: ViewCtx, plan: PlanModel) {
+  const { Box } = ctx.el
   const notes = await readNotes($, ctx.main)
-  // a signal of the «Adesso» card opens its stage on the phase that shows it
+  // a signal opens its stage on the phase that shows it
   const openAt = (stageId: string, phase: string) => {
     const stage = plan.stages.find(s => s.id === stageId)
     const at = stage ? stage.phases.findIndex(p => p.id === phase) : -1
     if (!stage) return
-    void update($, expanded, l => (isOpen(l, stage, plan) ? l : toggle(l, stage.id, plan)))
+    flip($, `stage:${stageId}`, false)()
     if (at >= 0) void update($, lens, m => ({ ...m, [stageId]: { at, live: liveIndex(stage) } }))
   }
-  const rows = [await NowCard($, ctx, plan, openAt)]
-  for (const [i, stage] of plan.stages.entries()) {
-    const open = isOpen(list, stage, plan)
-    const current = i === plan.currentIndex
-    // a frame only where the eye should stop: the current stage (accent, amber when it waits for
-    // you) and any open one (grey); the other stages are plain rows, so the list stays light
-    const frame = current ? (stage.yourTurn ? C.amber : C.accent) : C.line
-    const body = [Row($, ctx, plan, stage, i, open), open ? await OpenStage($, ctx, stage, notes) : Bar(ctx, stage)]
-    rows.push(current || open
-      ? <Box flexDirection="column" borderStyle="round" borderColor={frame} paddingX={1}>{body}</Box>
-      : <Box flexDirection="column" paddingX={1}>{body}</Box>)
-  }
+  const running = plan.stages.filter(s => s.status === 'in_progress')
+  const current = plan.stages[plan.currentIndex]
+  // a plan done to the end has no stage of its own at the top: the list says it all
+  const top = running.length > 0 ? running : current && current.status !== 'done' ? [current] : []
+  const rest = plan.stages.filter(s => !top.includes(s))
   return (
     <Box flexDirection="column" gap={1}>
-      {rows}
+      {await Signals($, ctx, plan, openAt)}
+      {await Promise.all(top.map(s => Stage($, ctx, s, notes, true, s === current)))}
+      {rest.length > 0 && Heading(ctx, tr(ctx.lang, top.length > 0 ? 'otherStages' : 'allStages'), tr(ctx.lang, 'stagesDone', { n: plan.stages.filter(s => s.status === 'done').length, m: plan.stages.length }))}
+      {await Promise.all(rest.map(s => Stage($, ctx, s, notes, false, false)))}
     </Box>
   )
 }

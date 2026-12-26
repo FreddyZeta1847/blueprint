@@ -1,12 +1,12 @@
 /*
  * Vista Legenda — the third screen of the panel: how to read the marks and colours, what phases
- * each type of stage has (read from the plugin's data/loops.json, so it never drifts from the
- * real loops), how Claude works through them by default, and how the Sessioni screen works.
+ * each type of stage has (from the plugin's data/loops.json, so it never drifts from the real
+ * loops), how Claude works through them by default, and how the Sessioni screen works.
  * Words come from text.ts; this view has no state of its own.
  */
 import type { ViewCtx } from './types'
 import { C, GLYPH } from './marks'
-import { readLoops } from './plan-data'
+import { phasesOf } from './plan-data'
 import { tr } from './text'
 
 const TYPES = ['discussion', 'implementation', 'delivery', 'quick_task'] as const
@@ -63,16 +63,15 @@ function TypeBlock(ctx: ViewCtx, type: string, phases: { id: string; user?: bool
   )
 }
 
-export async function renderLegendView($: any, ctx: ViewCtx) {
+export function renderLegendView(ctx: ViewCtx) {
   const { Box, Text } = ctx.el
-  const loops = await readLoops($)
   const flow = ['lgFlow1', 'lgFlow2', 'lgFlow3', 'lgFlow4'].map(k => `• ${tr(ctx.lang, k)}`)
   const sessions = ['lgSes1', 'lgSes2', 'lgSes3', 'lgSes4', 'lgSes5', 'lgSes6', 'lgSes7'].map(k => `• ${tr(ctx.lang, k)}`)
   return (
     <Box flexDirection="column" gap={1}>
       {Marks(ctx)}
       <Text bold color={C.ink}>{tr(ctx.lang, 'lgTypes')}</Text>
-      {TYPES.map(type => TypeBlock(ctx, type, loops?.types[type]?.phases ?? []))}
+      {TYPES.map(type => TypeBlock(ctx, type, phasesOf(ctx.data.loops, type)))}
       {Block(ctx, tr(ctx.lang, 'lgFlow'), flow)}
       {Block(ctx, tr(ctx.lang, 'lgSessions'), sessions)}
     </Box>

@@ -1,7 +1,7 @@
 /*
- * Test results per group of the plain plan (group C of stage «Test e revisione»). When a session
+ * Test results per letter of the build plan (a «group»). When a session
  * runs a Bash or PowerShell command while its implementation stage is in the build, test or review phase,
- * and the command belongs to a group (the key of the group's «Test (key):» line), the output is
+ * and the command belongs to a group (it is one of the letter's test commands), the output is
  * read and the group's counts are written. Each session writes its own file,
  * blueprint/checks/<stage id>--<worktree or «main»>.json, so two children never overwrite each
  * other; the reader keeps, per group, the most recent result. In the test phase the main session
@@ -10,9 +10,9 @@
  * A command that ends with an error is read too (outputOf): red tests make most runners exit so.
  */
 import { SAFE_ID, findRepo, slug } from './repo'
-import { readPlan } from './plan-data'
-import { readSteps } from './plan-steps'
-import type { StepSection } from './plan-steps'
+import { loadProject } from './project'
+import { planOf } from './plan-data'
+import { groupKey, readSteps } from './plan-steps'
 import { parseTestOutput } from './test-output'
 import type { Count, TestOutput } from './test-output'
 import type { StageModel } from './types'
@@ -23,9 +23,6 @@ type ChecksFile = { v: 1; groups: Record<string, GroupResult> }
 // review too: its findings are fixed in place (3.6.0), and so are the tests they break
 const RECORDED_PHASES = new Set(['build', 'test', 'review'])
 const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/
-
-/** The name a group's result is kept under: its title, or the session's name when it has none. */
-export const groupKey = (s: StepSection) => s.group ?? s.name
 
 const dir = (main: string) => `${main}/blueprint/checks`
 
@@ -88,16 +85,28 @@ function runsKey(command: string, key: string): boolean {
   })
 }
 
-/** The counts that belong to one key: a test file's own block, or the whole run when the command is the key. */
-function countFor(key: string, command: string, out: TestOutput): Count | null {
-  const base = key.split(/[\\/]/).pop()!
+/** The counts of one of a letter's test commands: its test file's own block, or the whole run when it is what ran. */
+function countOf(run: string, command: string, out: TestOutput): Count | null {
+  const base = run.split(/[\\/]/).pop()!
   if (TEST_FILE.test(base) && out.files[base]) return out.files[base]!
-  return runsKey(command, key) ? out : null
+  return runsKey(command, run) ? out : null
+}
+
+/**
+ * The counts of a letter in this run: its test files that ran, added up, or the whole run when it is
+ * one of its commands. shortcut: a letter with several commands run one by one keeps the last
+ * one's counts, until the counts are kept per command.
+ */
+function countFor(runs: string[], command: string, out: TestOutput): Count | null {
+  const counts = [...new Set(runs.map(run => countOf(run, command, out)).filter((c): c is Count => c !== null))]
+  if (counts.length === 0) return null
+  if (counts.includes(out)) return out
+  return { passed: counts.reduce((n, c) => n + c.passed, 0), total: counts.reduce((n, c) => n + c.total, 0), failed: counts.flatMap(c => c.failed) }
 }
 
 /** The stage this session works on: the parallel one in a child, the current one in the main session. */
 async function stageOf($: any, main: string, child: boolean): Promise<StageModel | null> {
-  const plan = await readPlan($, main)
+  const plan = planOf(await loadProject($, main))
   if (!plan) return null
   const ok = (s?: StageModel): s is StageModel => !!s && SAFE_ID.test(s.id) && s.type === 'implementation' && s.status === 'in_progress' && RECORDED_PHASES.has(s.phase ?? '')
   if (child) { const s = plan.stages[plan.parallelIndex]; return ok(s) ? s : null }
@@ -116,7 +125,7 @@ async function stageOf($: any, main: string, child: boolean): Promise<StageModel
 
 /** What Claude reads when a test run counted for no group. */
 export const missNote = (stageId: string, out: Count) =>
-  `[Blueprint] This command printed a test summary (${out.passed} of ${out.total} passed) but runs no group's «Test (…)» key in blueprint/plans/${stageId}.md, so the panel did not count it (no group matched). Run a group's command as written in its Test line (a launcher before it, flags, pipes and redirections after it are fine), or fix the key.`
+  `[Blueprint] This command printed a test summary (${out.passed} of ${out.total} passed) but it is not the test command of any letter of the plan of «${stageId}», so the panel did not count it. Run a letter's command as the plan writes it (a launcher before it, flags, pipes and redirections after it are fine), or correct the command in the plan.`
 
 /**
  * Records a command's test counts. Says what happened, so the hook can tell Claude when a test run
@@ -124,16 +133,15 @@ export const missNote = (stageId: string, out: Count) =>
  * otherwise the panel would show old numbers as if they were new.
  */
 export async function recordRun($: any, command: string, output: string): Promise<{ note?: string }> {
-  const repo = await findRepo($, String(await $.session.cwd()).replace(/\\/g, '/'))
-  if (!repo) return {}
-  const stage = await stageOf($, repo.main, !!repo.worktree)
-  const out = stage && parseTestOutput(output)
-  if (!stage || !out) return {}
+  const out = parseTestOutput(output)
+  const repo = out && await findRepo($, String(await $.session.cwd()).replace(/\\/g, '/'))
+  const stage = repo && await stageOf($, repo.main, !!repo.worktree)
+  if (!out || !repo || !stage) return {}
   const at = new Date(await $.clock.now()).toISOString()
   const found: Record<string, GroupResult> = {}
-  for (const section of await readSteps($, repo.main, stage)) {
-    const count = section.testKey ? countFor(section.testKey, command, out) : null
-    if (count) found[groupKey(section)] = { passed: count.passed, total: count.total, failed: count.failed, source: 'seen', at }
+  for (const letter of readSteps(stage)) {
+    const count = countFor(letter.tests.flatMap(t => t.run ?? []), command, out)
+    if (count) found[groupKey(letter)] = { passed: count.passed, total: count.total, failed: count.failed, source: 'seen', at }
   }
   if (Object.keys(found).length === 0) {
     // only a known runner's summary is surely a test run: «2 failed attempts» in a git log is not

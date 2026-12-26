@@ -5,18 +5,18 @@
 import { expect, test } from 'claude-code/testing'
 import { engine, MAIN, PANE, sessionsWorld } from './harness'
 
-test('the parallel stage carries «2 figlie» and turns amber when a child is blocked', async ($, on) => {
+test('the parallel stage carries «2 sessioni in parallelo» and turns amber when a child is blocked', async ($, on) => {
   engine(on, sessionsWorld())
   await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount(PANE(surface))
-    if (surface === 'terminal') expect(await ui.find({ text: /2 figlie/ })).toBeDefined()
+    if (surface === 'terminal') expect(await ui.find({ text: /2 sessioni in parallelo/ })).toBeDefined()
     else {
-      expect(JSON.stringify(await ui.findAll({ type: 'Svg' }))).toContain('2 figlie')
+      expect(JSON.stringify(await ui.findAll({ type: 'Svg' }))).toContain('2 sessioni in parallelo')
       expect(JSON.stringify(await ui.find({ key: 'pill:kids:fb' }))).toContain('#4FB8A8') // the children's colour, not «in progress» blue
     }
-    expect(await ui.find({ text: /costruzione · ferma/ })).toBeDefined()
-    expect(await ui.find({ text: /area-clienti aspetta te/ })).toBeDefined() // the wait line names the child
+    expect(await ui.find({ text: /costruzione · tocca a te/ })).toBeDefined()
+    expect(await ui.find({ text: /^area-clienti aspetta una tua risposta in chat$/ })).toBeDefined() // the box names the child
     await ui.unmount()
   }
 })
