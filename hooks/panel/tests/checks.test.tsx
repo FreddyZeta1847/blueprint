@@ -87,7 +87,7 @@ test('a command is a group\'s only when it runs exactly its key: a launcher, fla
   expect(file(seen)['A. Corsi']).toMatchObject({ passed: 5, total: 5 })
 })
 
-test('pipes and redirections after a group\'s command still count (issue 004 seen in mote)', async ($, on) => {
+test('pipes and redirections after a group\'s command still count', async ($, on) => {
   const seen = engine(on, { ...world('test'), toolOut: { 'npm test -- corsi 2>&1 | tail -5': TAP(4, 0), 'npm test -- corsi > out.txt; cat out.txt': TAP(6, 0) } })
   await $.session.start({ cwd: MAIN, surface: 'desktop', isInteractive: true })
   await $.tool.call({ tool: 'Bash', command: 'npm test -- corsi 2>&1 | tail -5' })
