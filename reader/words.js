@@ -14,7 +14,7 @@ const IT = {
   stagesDone: '{done} tappe concluse su {all}', oneStageDone: '1 tappa conclusa su {all}', next: 'Le prossime tappe', lastDecisions: 'Le ultime decisioni', allDecisions: 'Tutte le {n} decisioni', inShort: 'Il progetto', contractsBetween: 'Contratti tra loro',
   hardOnes: 'Difficili da cambiare', elements: 'Elementi dell’architettura', toFill: 'Da completare', broken: 'File che non si leggono',
   miss_type: 'Decisioni senza tipo', miss_about: 'Decisioni messe sotto il tipo sbagliato', miss_rejected: 'Decisioni difficili senza alternative scritte', miss_nobody: 'Funzionamenti che nessun elemento realizza',
-  miss_choose: 'Elementi ancora da scegliere', miss_alone: 'Elementi che non parlano con nessuno', miss_path: 'Percorsi senza una fine', miss_contract: 'Contratti da completare', miss_lost: 'Rimandi a qualcosa che non c’è più',
+  miss_choose: 'Elementi ancora da scegliere', miss_alone: 'Elementi che non parlano con nessuno', miss_path: 'Percorsi senza una fine', miss_contract: 'Contratti da completare', miss_lost: 'Rimandi a qualcosa che non c’è più', miss_words: 'Manca la spiegazione semplice',
 
   // the stages
   st_done: 'conclusa', st_in_progress: 'in corso', st_todo: 'da fare', st_postponed: 'rimandata', doneOnes: 'concluse', due: 'entro il {d}', version: 'versione {v}', closedOn: 'conclusa il {d}',
@@ -73,7 +73,7 @@ const EN = {
   stagesDone: '{done} of {all} stages completed', oneStageDone: '1 of {all} stages completed', next: 'The next stages', lastDecisions: 'The latest decisions', allDecisions: 'All {n} decisions', inShort: 'The project', contractsBetween: 'Contracts between them',
   hardOnes: 'Hard to change', elements: 'Elements of the architecture', toFill: 'To complete', broken: 'Files that cannot be read',
   miss_type: 'Decisions with no kind', miss_about: 'Decisions filed under the wrong kind', miss_rejected: 'Hard decisions with no option left out', miss_nobody: 'Behaviour no element makes real',
-  miss_choose: 'Elements still to choose', miss_alone: 'Elements that talk with nobody', miss_path: 'Paths with no end', miss_contract: 'Contracts to complete', miss_lost: 'References to something that is gone',
+  miss_choose: 'Elements still to choose', miss_alone: 'Elements that talk with nobody', miss_path: 'Paths with no end', miss_contract: 'Contracts to complete', miss_lost: 'References to something that is gone', miss_words: 'Not told in plain words',
 
   st_done: 'completed', st_in_progress: 'in progress', st_todo: 'to do', st_postponed: 'postponed', doneOnes: 'completed', due: 'by {d}', version: 'version {v}', closedOn: 'completed on {d}',
   type_discussion: 'discussion', type_implementation: 'implementation', type_delivery: 'delivery', type_quick_task: 'quick task',

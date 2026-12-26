@@ -13,8 +13,8 @@
 const fs = require('fs');
 const path = require('path');
 const files = require('./files');
-const { loadAny, readPlanFile } = require('./convert');
-const { childCopy, stepsOf } = require('./ops');
+const { loadAny } = require('./convert');
+const { childCopy, ticksIn } = require('./ops');
 const loops = require('../data/loops.json');
 
 const only = (item, keys) => Object.fromEntries(keys.filter((k) => item[k] !== undefined).map((k) => [k, item[k]]));
@@ -22,26 +22,18 @@ const only = (item, keys) => Object.fromEntries(keys.filter((k) => item[k] !== u
 /** The half of a plan people follow: what each task needs and gives is for who writes the code. */
 function plainPlan(plan) {
   const task = (t) => only(t, ['id', 'title', 'words', 'steps']);
-  const letter = (l) => ({ ...only(l, ['id', 'title', 'words', 'session', 'correction', 'tests', 'done_when']), tasks: (l.tasks || []).map(task) });
-  return { ...only(plan, ['words', 'goal', 'approach']), letters: (plan.letters || []).map(letter) };
+  const letter = (l) => ({ ...only(l, ['id', 'title', 'words', 'session', 'tests', 'done_when']), tasks: (l.tasks || []).map(task) });
+  return { letters: (plan.letters || []).map(letter) };
 }
 
 /** Whether a child has its worktree: a removal on Windows may leave the folder behind, empty. */
 const isThere = (dir) => { try { return fs.readdirSync(dir).length > 0; } catch { return false; } };
 
-function ticked(projectDir, part, stage) {
-  const copy = childCopy(projectDir, part, stage);
-  let plan = null;
-  try { plan = JSON.parse(files.textOf(copy)); } catch { /* half written: at the next look */ }
-  plan = plan || readPlanFile(copy.replace(/\.json$/, '.md'));
-  return stepsOf(plan).filter((s) => s.done).map((s) => s.id);
-}
-
 function childrenOf(projectDir, stages, open) {
   const found = {};
   for (const id of open) for (const part of (stages[id] || {}).parts || []) {
     const worktree = path.resolve(childCopy(projectDir, part, id), '..', '..', '..');
-    if (isThere(worktree)) (found[id] = found[id] || {})[part] = ticked(projectDir, part, id);
+    if (isThere(worktree)) (found[id] = found[id] || {})[part] = [...ticksIn(childCopy(projectDir, part, id)).keys()];
   }
   return found;
 }

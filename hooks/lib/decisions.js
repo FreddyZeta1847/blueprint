@@ -147,9 +147,9 @@ function codeLines(lines) {
 
 /**
  * The lines of a text as a reader of Markdown sees its prose: code and HTML comments emptied. A
- * comment nobody closes hides nothing, like a fence.
+ * comment nobody closes hides nothing, like a fence. `keepCode`: only the comments go.
  */
-function proseLines(text) {
+function proseLines(text, { keepCode = false } = {}) {
   const lines = String(text || '').replace(/^\uFEFF/, '').split(LINE_END_RE);
   const code = codeLines(lines);
   // a `<!--` quoted in a code span opens nothing: it is looked for with the spans blanked out
@@ -158,7 +158,7 @@ function proseLines(text) {
   seen.forEach((line, i) => { if (!code.has(i) && line.includes('-->')) lastClose = i; });
   let inside = false;
   return lines.map((line, i) => {
-    if (code.has(i)) return '';
+    if (code.has(i)) return keepCode ? line : '';
     let at = 0;
     let kept = '';
     for (;;) {
@@ -347,6 +347,10 @@ function parseDecisionBlocks(markdown, { source = '', words = false } = {}) {
     const stage = value('stage').replace(/`/g, '').trim();
     if (stage) atom.stage = stage;
     for (const field of ['topic', 'changed', 'title', 'brief', ...(words ? ['more', 'important'] : [])]) if (value(field)) atom[field] = value(field);
+    if (words) {
+      const beside = (raw) => raw.replace(/[`*]/g, '').replace(/^[\s.,;:·—–()-]+/, '').trim();
+      atom.beside = { cost: beside(rawReversibility.replace(/^[\s`*]*(?:one|two)[\s_-]?way\b/i, '')), who: beside(rawDecidedBy.slice(decidedMatch ? decidedMatch[0].length : 0)) };
+    }
     atoms.push(atom);
   }
 
@@ -404,4 +408,4 @@ function isCheckable(atom) {
   return true;   // foundation, contract, legacy feature
 }
 
-module.exports = { proseLines, parseDecisionBlocks, unitOf, isCheckable, DECIDED_BY_STATUS };
+module.exports = { proseLines, headingOf, parseDecisionBlocks, unitOf, isCheckable, DECIDED_BY_STATUS };

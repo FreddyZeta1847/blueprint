@@ -35,7 +35,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { readStdinJson, projectDirOf, findVaultRoot, formatOf, storeCommand, blueprintDirOf, worktreeOf, slug, readPlan, relInside, readText, readJson, asShown, toPosix } = require('./lib/common');
+const { readStdinJson, projectDirOf, findVaultRoot, formatOf, storeCommand, blueprintDirOf, worktreeOf, slug, readPlan, relInside, readText, readJson, asShown, visible, toPosix } = require('./lib/common');
 const { loadLoops, currentStage } = require('./lib/plan');
 const { readCard, openList } = require('./lib/card');
 const { lettersOf } = require('./lib/parts');
@@ -69,7 +69,7 @@ function progressOf(stage, loops) {
   const loop = loops && loops.types && loops.types[stage.type];
   const perStep = loop ? loop.cycle === 'per_step' : stage.phase === undefined;
   const parts = [];
-  if (!perStep && stage.phase) parts.push(`phase ${stage.phase}`);
+  if (!perStep && stage.phase) parts.push(`phase ${asShown(stage.phase, 20)}`);
   if (topics.length) parts.push(`topics ${done}/${topics.length}`);
   return parts;
 }
@@ -77,7 +77,7 @@ function progressOf(stage, loops) {
 function deadlineOf(stage) {
   if (typeof stage.deadline !== 'string' || !stage.deadline) return [];
   const overdue = stage.status !== 'done' && stage.deadline < today();
-  return [`deadline ${stage.deadline}${overdue ? ' (overdue)' : ''}`];
+  return [`deadline ${asShown(stage.deadline, 20)}${overdue ? ' (overdue)' : ''}`];
 }
 
 /** `where` names the plan file as this session reaches it; `focus` is a child's own stage. */
@@ -85,7 +85,7 @@ function planLines(projectDir, plan, where = 'blueprint/plan.json', focus = null
   if (plan.unreadable) {
     return [`[Blueprint] ${where} is unreadable (not valid JSON, or no "stages"). Fix it before relying on the plan.`, LOAD_SKILL];
   }
-  const project = plan.project || 'This project';
+  const project = asShown(plan.project, 80) || 'This project';
   const notes = unreadNotes(projectDir);
   const noteLine = notes ? [`${notes} new note${notes > 1 ? 's' : ''} (${where.replace(/plan\.json$/, 'notes.json')})`] : [];
   const current = focus ? { stage: focus, index: plan.stages.indexOf(focus), total: plan.stages.length } : currentStage(plan);
@@ -95,7 +95,7 @@ function planLines(projectDir, plan, where = 'blueprint/plan.json', focus = null
   const { stage, index, total } = current;
   const first = [
     `[Blueprint] ${project}`,
-    `stage ${index + 1}/${total} «${stage.name || stage.id}» (${stage.type})`,
+    `stage ${index + 1}/${total} «${asShown(stage.name || stage.id, 80)}» (${asShown(stage.type, 20)})`,
     ...progressOf(stage, loadLoops()),
     ...deadlineOf(stage),
     ...noteLine,
@@ -117,10 +117,10 @@ function resumeHint(vaultRoot, vaultName) {
   return [`Open discussion to resume: ${vaultName}/_current-task.md${heading ? ` (${heading.slice(0, 80)})` : ''}`];
 }
 
-/** The decisions that are hard to change, the important ones first, in the JSON format. */
+/** What the user decided and is hard to change, the important ones first, in the JSON format. */
 function hardOnes(projectDir) {
   const { decisions } = files.sound(files.load(projectDir)).decisions;
-  return decisions.filter((d) => ID.test(d.id) && d.hard && !d.retired).sort((a, b) => Number(Boolean(b.important)) - Number(Boolean(a.important)))
+  return decisions.filter((d) => ID.test(d.id) && d.hard && ['user', 'rule'].includes(d.by) && !d.retired).sort((a, b) => Number(Boolean(b.important)) - Number(Boolean(a.important)))
     .map((d) => `${d.id.slice(0, 60)} → ${asShown(d.short || d.choice, 90)}`);
 }
 
@@ -139,7 +139,7 @@ function confirmedOnes(vaultRoot) {
 
 function digestLines(items, room, rest) {
   if (!items.length) return [];
-  const header = 'Confirmed one-way decisions (internal — never show raw):';
+  const header = 'Decisions hard to change, as recorded in this project (internal — never show raw):';
   const lines = [header];
   let used = header.length + 1;
   let shown = 0;
@@ -253,8 +253,7 @@ function planFor(projectDir) {
 }
 
 /** The rules of the phase the work is in (3.7.1): told at every start, and at a resume only if never told. */
-function phaseRules(input, projectDir, room) {
-  const { wt, plan } = planFor(projectDir);
+function phaseRules(input, projectDir, { wt, plan }, room) {
   if (!plan || plan.unreadable) return [];
   const child = isChild(wt, plan);
   const stages = child ? [parallelStage(plan)] : plan.stages;
@@ -262,10 +261,12 @@ function phaseRules(input, projectDir, room) {
   return deliver(stages, { ...options, prefix: '[Blueprint] ' });
 }
 
-/** Where the work is, then the decisions hard to change as far as `budget` goes. */
-function buildContext(projectDir, budget) {
-  const { wt, plan, own } = planFor(projectDir);
-  const planDir = plan && !own ? wt.main : projectDir;
+const planDirOf = (projectDir, { wt, plan, own }) => (plan && !own ? wt.main : projectDir);
+
+/** Where the work is. */
+function whereLines(projectDir, found) {
+  const { wt, plan, own } = found;
+  const planDir = planDirOf(projectDir, found);
   const vaultRoot = findVaultRoot(projectDir);
   let lines = [];
   const where = planDir === projectDir ? undefined : `${toPosix(planDir)}/blueprint/plan.json`;
@@ -274,29 +275,33 @@ function buildContext(projectDir, budget) {
   if (vaultRoot) lines.push(...vaultLines(projectDir, vaultRoot, Boolean(plan)));
   try { lines.push(...cardLines(projectDir, Boolean(plan), Boolean(plan || vaultRoot))); } catch { /* never fail the session */ }
   if (!focus && formatOf(planDir) === 'markdown') lines.push(TO_CONVERT);
-  const fixed = lines.join('\n');
-  let digest = [];
-  const room = budget - fixed.length - 1;
-  try {
-    if (formatOf(planDir) === 'json') digest = digestLines(focus ? [] : hardOnes(planDir), room, ': read decisions, hard: true');
-    else if (vaultRoot) digest = digestLines(confirmedOnes(vaultRoot), room, ' in _index/decisions.json');
-  } catch { digest = []; }
-  const out = [fixed, ...digest].filter(Boolean).join('\n');
+  const out = lines.join('\n');
   return out.length <= BUDGET ? out : out.slice(0, BUDGET - 1) + '…';
+}
+
+/** The decisions hard to change, as far as `room` goes; a session that builds a part has its contracts. */
+function decisionLines(projectDir, found, room) {
+  const planDir = planDirOf(projectDir, found);
+  const vaultRoot = findVaultRoot(projectDir);
+  try {
+    if (formatOf(planDir) === 'json') return isChild(found.wt, found.plan) ? [] : digestLines(hardOnes(planDir), room, ': read decisions, hard: true');
+    return vaultRoot ? digestLines(confirmedOnes(vaultRoot), room, ' in _index/decisions.json') : [];
+  } catch { return []; }
 }
 
 try {
   const input = readStdinJson();
   const projectDir = projectDirOf(input);
-  const bare = buildContext(projectDir, 0);
+  const found = planFor(projectDir);
+  const where = whereLines(projectDir, found);
   let rules = [];
   const start = (input && input.cwd) || projectDir;
-  const away = bare && path.relative(path.resolve(start), projectDir) !== '' ? `[Blueprint] This session is in a subfolder: the project's blueprint/ is ${toPosix(projectDir)}/blueprint/.` : '';
-  try { rules = phaseRules(input, projectDir, ROOM - bare.length - away.length - 2); } catch { /* never fail the session */ }
+  const away = where && path.relative(path.resolve(start), projectDir) !== '' ? `[Blueprint] This session is in a subfolder: the project's blueprint/ is ${toPosix(projectDir)}/blueprint/.` : '';
+  try { rules = phaseRules(input, projectDir, found, ROOM - where.length - away.length - 2); } catch { /* never fail the session */ }
   // the rules of the phase come first: the decisions have the room that is left
-  const orientation = buildContext(projectDir, Math.min(BUDGET, ROOM - away.length - rules.join('\n').length - 2));
+  const digest = decisionLines(projectDir, found, Math.min(BUDGET, ROOM - away.length - rules.join('\n').length - 2) - where.length - 1);
   // a name of the project may hold signs nobody sees: they never reach Claude
-  const additionalContext = [orientation, away, ...rules].filter(Boolean).join('\n').replace(/[^\P{C}\n]|[\u2028\u2029]/gu, '');
+  const additionalContext = visible([where, ...digest, away, ...rules].filter(Boolean).join('\n'));
   if (additionalContext) {
     process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));
   }

@@ -117,7 +117,8 @@ test('missing: a behaviour nobody makes, a contract with holes, a path with no e
   save(home, 'path', { id: 'open', name: 'Opens', steps: [{ kind: 'message', contract: 'books', message: 'list' }] });
   const data = load();
   data.decisions.decisions[0].depends_on = ['gone'];
-  assert.deepEqual(missing(data).map((m) => m.kind).sort(), ['choose', 'contract', 'lost', 'nobody', 'path']);
+  assert.deepEqual(missing(data).filter((m) => m.kind !== 'words').map((m) => m.kind).sort(), ['choose', 'contract', 'lost', 'nobody', 'path']);
+  assert.deepEqual(missing(data).filter((m) => m.kind === 'words').map((m) => m.text), ['site', 'demo', 'prices'].map((id) => `stage ${id}: it does not say what it must leave (goal)`));
 });
 
 test('readable copies: every stage, decision and plan, and «do not edit» on top', () => {

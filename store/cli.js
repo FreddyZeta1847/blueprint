@@ -6,8 +6,10 @@
  *   node store/cli.js read [what] [id] [--stage x --type y …]     node store/cli.js read fields decision
  *   node store/cli.js save <kind> < fields.json                   one record, or a list of them
  *   node store/cli.js save plan <stage> < plan.txt                the plan of a stage, as text
- *   node store/cli.js move <phase|open|done|postponed> [--stage x --topic y --outcome "…"]
- *   node store/cli.js tick A1.1 A1.2 [--stage x] [--from <part>] [--undo true]
+ *   node store/cli.js save plan <stage> --remove A1.2,B           what is dropped, with the user's yes
+ *   node store/cli.js move <phase|open|done|postponed> [--stage x --topic y --outcome "…" --reason "…"]
+ *                     [--skip '{"id":"<phase>","reason":"…"}']    an optional phase left out
+ *   node store/cli.js tick A1.1 A1.2 [--stage x] [--from <part>] [--undo]
  *   node store/cli.js convert                                     Markdown data → JSON, old files kept
  *   node store/cli.js to-md                                       readable copies in blueprint/md/
  *   node store/cli.js data                                        everything as JSON;
@@ -15,85 +17,127 @@
  *   node store/cli.js panel                                       what the panel draws from, as JSON
  *   node store/cli.js call < {"tool","input","cwd","session"}     the mod's way in; answers JSON
  *
- * It exits with 1 and says why when something was not saved.
+ * `--ok`, for save and move, says that the user has just agreed to it: never add it by yourself. A
+ * record goes in as it is, {"id": …}: the `kind` is the word after `save`. It exits with 1 and says
+ * why when something was not saved.
  */
 const fs = require('fs');
 const path = require('path');
 const files = require('./files');
 const { save, move, tick, homeOf, Refusal } = require('./ops');
 const { read } = require('./read');
+const { asShown, visible, findVaultRoot } = require('../hooks/lib/common');
 
 const refuse = (text) => { throw new Refusal(text); };
 const stdin = () => { try { return fs.readFileSync(0, 'utf8').replace(/^\uFEFF/, ''); } catch { return ''; } };
 
-/** `--key value` pairs, and what is left; true, false and [lists] are read as such. */
+function parse(text, what) {
+  try { return JSON.parse(text); } catch (e) { return refuse(`${what} is not valid JSON: ${e.message}`); }
+}
+
+/** `--key value` pairs, and what is left. true, false, {fields} and [lists] are read as such; no value is true. */
 function argsOf(argv) {
   const flags = {};
   const rest = [];
   for (let i = 0; i < argv.length; i++) {
     if (!argv[i].startsWith('--')) { rest.push(argv[i]); continue; }
-    const value = argv[++i];
-    flags[argv[i - 1].slice(2).replace(/-/g, '_')] = value === 'true' ? true : value === 'false' ? false : value;
+    const name = argv[i];
+    const isAlone = argv[i + 1] === undefined || argv[i + 1].startsWith('--');
+    const value = isAlone ? 'true' : argv[++i];
+    flags[name.slice(2).replace(/-/g, '_')] = /^(?:true$|false$|[{[])/.test(value) ? parse(value, name) : value;
   }
   return { flags, rest };
-}
-
-function parse(text, what) {
-  try { return JSON.parse(text); } catch (e) { return refuse(`${what} is not valid JSON: ${e.message}`); }
 }
 
 // ---------------------------------------------------------------- converting
 
 const ARCHIVE = 'archive/before-json';
 
-/** The old Markdown, and the old plan, are moved aside: nothing is deleted. */
+/** The old files are moved aside: nothing is deleted. One that does not move (a program keeps it open) sends them all back. */
 function archive(dir, rels) {
+  const moved = [];
+  const putBack = () => moved.reverse().forEach(([from, to]) => fs.renameSync(to, from));
   for (const rel of rels) {
     const from = path.join(dir, rel);
-    if (!fs.existsSync(from)) continue;
     const to = path.join(dir, ARCHIVE, rel);
-    fs.mkdirSync(path.dirname(to), { recursive: true });
-    fs.renameSync(from, to);
+    if (!fs.existsSync(from)) continue;
+    try {
+      fs.mkdirSync(path.dirname(to), { recursive: true });
+      fs.renameSync(from, to);
+      moved.push([from, to]);
+    } catch (e) {
+      putBack();
+      dropEmpty(path.join(dir, ARCHIVE));
+      refuse(`Not converted, and nothing has changed: blueprint/${rel} cannot be moved (${e.code}). A program has it open: close it, then convert again.`);
+    }
   }
+  return putBack;
+}
+
+/** The empty folders left by a conversion that went back; one that holds something stays. */
+function dropEmpty(dir) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) if (e.isDirectory()) dropEmpty(path.join(dir, e.name));
+  try { fs.rmdirSync(dir); } catch { /* it holds something */ }
 }
 
 function convertProject(home) {
-  const { convert, markdownUnder } = require('./convert');
+  const { convert, markdownUnder, otherFiles } = require('./convert');
   const { lost } = require('./proof');
   const { missing } = require('./missing');
   const dir = files.root(home.dir);
   if (files.isStore(home.dir)) refuse('This project already keeps its data in JSON.');
-  if (fs.existsSync(path.join(dir, ARCHIVE))) refuse(`blueprint/${ARCHIVE}/ is already there: move it away first, so that nothing is written over.`);
+  if (fs.existsSync(path.join(dir, ARCHIVE)) || !files.isOwn(path.join(dir, ARCHIVE))) refuse(`blueprint/${ARCHIVE}/ is already there: move it away first, so that nothing is written over.`);
   const data = convert(home.dir);
+  const bad = data.broken.find((b) => b.file === 'plan.json');
+  if (bad) refuse(`Not converted: blueprint/plan.json cannot be read (${bad.why}), and the stages would be lost. Restore it from git, or fix it by hand.`);
   if (!data.plan && !data.context && !data.decisions.decisions.length) refuse('There is nothing to convert here.');
   const gone = lost(home.dir, data);
   const old = markdownUnder(dir);
+  const others = otherFiles(home.dir);
+  const vault = findVaultRoot(home.dir);
   return files.locked(home.dir, () => {
-    if (fs.existsSync(path.join(dir, 'plan.json'))) { fs.mkdirSync(path.join(dir, ARCHIVE), { recursive: true }); fs.copyFileSync(path.join(dir, 'plan.json'), path.join(dir, ARCHIVE, 'plan.json')); }
-    writeAll(home.dir, data);
-    archive(dir, ['decisions', ...old.filter((f) => !f.startsWith('decisions/'))]);
+    const putBack = archive(dir, ['plan.json', 'decisions', ...old.filter((f) => !f.startsWith('decisions/'))]);
+    const written = [];
+    try { writeAll(home.dir, data, written); } catch (e) {
+      written.forEach((rel) => fs.rmSync(path.join(dir, rel), { force: true }));
+      putBack();
+      dropEmpty(path.join(dir, ARCHIVE));
+      throw e;
+    }
     const holes = missing(data);
     return { text: [`Converted: ${data.plan ? data.plan.stages.length : 0} stages, ${Object.keys(data.plans).length} plans, ${data.decisions.decisions.length} decisions, ${Object.keys(data.documents).length} documents. The old files are in blueprint/${ARCHIVE}/.`,
-      gone.length ? `Lines of the old files not found in the new data, to be looked at one by one:\n${gone.slice(0, 40).map((g) => `- ${g.file}:${g.line} ${g.text.slice(0, 160)}`).join('\n')}` : 'Every line of the old files was found in the new data.',
+      ...(vault && path.dirname(vault) === path.resolve(home.dir) ? [`${path.basename(vault)}/ stays where it is, and is read no more: propose to the user to put it away.`] : []),
+      gone.length ? `Lines of the old files not found in the new data (${gone.length}), to be looked at one by one:\n${listed(gone.map((g) => `${g.file}:${g.line} ${asShown(g.text, 160)}`), 40)}` : 'Every line of the old files was found in the new data.',
+      ...(data.renamed.length ? [`Two decisions had the same id, and the second has a new one:\n${listed(data.renamed.map(([from, to, about]) => `${from} → ${to} (${about})`), 20)}`] : []),
+      ...(others.length ? [`Not text, so not carried over: look whether they hold something to save by hand (which files an element has, old decisions):\n${listed(others, 20)}`] : []),
       ...(holes.length ? [`Still to write: ${holes.length} things (read missing). First give each decision its type, dividing them into areas (behaviour), elements (architecture) and contracts.`] : [])].join('\n') };
   });
 }
 
-function writeAll(projectDir, data) {
-  if (data.context) files.write(projectDir, 'context.json', data.context);
-  for (const name of ['decisions', 'architecture', 'contracts']) files.write(projectDir, files.SINGLE[name], data[name]);
-  for (const folder of ['stages', 'plans', 'documents']) for (const [id, value] of Object.entries(data[folder])) files.write(projectDir, `${folder}/${id}.json`, value);
+const listed = (lines, max) => [...lines.slice(0, max), ...(lines.length > max ? [`(+${lines.length - max} more)`] : [])].map((l) => `- ${l}`).join('\n');
+
+/** `written` gets the name of every file made here, so that a failure can take them away. */
+function writeAll(projectDir, data, written) {
+  const put = (rel, value) => {
+    if (!fs.existsSync(path.join(files.root(projectDir), rel))) written.push(rel);
+    files.write(projectDir, rel, value);
+  };
+  if (data.context) put('context.json', data.context);
+  for (const name of ['decisions', 'architecture', 'contracts']) put(files.SINGLE[name], data[name]);
+  for (const folder of ['stages', 'plans', 'documents']) for (const [id, value] of Object.entries(data[folder])) put(`${folder}/${id}.json`, value);
+  if (data.plan) put('plan.json', data.plan); // last: it is what says «this is the new format»
   data.history.forEach((e) => files.log(projectDir, e));
-  if (data.plan) files.write(projectDir, 'plan.json', data.plan); // last: it is what says «this is the new format»
 }
 
 function toMd(home, lang) {
   const { toMarkdown } = require('./to-md');
-  const data = files.load(home.dir);
-  const copies = toMarkdown(data, lang || (/[àèéìòù]/.test(JSON.stringify(data.plan || '') + JSON.stringify(data.context || '')) ? 'it' : 'en'));
-  const dir = path.join(files.root(home.dir), 'md');
-  for (const [name, text] of Object.entries(copies)) files.writeWhole(path.join(dir, name), text);
-  return { text: `Written: ${Object.keys(copies).length} files in blueprint/md/.` };
+  const { langOf } = require('./labels');
+  if (!files.isStore(home.dir)) refuse('There is no data in JSON here to make copies of.');
+  const data = files.sound(files.load(home.dir));
+  // an id of a file changed by hand never becomes a path elsewhere
+  const copies = Object.entries(toMarkdown(data, lang || langOf(data))).filter(([name]) => /^(?:[a-z]+\/)?[a-z0-9-]+\.md$/.test(name));
+  for (const [name, text] of copies) files.writeWhole(home.dir, `md/${name}`, text);
+  return { text: `Written: ${copies.length} files in blueprint/md/.` };
 }
 
 // ---------------------------------------------------------------- one door for every tool
@@ -101,8 +145,8 @@ function toMd(home, lang) {
 function run(tool, input, home) {
   if (tool === 'read') return { text: read(home, input) };
   if (tool === 'save') {
-    const { kind, data, ok, session, order, ...fields } = input;
-    return save(home, kind, data === undefined ? fields : typeof data === 'string' ? parse(data, 'data') : data, { ok, session, order });
+    const { kind, data, ok, session, ...fields } = input;
+    return save(home, kind, data === undefined ? fields : typeof data === 'string' ? parse(data, 'data') : data, { ok, session });
   }
   if (tool === 'move') return move(home, input);
   if (tool === 'tick') return tick(home, input);
@@ -122,6 +166,7 @@ function answer(tool, input, cwd) {
   const home = homeOf(cwd);
   const out = run(tool, input, home);
   if (tool === 'move') out.text = [out.text, ...rulesOf(out.stage, home, input.session)].join('\n\n');
+  if (!['data', 'panel'].includes(tool)) out.text = visible(out.text); // names and texts of the project end in it
   if (!['read', 'data', 'panel'].includes(tool)) require('../hooks/lib/reader-refresh').refreshReader(home.dir);
   return out;
 }
@@ -133,6 +178,7 @@ function fromArgs(argv) {
   if (tool === 'move') return answer('move', { ...(rest[0] && { to: rest[0] }), ...flags }, cwd);
   if (tool === 'tick') return answer('tick', { steps: rest, ...flags }, cwd);
   if (tool !== 'save') return answer(tool, flags, cwd);
+  if (rest[0] === 'plan' && flags.remove) return answer('save', { kind: 'plan', ok: flags.ok, data: { stage: rest[1], remove: String(flags.remove).split(/[\s,]+/) } }, cwd);
   const text = stdin();
   const isPlanText = rest[0] === 'plan' && !text.trimStart().startsWith('{');
   return answer('save', { kind: rest[0], ...flags, data: isPlanText ? { stage: rest[1], text } : parse(text, 'What was given') }, cwd);

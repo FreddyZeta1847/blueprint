@@ -4,18 +4,19 @@
  *
  *   missing(data) -> [{ kind, on, id, text }]   kind groups them on the pages; on + id say where
  *
- * It looks for: decisions with no kind, or about something that is not there; behaviour nobody
- * makes real; elements that talk with no contract, or stand alone; contracts with a field still
- * empty; paths with no end; references to what no longer exists.
+ * It looks for: decisions with no kind, about something that is not there, or not told in plain words;
+ * stages that do not say what they leave, or how they ended; behaviour nobody makes real; elements that
+ * talk with no contract, or stand alone; contracts with a field still empty; paths with no end;
+ * references to what no longer exists.
  */
-const { refsIn, idsOf, TARGET } = require('./ops');
+const { refsIn, lostMessages, idsOf, TARGET } = require('./ops');
 const { KIND } = require('./schema');
-
 
 function lostRefs(data) {
   const out = [];
   const look = (kind, items) => items.forEach((x) => refsIn(KIND[kind], x).forEach((r) => {
-    if (idsOf[r.to](data).includes(r.id)) return;
+    // a stage taken out of the plan keeps its file: what was born in it still says so
+    if (idsOf[r.to](data).includes(r.id) || (r.to === 'stage' && (data.stages[r.id] || {}).removed)) return;
     out.push({ kind: 'lost', on: kind, id: x.id, text: `${kind} ${x.id}: ${r.at} names «${r.id}», which is not there` });
   }));
   look('decision', data.decisions.decisions);
@@ -23,7 +24,20 @@ function lostRefs(data) {
   look('element', data.architecture.elements);
   look('contract', data.contracts.contracts);
   look('path', data.contracts.paths);
+  for (const p of data.contracts.paths) for (const text of lostMessages(data, p)) out.push({ kind: 'lost', on: 'path', id: p.id, text: `path ${p.id}: ${text}` });
   return out;
+}
+
+/** What people read first: with none of it a page has only a name. */
+function wordHoles(data) {
+  const untold = data.decisions.decisions.filter((d) => !d.retired && (!d.short || !d.more))
+    .map((d) => ({ kind: 'words', on: 'decision', id: d.id, text: `decision ${d.id}: not told in plain words (${['short', 'more'].filter((k) => !d[k]).join(', ')})` }));
+  const stages = (data.plan ? data.plan.stages : []).flatMap((s) => {
+    const { goal, outcome } = data.stages[s.id] || {};
+    const text = s.status === 'done' ? !outcome && 'it is done and does not say how it ended (outcome)' : !goal && 'it does not say what it must leave (goal)';
+    return text ? [{ kind: 'words', on: 'stage', id: s.id, text: `stage ${s.id}: ${text}` }] : [];
+  });
+  return [...stages, ...untold];
 }
 
 function decisionHoles(data) {
@@ -61,7 +75,7 @@ function mapHoles(data) {
   const { elements } = data.architecture;
   const talking = new Set(data.contracts.contracts.flatMap((c) => [c.from, c.to]));
   const out = elements.filter((e) => e.to_choose).map((e) => ({ kind: 'choose', on: 'element', id: e.id, text: `element ${e.id}: still to be chosen` }));
-  if (data.contracts.contracts.length) out.push(...elements.filter((e) => !talking.has(e.id)).map((e) => ({ kind: 'alone', on: 'element', id: e.id, text: `element ${e.id}: it talks with nobody` })));
+  if (data.contracts.contracts.length) out.push(...elements.filter((e) => e.kind !== 'person' && !talking.has(e.id)).map((e) => ({ kind: 'alone', on: 'element', id: e.id, text: `element ${e.id}: it talks with nobody` })));
   for (const p of data.contracts.paths) {
     const last = (p.steps || []).slice(-1)[0];
     if (!last || last.kind !== 'end') out.push({ kind: 'path', on: 'path', id: p.id, text: `path ${p.id}: it does not say how it ends` });
@@ -69,6 +83,6 @@ function mapHoles(data) {
   return out;
 }
 
-const missing = (data) => [...decisionHoles(data), ...areaHoles(data), ...mapHoles(data), ...contractHoles(data), ...lostRefs(data)];
+const missing = (data) => [...decisionHoles(data), ...areaHoles(data), ...mapHoles(data), ...contractHoles(data), ...wordHoles(data), ...lostRefs(data)];
 
 module.exports = { missing };

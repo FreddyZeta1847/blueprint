@@ -3,7 +3,8 @@
  * JSON files, the same that store/files.js loads. Pure: nothing is written. Used by the `convert`
  * command, which saves the result, and by the reader, which shows an old project with today's pages.
  *
- *   convert(projectDir) -> { …the data of files.load, history, converted: true }
+ *   convert(projectDir) -> { …the data of files.load, history, converted: true,
+ *                            renamed: [[old id, new id, about]] }   two decisions had the same id
  *   loadAny(projectDir) -> the same data, from the JSON files when the project has them
  *
  * What it reads: context.md, plan.json (version 1 to 3), plans/*.md, the decisions folder (or an
@@ -30,7 +31,7 @@ const DATE = /\d{4}-\d{2}-\d{2}/;
 const some = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== '' && !(Array.isArray(v) && !v.length)));
 const plain = (s) => String(s || '').replace(/\*\*([^*]+)\*\*/g, '$1').trim();
 const word = (v) => (typeof v === 'string' || typeof v === 'number' ? String(v) : '');
-const idOf = (text) => slug(String(text)).replace(/^-+|-+$/g, '') || 'senza-nome';
+const idOf = (text) => slug(String(text)) || 'senza-nome';
 
 /** Every Markdown file under a folder, as paths with `/`; links and the reader's page are left out. */
 function markdownUnder(dir, base = '') {
@@ -39,7 +40,7 @@ function markdownUnder(dir, base = '') {
   try { entries = fs.readdirSync(path.join(dir, base), { withFileTypes: true }); } catch { return []; }
   return entries.flatMap((e) => {
     const rel = base ? `${base}/${e.name}` : e.name;
-    if (e.isDirectory()) return ['reader', 'archive', 'node_modules'].includes(e.name) || e.name.startsWith('.') ? [] : markdownUnder(dir, rel);
+    if (e.isDirectory()) return ['reader', 'archive', 'node_modules'].includes(e.name) || e.name.startsWith('.') || rel === 'md' ? [] : markdownUnder(dir, rel);
     return e.isFile() && /\.md$/i.test(e.name) ? [rel] : [];
   }).sort();
 }
@@ -83,7 +84,8 @@ const SOURCES = { utente: 'user', user: 'user', dedotta: 'deduced', dedotto: 'de
 const HEAD = { confirmed: /^(?:Confirmed|Confermat[ao])\s*:\s*(.*)$/i, size: /^(?:Size|Dimensione|Grandezza)\s*:\s*(.*)$/i, difficulty: /^(?:Difficulty|Difficoltà)\s*:\s*(.*)$/i, pace: /^(?:Pace|Ritmo)\s*:\s*(.*)$/i };
 const SIZES = { small: 'small', piccolo: 'small', piccola: 'small', medium: 'medium', medio: 'medium', media: 'medium', project: 'project', progetto: 'project' };
 
-function readCard(text) {
+/** `day`: when the file was written, for a yes whose date nobody can read. */
+function readCard(text, day) {
   if (!text.trim()) return null;
   const f = fileParts(text);
   const card = { project: f.name.replace(/^(?:Context|Contesto)\s*[—–-]\s*/i, '') || 'Progetto', answers: [], notes: [] };
@@ -92,7 +94,7 @@ function readCard(text) {
     const found = Object.entries(HEAD).map(([key, re]) => [key, re.exec(line.replace(/\*\*/g, ''))]).find(([, m]) => m);
     if (!found) { if (line.trim()) loose.push(line); continue; }
     const [key, [, value]] = found;
-    if (key === 'confirmed') { card.confirmed = (DATE.exec(value) || [undefined])[0]; if (value.replace(DATE, '').trim()) loose.push(line); continue; }
+    if (key === 'confirmed') { card.confirmed = (DATE.exec(value) || [value.trim() ? day : undefined])[0]; if (value.replace(DATE, '').trim()) loose.push(line); continue; }
     if (key !== 'size') { card[key] = value; continue; }
     const m = /^(\S+?)\s*(?:[—–-]+\s*([^]*))?$/.exec(value);
     if (m && SIZES[m[1].toLowerCase()]) Object.assign(card, some({ size: SIZES[m[1].toLowerCase()], size_why: m[2] })); else loose.push(line);
@@ -174,11 +176,14 @@ const NONE = /^(?:-|—|–|none|n\/a|nessun[ao]?)$/i;
 
 function fromAtom(atom) {
   const when = DATE.exec(atom.decided_on || '');
-  const aside = when ? '' : atom.decided_on;
+  const tidy = (s) => String(s || '').replace(/^[\s,;.:·—–-]+|[\s,;:·—–-]+$/g, '');
+  const YES = /^(?:sì|si|yes|true)(?![\p{L}\p{N}])/iu;
+  const { cost = '', who = '' } = atom.beside || {};
+  const asides = [tidy((atom.decided_on || '').replace(DATE, '')), tidy(who), YES.test(atom.important || '') ? tidy(atom.important.replace(YES, '')) : ''];
   return some({
     id: atom.id, question: atom.question, title: atom.title || atom.question, short: atom.brief, more: atom.more,
-    important: /^(?:sì|si|yes|true)/i.test(atom.important || '') || undefined,
-    choice: atom.choice, why: [atom.rationale, aside].filter(Boolean).join('\n'),
+    important: YES.test(atom.important || '') || undefined,
+    choice: atom.choice, why: [atom.rationale, ...asides].filter(Boolean).join('\n'), change_cost: cost,
     rejected: (atom.rejected || []).map((r) => { const m = REJECTED.exec(r); return m ? { what: m[1], why: m[2] } : { what: r }; }),
     hard: atom.reversibility === 'one-way', by: atom.decided_by, date: when ? when[0] : undefined,
     stage: atom.stage, topic: atom.topic, changes: changesOf(atom.changed),
@@ -381,7 +386,9 @@ function convert(projectDir) {
   data.plan = old ? { version: files.VERSION, project: word(old.project) || path.basename(projectDir), stages: short } : null;
   data.stages = stages;
 
-  const card = readCard(read(path.join(dir, 'context.md')));
+  const cardFile = path.join(dir, 'context.md');
+  const cardText = read(cardFile);
+  const card = cardText && readCard(cardText, fs.statSync(cardFile).mtime.toISOString().slice(0, 10));
   if (card) data.context = card.card;
 
   for (const rel of markdownUnder(path.join(dir, 'plans')).map((f) => `plans/${f}`)) {
@@ -401,8 +408,9 @@ function convert(projectDir) {
   const single = read(path.join(dir, 'decisions.md'));
   if (single) { done.add('decisions.md'); bullets.push(...readBullets(single, short, 'progetto')); }
   if (card && card.decisions) bullets.push(...readBullets(card.decisions, short, 'progetto'));
-  const known = new Set(data.decisions.decisions.map((d) => d.id));
-  data.decisions.decisions.push(...bullets.filter((b) => !known.has(b.id)));
+  const isKnown = (b) => data.decisions.decisions.some((d) => d.id === b.id && d.choice === b.choice);
+  for (const b of bullets) if (!isKnown(b)) data.decisions.decisions.push(b);
+  data.renamed = freeIds(data.decisions.decisions);
   if (bullets.length) data.decisions.areas.push({ id: 'progetto', name: 'Decisioni del progetto' });
 
   for (const rel of markdownUnder(dir)) {
@@ -410,6 +418,32 @@ function convert(projectDir) {
     if (text.trim()) addDocument(data, rel, text);
   }
   return data;
+}
+
+/** Two files could use the same id: the second decision takes a number, in the links of its own file too. */
+function freeIds(list) {
+  const taken = new Set(list.map((d) => d.id));
+  const seen = new Set();
+  const renamed = [];
+  for (const d of list) {
+    if (!seen.has(d.id)) { seen.add(d.id); continue; }
+    const old = d.id;
+    let n = 2;
+    while (taken.has(`${old}-${n}`)) n++;
+    d.id = `${old}-${n}`;
+    taken.add(d.id);
+    renamed.push([old, d.id, d.about]);
+    for (const x of list) if (x.about === d.about && x.type === d.type && x.depends_on) x.depends_on = x.depends_on.map((r) => (r === old ? d.id : r));
+  }
+  return renamed;
+}
+
+/** What the old folders hold that is neither text nor made again from it: modules.json, the atoms.json of the first format. */
+function otherFiles(projectDir) {
+  const vault = findVaultRoot(projectDir);
+  if (!vault) return [];
+  const all = fs.readdirSync(vault, { recursive: true }).map((f) => String(f).replace(/\\/g, '/'));
+  return all.filter((f) => /\.[a-z0-9]+$/i.test(f) && !/\.md$/i.test(f) && !/^(?:_index|Vocabulary)\//.test(f)).map((f) => `${path.basename(vault)}/${f}`).sort();
 }
 
 function readVault(vault, inside, data, done) {
@@ -433,4 +467,4 @@ function readVault(vault, inside, data, done) {
 /** The data of any project: as it is, or read from its Markdown, in memory (then `converted` is true). */
 const loadAny = (projectDir) => (files.isStore(projectDir) ? files.load(projectDir) : convert(projectDir));
 
-module.exports = { convert, loadAny, readPlanFile, markdownUnder, readAudit, changesOf };
+module.exports = { convert, loadAny, readPlanFile, markdownUnder, otherFiles };

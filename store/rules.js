@@ -10,6 +10,7 @@
  *   ordered(fields, value) -> the same value with its fields in the schema's order, empty ones out
  *   fitting(fields, value) -> { value, wrong }   for who only shows it: the same value without what is
  *                                                not of its type, and a line for each thing left out
+ *   oneLine(fields, value) -> the same value; only a `text` may have more than one line
  *   describe(fields, { type }) -> string   the fields of a kind, one line each
  */
 
@@ -41,8 +42,8 @@ function wrongValue(spec, value) {
 }
 
 function checkField(name, spec, value, opts, out) {
+  if (opts.outside && spec.auto && value !== undefined) { out.push(`"${name}" is written by the tool: leave it out`); return; }
   if (isEmpty(value)) return;
-  if (opts.outside && spec.auto) { out.push(`"${name}" is written by the tool: leave it out`); return; }
   if (spec.type === 'record') {
     if (!isRecord(value)) out.push(`"${name}" must hold the fields ${Object.keys(spec.fields).join(', ')}`);
     else out.push(...problems(spec.fields, value, opts).map((p) => `${name}: ${p}`));
@@ -88,10 +89,23 @@ function orderedValue(spec, value) {
 function ordered(fields, value) {
   if (!isRecord(value)) return value;
   const out = {};
-  for (const name of Object.keys(fields)) if (!isEmpty(value[name]) && value[name] !== false) out[name] = orderedValue(fields[name], value[name]);
+  const says = (spec, v) => (spec.type === 'any' ? v !== undefined && v !== null : !isEmpty(v) && v !== false);
+  for (const name of Object.keys(fields)) if (says(fields[name], value[name])) out[name] = orderedValue(fields[name], value[name]);
   for (const name of Object.keys(fields)) if (value[name] === false && fields[name].need) out[name] = false;
   // what the schema does not know is never thrown away: a newer Blueprint may have written it
   for (const name of Object.keys(value)) if (!fields[name]) out[name] = value[name];
+  return out;
+}
+
+/** The tools never write a name of two lines; a file changed by hand may hold one, and names end in messages. */
+function oneLine(fields, value) {
+  const flat = (spec, v) => {
+    if (isRecord(v)) return spec.type === 'record' ? oneLine(spec.fields, v) : v;
+    if (Array.isArray(v)) return spec.type === 'list' ? v.map((x) => flat(spec.of, x)) : v;
+    return typeof v === 'string' && spec.type !== 'text' && /[\r\n\v\f\u2028\u2029]/.test(v) ? v.replace(/\s+/g, ' ').trim() : v;
+  };
+  const out = { ...value };
+  for (const name of Object.keys(fields)) if (Object.hasOwn(value, name)) out[name] = flat(fields[name], value[name]);
   return out;
 }
 
@@ -133,11 +147,12 @@ function kindOf(spec) {
 function describe(fields, { type, depth = 0 } = {}) {
   const pad = '  '.repeat(depth);
   return Object.entries(fields).filter(([, s]) => available(s, type)).map(([name, s]) => {
-    const marks = [s.need && 'needed', s.auto && 'by the tool', s.max && `at most ${s.max} characters`, s.only && !type && `only ${s.only.join(', ')}`].filter(Boolean);
+    const isMany = s.type === 'list' && s.of.type === 'record' && !s.auto;
+    const marks = [s.need && 'needed', s.auto && 'by the tool', s.max && `at most ${s.max} characters`, isMany && (s.key ? `matched by ${s.key}` : 'given whole'), s.only && !type && `only ${s.only.join(', ')}`].filter(Boolean);
     const head = `${pad}${name} (${[kindOf(s), ...marks].join('; ')}): ${s.words}`;
     const inner = s.type === 'record' ? s.fields : s.type === 'list' && s.of.type === 'record' ? s.of.fields : null;
     return inner && depth < 3 ? `${head}\n${describe(inner, { type, depth: depth + 1 })}` : head;
   }).join('\n');
 }
 
-module.exports = { problems, ordered, fitting, describe, isEmpty, isRecord, ID };
+module.exports = { problems, ordered, fitting, oneLine, describe, isEmpty, isRecord, ID };

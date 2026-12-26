@@ -52,6 +52,7 @@ function projectDirOf(input) {
  * called the "vault", its v1/v2 name: vaultRoot, findVaultRoot, lib/vault.js.)
  */
 function findVaultRoot(projectDir) {
+  if (require('../../store/files').isStore(projectDir)) return null; // its decisions are in JSON: an old folder left there counts no more
   try {
     const modern = path.join(projectDir, 'blueprint', 'decisions');
     // a link is not followed: it may lead out of the project
@@ -93,8 +94,10 @@ function blueprintDirOf(projectDir) {
  * A child session's folder: a linked git worktree, whose `.git` is a file
  * "gitdir: <main>/.git/worktrees/<x>". Returns the main folder, the worktree's root folder and its
  * name (the folder's own name: git's entry may carry a suffix), or null for a normal checkout, no
- * `.git`, or anything unreadable. Never throws.
+ * `.git`, or anything unreadable. Never to another computer on the network: the `.git` file of a
+ * downloaded folder may name any place. Never throws.
  */
+const shareOf = (p) => (/^[\\/]{2}[^\\/]+[\\/]+[^\\/]+/.exec(p) || [''])[0].replace(/[\\/]+/g, '/').toLowerCase();
 function worktreeOf(dir) {
   try {
     // the session may start in a subfolder: the nearest `.git` up the tree decides, as the panel's findRepo
@@ -107,7 +110,8 @@ function worktreeOf(dir) {
         if (!stat.isFile()) return null;
         const m = /^gitdir:\s*(.+?)[\\/]\.git[\\/]worktrees[\\/][^\\/\s]+[\\/]?$/.exec(fs.readFileSync(gitPath, 'utf8').trim());
         // a relative gitdir (git's worktree.useRelativePaths) is relative to the worktree, not to us
-        return m ? { main: path.resolve(at, m[1]), name: path.basename(at), root: at } : null;
+        const main = m && path.resolve(at, m[1]);
+        return main && shareOf(main) === shareOf(at) ? { main, name: path.basename(at), root: at } : null;
       }
       const up = path.dirname(at);
       if (up === at) return null;
@@ -171,9 +175,14 @@ function readText(file) {
   }
 }
 
+/** Nor written through one. */
+const isOutside = (file) => isData(file) && !require('../../store/files').isOwn(file);
+
 /** Text of the project as it goes in a message to Claude: one line, without the signs nobody sees. */
 const asShown = (text, max = 400) => String(text === undefined || text === null ? '' : text).replace(/\s+/g, ' ').replace(UNSEEN, '').trim().slice(0, max);
 const onOneLine = (value) => JSON.parse(JSON.stringify(value), (_, v) => (typeof v === 'string' ? asShown(v, Infinity) : v));
+/** A whole message, its lines kept: only the signs nobody sees go. */
+const visible = (text) => String(text).split('\n').map((l) => l.replace(UNSEEN, '').replace(/[\u2028\u2029]/g, ' ')).join('\n');
 const UNSEEN = /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Cs}\p{Default_Ignorable_Code_Point}]/gu;
 
 function readJson(file, fallback) {
@@ -187,16 +196,20 @@ function readJson(file, fallback) {
 }
 
 function writeJson(file, value) {
+  if (isOutside(file)) return;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n', 'utf8');
 }
+
+/** No program named by the folder's own git settings runs: a downloaded project may hold any. */
+const SAFE_GIT = ['-c', 'safe.bareRepository=explicit', '-c', 'core.fsmonitor=false'];
 
 /** Git config name, then HEAD's author, then the OS user — config is empty on some real machines. */
 function auditWho(projectDir) {
   const tryGit = (args) => {
     try {
       // from this folder: on Windows a git.exe left in the project's one would run instead
-      const out = execFileSync('git', ['-C', projectDir, ...args], { cwd: __dirname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+      const out = execFileSync('git', [...SAFE_GIT, '-C', projectDir, ...args], { cwd: __dirname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
       return out || null;
     } catch {
       return null;
@@ -215,6 +228,7 @@ function nowStamp() {
 function appendAudit(vaultRoot, lines) {
   if (!lines.length) return;
   const auditFile = path.join(vaultRoot, '_audit.md');
+  if (isOutside(auditFile)) return;
   if (!fs.existsSync(auditFile)) {
     fs.writeFileSync(
       auditFile,
@@ -227,6 +241,8 @@ function appendAudit(vaultRoot, lines) {
 
 module.exports = {
   readStdinJson,
+  SIGNS,
+  isProject,
   projectDirOf,
   findVaultRoot,
   formatOf,
@@ -240,6 +256,8 @@ module.exports = {
   relInside,
   readText,
   asShown,
+  visible,
+  SAFE_GIT,
   readJson,
   writeJson,
   auditWho,

@@ -143,13 +143,15 @@ test('at the start, orientation and rules together stay under the limit', () => 
   planOf(dir, stageAt('plan'));
   const said = started(dir, newSession(), 'startup');
   assert.ok(said.length <= ROOM + 100, String(said.length));
-  planOf(dir, stageAt('review', { name: 'x'.repeat(900) }));
-  assert.match(started(dir, newSession(), 'startup'), /is in «review»: read .*phases\/review\.md/);
+  planOf(dir, stageAt('review', { name: 'x'.repeat(900) }), stageAt('review', { id: 'two' }));
+  const two = started(dir, newSession(), 'startup');
+  assert.ok(two.length <= ROOM + 100, String(two.length));
+  assert.match(two, /«Demo» is in «review»: read .*phases\/review\.md/, 'the second has no room for its rules');
 });
 
 test('a path named is one that exists', () => {
   const dir = project();
-  planOf(dir, stageAt('review', { name: 'x'.repeat(900) }));
+  planOf(dir, stageAt('review'), stageAt('review', { id: 'two' }));
   const file = /read `([^`]+)`/.exec(started(dir, newSession(), 'startup'))[1];
   assert.ok(fs.existsSync(file), file);
 });

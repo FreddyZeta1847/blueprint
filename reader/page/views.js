@@ -25,8 +25,8 @@ const strip = () => `<ol class="strip">${STAGES.map((s) => `<li class="${s.statu
 /** What is still to be written, one line for each kind, with the first ones to go to. */
 function missingHtml() {
   const kinds = [...new Set(DATA.missing.map((m) => m.kind))];
-  const where = { decision: (id) => url('decision', id), area: (id) => placeUrl('behaviour', id), element: (id) => url('architecture', id), contract: (id) => url('contracts', id), path: (id) => url('paths', id) };
-  const nameAt = (m) => nameOf(m.on === 'decision' ? by(DECISIONS, m.id) : m.on === 'path' ? by(PATHS, m.id) : (anyPlace(m.id) || {}).item) || m.id;
+  const where = { stage: (id) => url('stages', id), decision: (id) => url('decision', id), area: (id) => placeUrl('behaviour', id), element: (id) => url('architecture', id), contract: (id) => url('contracts', id), path: (id) => url('paths', id) };
+  const nameAt = (m) => nameOf(m.on === 'decision' ? by(DECISIONS, m.id) : m.on === 'path' ? by(PATHS, m.id) : m.on === 'stage' ? by(STAGES, m.id) : (anyPlace(m.id) || {}).item) || m.id;
   return kinds.map((kind) => {
     const list = DATA.missing.filter((m) => m.kind === kind);
     return fold(`m:${kind}`, `<span class="say"><b>${esc(w(`miss_${kind}`))}</b></span><em>${list.length}</em>`, `<ul class="dots">${list.map((m) => `<li>${link(where[m.on](m.id), esc(nameAt(m)))}</li>`).join('')}</ul>`);

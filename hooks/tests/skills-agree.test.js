@@ -22,6 +22,7 @@ const path = require('path');
 
 const { draw } = require('../../assets/how-it-works');
 const { makeProject, cleanup } = require('./helpers');
+const { ANSWERS } = require('./store.helpers');
 const { save, homeOf } = require('../../store/ops');
 const { FILES, KIND } = require('../../store/schema');
 
@@ -364,6 +365,7 @@ const jsonIn = (rel) => [...fs.readFileSync(path.join(ROOT, rel), 'utf8').matchA
 test('the examples of the skills are saved by the tools just as they are written', () => {
   const home = homeOf(makeProject({ vault: null }).dir);
   save(home, 'context', jsonIn('skills/get-context/SKILL.md')[0]);
+  save(home, 'context', { confirmed: '2026-01-02', answers: ANSWERS });
   const plan = jsonIn('skills/create-plan/planning.md')[0];
   save(home, 'stages', plan);
   assert.ok(plan.stages[0].topics.every((t) => t.text) && plan.stages.every((s) => s.goal), 'the example of a plan has its sentences');

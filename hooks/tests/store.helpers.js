@@ -13,10 +13,13 @@ const DECISION = {
   short: 'A loan lasts three weeks.', more: 'After three weeks the reader gets a reminder.', choice: 'Three weeks', why: 'It is what readers are used to.', hard: false, by: 'claude',
 };
 
+/** An answer for every question of data/context-questions.json: without them no card is confirmed. */
+const ANSWERS = require('../../data/context-questions.json').questions.map((q) => ({ id: q.id, source: 'user', text: q.id === 'goal' ? 'Lend books' : 'As usual' }));
+
 function makeStore() {
   const { dir } = makeProject({ vault: null });
   const home = homeOf(dir);
-  save(home, 'context', { project: 'Library', size: 'medium', size_why: 'two parts', difficulty: 'Easy', pace: 'Calm', answers: [{ id: 'goal', source: 'user', text: 'Lend books' }] });
+  save(home, 'context', { project: 'Library', size: 'medium', size_why: 'two parts', difficulty: 'Easy', pace: 'Calm', confirmed: '2026-01-02', answers: ANSWERS });
   save(home, 'stages', {
     project: 'Library', stages: [
       { id: 'rules', name: 'The rules', type: 'discussion', goal: 'The rules of a loan', topics: [{ name: 'Loans', text: 'How long' }, { name: 'Fines' }] },
@@ -111,4 +114,4 @@ function makeOld() {
   return { dir };
 }
 
-module.exports = { makeStore, makeOld, refused, at, AREA, DECISION, PLAN, TECHNICAL };
+module.exports = { ANSWERS, makeStore, makeOld, refused, at, AREA, DECISION, PLAN, TECHNICAL };

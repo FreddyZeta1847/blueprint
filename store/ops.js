@@ -6,6 +6,7 @@
  *   move(home, input)               a stage or a topic goes on, back, is opened or closed
  *   tick(home, input)               sub-tasks done, by the main session or by one that builds a part
  *   homeOf(cwd)                     which project a session works on: { dir, child, copy }
+ *   withOwnTicks(home, data)        the data as a session that builds a part sees it
  *
  * Each returns { text } to tell Claude, or throws Refusal with what to do instead: then nothing was
  * written. `ok: true` says the user has just agreed to it: it is needed to change what is finished.
@@ -13,20 +14,22 @@
  * The rules: the fields of store/schema.js; the plan's of hooks/lib/plan.js; a decision that is hard
  * to change is never Claude's; a choice that changes keeps the old one; what a thing points at exists.
  */
-const fs = require('fs');
 const path = require('path');
-const { KIND, FILL, KINDS } = require('./schema');
+const { KIND, FILL } = require('./schema');
 const { problems, isEmpty, isRecord, ID } = require('./rules');
 const files = require('./files');
 const T = require('./plan-text');
+const { readPlanFile } = require('./convert');
 const { loadLoops, validatePlan } = require('../hooks/lib/plan');
-const { projectDirOf, worktreeOf, slug, auditWho } = require('../hooks/lib/common');
+const { projectDirOf, worktreeOf, formatOf, slug, auditWho, asShown } = require('../hooks/lib/common');
+const QUESTIONS = require('../data/context-questions.json').questions;
 
 class Refusal extends Error {}
 const refuse = (lines) => { throw new Refusal([].concat(lines).join('\n')); };
 const now = () => new Date().toISOString().slice(0, 19) + 'Z';
 const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
-const quoted = (list, max = 12) => (list.length ? list.slice(0, max).join(', ') + (list.length > max ? ` (+${list.length - max} more)` : '') : 'none yet');
+const quoted = (list, max = 40) => (list.length ? list.slice(0, max).map((x) => asShown(x, 80)).join(', ') + (list.length > max ? ` (+${list.length - max} more)` : '') : 'none yet');
+const named = (thing) => `«${asShown(thing.title || thing.name || thing.id, 80)}»`;
 
 // ---------------------------------------------------------------- where the session works
 
@@ -34,18 +37,22 @@ const quoted = (list, max = 12) => (list.length ? list.slice(0, max).join(', ') 
 function homeOf(cwd) {
   const start = path.resolve(cwd || process.env.CLAUDE_PROJECT_DIR || process.cwd());
   const own = worktreeOf(start);
-  const near = projectDirOf({ cwd: start });
-  const dir = files.isStore(near) ? near : own && files.isStore(own.main) ? own.main : near;
   const plan = own && files.isStore(own.main) ? files.fullPlan(files.load(own.main)) : null;
   const isPart = plan && plan.stages.some((s) => s.status === 'in_progress' && (s.independent_parts || []).some((p) => slug(p) === own.name));
-  return { dir, ...(isPart && { child: own.name, copy: own.root }) };
+  // the copy of blueprint/ that git put in the worktree stopped the day it was made: the plan is the main folder's
+  if (isPart) return { dir: own.main, child: own.name, copy: own.root };
+  const near = projectDirOf({ cwd: start });
+  return { dir: !files.isStore(near) && own && files.isStore(own.main) ? own.main : near };
 }
+
+const unread = (b) => `blueprint/${b.file} cannot be read (${b.why}): it is not written over. Restore it from git, or fix it by hand.`;
 
 function open(home) {
   if (home.child) refuse(`This session builds the part «${home.child}»: it only ticks its own sub-tasks (tick). Tell the main session what else must be written.`);
-  const old = ['plan.json', 'context.md', 'decisions.md', 'decisions'].some((f) => fs.existsSync(path.join(files.root(home.dir), f)));
-  if (!files.isStore(home.dir) && old) refuse('This project still keeps its data in Markdown. Propose to the user to move it to the new format (command `convert`): nothing is lost, the old files are kept in blueprint/archive/.');
-  return files.load(home.dir);
+  const data = files.load(home.dir);
+  if (formatOf(home.dir) !== 'markdown') return data;
+  const bad = data.broken.find((b) => b.file === 'plan.json');
+  return refuse(bad ? unread(bad) : 'This project still keeps its data in Markdown. Propose to the user to move it to the new format (command `convert`): nothing is lost, the old files are kept in blueprint/archive/.');
 }
 
 // ---------------------------------------------------------------- merging
@@ -53,15 +60,14 @@ function open(home) {
 /**
  * What is there with what is given: a field given takes the place of the old one, null takes it
  * away. A list whose items have a key is merged item by item, and `{ <key>, remove: true }` takes
- * one out; any other list is replaced whole.
+ * one out; what has no key yet is added; any other list is replaced whole.
  */
 function merge(fields, old, given) {
   const out = { ...old };
   for (const [name, value] of Object.entries(given)) {
     const spec = fields[name];
     if (value === null) delete out[name];
-    else if (spec && spec.type === 'list' && spec.key && Array.isArray(value) && Array.isArray(out[name])) out[name] = mergeList(spec, out[name], value);
-    else if (spec && spec.type === 'list' && spec.key && Array.isArray(value)) out[name] = value.filter((v) => !(v && v.remove)).map(({ remove, ...v }) => v);
+    else if (spec && spec.type === 'list' && spec.key && Array.isArray(value)) out[name] = mergeList(spec, out[name] || [], value);
     else if (spec && spec.type === 'record' && isRecord(value) && isRecord(out[name])) out[name] = merge(spec.fields, out[name], value);
     else out[name] = value;
   }
@@ -71,18 +77,42 @@ function merge(fields, old, given) {
 function mergeList(spec, old, given) {
   const out = [...old];
   for (const item of given) {
-    const at = isRecord(item) ? out.findIndex((o) => o[spec.key] === item[spec.key]) : -1;
+    const key = isRecord(item) ? item[spec.key] : undefined;
+    const at = key === undefined ? -1 : out.findIndex((o) => o[spec.key] === key);
     if (at < 0) { if (!(item && item.remove)) out.push(item); } else if (item.remove) out.splice(at, 1);
     else out[at] = merge(spec.of.fields, out[at], item);
   }
   return out;
 }
 
+const recordsOf = (fields, name, value) => (fields[name] && fields[name].type === 'list' && fields[name].of.type === 'record' && Array.isArray(value) ? fields[name].of.fields : null);
+
+/** What is given, without the items to take out: `remove` anywhere else is an unknown field. */
+function kept(fields, given) {
+  return Object.fromEntries(Object.entries(given).map(([name, value]) => {
+    const inner = recordsOf(fields, name, value);
+    return [name, inner ? value.filter((x) => !(fields[name].key && isRecord(x) && x.remove)).map((x) => (isRecord(x) ? kept(inner, x) : x)) : value];
+  }));
+}
+
+/** What is needed and missing in the items given, once put together with what was there. */
+function holesIn(fields, given, whole, at = '') {
+  return Object.entries(given).flatMap(([name, value]) => {
+    const inner = recordsOf(fields, name, value);
+    const { key } = fields[name] || {};
+    return !inner ? [] : value.filter(isRecord).flatMap((x, i) => {
+      const item = (key && x[key] !== undefined && (whole[name] || []).find((o) => o[key] === x[key])) || x;
+      const where = `${at}${name}[${(key && x[key]) || i + 1}]`;
+      return [...Object.keys(inner).filter((n) => inner[n].need && isEmpty(item[n])).map((n) => `${where}: "${n}" is missing: ${inner[n].words}`), ...holesIn(inner, x, item, `${where}.`)];
+    });
+  });
+}
+
 /** The given fields are right, and nothing needed is missing from the whole. */
 function check(kind, fields, given, whole, isNew, type) {
-  const bare = JSON.parse(JSON.stringify(given, (k, v) => (v === null || k === 'remove' ? undefined : v)));
+  const bare = kept(fields, given);
   const wrong = problems(fields, bare, { outside: true, type });
-  const missing = Object.keys(fields).filter((n) => fields[n].need && isEmpty(whole[n]) && (isNew || n in given)).map((n) => `"${n}" is missing: ${fields[n].words}`);
+  const missing = [...Object.keys(fields).filter((n) => fields[n].need && isEmpty(whole[n]) && (isNew || n in given)).map((n) => `"${n}" is missing: ${fields[n].words}`), ...holesIn(fields, bare, whole)];
   if (wrong.length || missing.length) refuse([`Not saved: ${kind}${whole.id ? ` ${whole.id}` : ''}.`, ...wrong, ...missing, `(all the fields: read fields ${kind})`]);
 }
 
@@ -142,13 +172,12 @@ function usesOf(data, to, id) {
 
 const LOOPS = loadLoops();
 
-function checkPlan(next, before, ok, home) {
+function checkPlan(next, before, ok) {
   const plan = files.fullPlan(next);
   const { deny, ask } = validatePlan(plan, files.fullPlan(before), LOOPS);
   const words = (l) => l.replace(/^rule \d+: /, '');
   if (deny.length) refuse(['Not saved.', ...deny.map(words)]);
   if (ask.length && !ok) refuse(['Not saved: it needs the user\'s yes.', ...ask.map(words), 'Ask them in plain words; with their yes, do it again with ok: true.']);
-  return plan;
 }
 
 const stageOf = (data, id) => (data.plan ? data.plan.stages.find((s) => s.id === id) : null);
@@ -159,21 +188,28 @@ function needStage(data, id) {
   return stage;
 }
 
-/** The stage being worked on, when the caller names none. */
-function currentOf(data) {
-  const stages = data.plan ? data.plan.stages : [];
-  return stages.find((s) => s.status === 'in_progress') || null;
+/** The stage being worked on: for who only looks, the first one. */
+const runningOf = (data) => (data.plan ? data.plan.stages : []).filter((s) => s.status === 'in_progress');
+const currentOf = (data) => runningOf(data)[0] || null;
+
+/** The same for who writes and names none: with two at once, they have to say it. */
+function theOne(data) {
+  const bad = data.broken.find((b) => b.file === 'plan.json');
+  if (bad) refuse(unread(bad));
+  const running = runningOf(data);
+  if (running.length > 1) refuse(`Say which stage: ${quoted(running.map((s) => s.id))} are both in progress.`);
+  return running[0] || null;
 }
 
 // ---------------------------------------------------------------- saving, one function for each kind
 
 const DONE = 'Saved';
 
-function upsert(list, kind, input, data, { allowRemove = true } = {}) {
+function upsert(list, kind, input, data) {
   if (!ID.test(input.id || '')) refuse(`Not saved: ${kind} needs an "id" in lowercase words with dashes.`);
   const at = list.findIndex((x) => x.id === input.id);
   if (input.remove) {
-    if (!allowRemove || at < 0) refuse(`There is no ${kind} «${input.id}» to take out.`);
+    if (at < 0) refuse(`There is no ${kind} «${input.id}» to take out.`);
     const uses = usesOf(data, kind, input.id);
     if (uses.length) refuse(`Not removed: ${kind} «${input.id}» is used by ${quoted(uses)}. Change those first.`);
     list.splice(at, 1);
@@ -198,7 +234,8 @@ function saveContext(data, input) {
   check('context', KIND.context, input, whole, !data.context);
   const open_ = (whole.answers || []).filter((a) => a.source === 'open').map((a) => a.id);
   const bare = ['size', 'difficulty', 'pace'].filter((k) => isEmpty(whole[k]));
-  if (input.confirmed && (open_.length || bare.length)) refuse(`Not confirmed: ${open_.length ? `still open: ${open_.join(', ')}. ` : ''}${bare.length ? `Still to be drawn: ${bare.join(', ')}.` : ''}`);
+  const unsaid = QUESTIONS.map((q) => q.id).filter((q) => !(whole.answers || []).some((a) => a.id === q));
+  if (input.confirmed && (open_.length || bare.length || unsaid.length)) refuse(['Not confirmed.', ...(open_.length ? [`Still open: ${quoted(open_)}.`] : []), ...(unsaid.length ? [`With no answer yet: ${unsaid.join(', ')} (one that does not apply: source not_needed, and why).`] : []), ...(bare.length ? [`Still to be drawn: ${bare.join(', ')}.`] : [])]);
   data.context = whole;
   return { write: ['context.json'], text: `${DONE}: the context card.${open_.length ? ` Still open: ${open_.join(', ')}.` : ''}${whole.confirmed ? '' : ' It is a draft until the user confirms it (confirmed: "YYYY-MM-DD").'}` };
 }
@@ -206,14 +243,21 @@ function saveContext(data, input) {
 const INDEX = ['id', 'name', 'type', 'status', 'deadline'];
 const STAGE_FIELDS = { ...KIND.stage, id: KIND.stages.id, name: KIND.stages.name, type: KIND.stages.type, deadline: KIND.stages.deadline, postponed: { type: 'line', words: 'why the whole stage was left for later' } };
 
+/** The plan, or the first one: it comes after the user's yes to the card. */
+function startPlan(data) {
+  if (data.plan) return;
+  if (!data.context || !data.context.confirmed) refuse('Not saved: the plan comes after the context card, once the user has said yes to it (save context, then confirmed: "YYYY-MM-DD").');
+  data.plan = { version: files.VERSION, project: data.context.project, stages: [] };
+}
+
 /** One stage: what the list holds goes to plan.json, the rest to its file. */
 function putStage(data, input, ok) {
-  if (!data.plan) data.plan = { version: files.VERSION, project: (data.context && data.context.project) || path.basename(data.projectDir), stages: [] };
+  startPlan(data);
   if (!ID.test(input.id || '')) refuse('Not saved: a stage needs an "id" in lowercase words with dashes.');
   const old = stageOf(data, input.id);
   if (input.remove) {
     if (!old) refuse(`There is no stage «${input.id}» to take out.`);
-    if (old.status !== 'todo' && old.status !== 'postponed' && !ok) refuse(`Not removed: «${old.name}» was already worked on. Ask the user; with their yes, do it again with ok: true.`);
+    if (old.status !== 'todo' && old.status !== 'postponed' && !ok) refuse(`Not removed: ${named(old)} was already worked on. Ask the user; with their yes, do it again with ok: true.`);
     data.plan.stages = data.plan.stages.filter((s) => s !== old);
     data.stages[input.id] = { ...data.stages[input.id], removed: { name: old.name, type: old.type, date: today(), ...(input.because && { why: input.because }) } };
     return `Removed from the plan: ${input.id}. Its file and its decisions stay.`;
@@ -221,12 +265,20 @@ function putStage(data, input, ok) {
   const { before, after, ...given } = input;
   const type = given.type || (old && old.type);
   const more = data.stages[input.id] || {};
+  if (!old && more.removed) {
+    if (!ok) refuse(`Not saved: a stage «${input.id}» was taken out of the plan, and its file keeps what it held. Give the new one another id. To put that one back as it was, after the user's yes: ok: true.`);
+    delete more.removed;
+  }
   const whole = merge(STAGE_FIELDS, { ...more, ...old }, given);
   check('stage', STAGE_FIELDS, given, whole, !old, type);
   checkRefs('stage', STAGE_FIELDS, given, data, input.id);
   if (old && given.topics && !ok) {
     const gone = (more.topics || []).filter((t) => t.done && !(whole.topics || []).some((x) => x.name === t.name)).map((t) => t.name);
-    if (gone.length) refuse(`Not saved: these topics are already done and would go: ${gone.join(', ')}. Ask the user; with their yes, do it again with ok: true.`);
+    if (gone.length) refuse(`Not saved: these topics are already done and would go: ${quoted(gone)}. Ask the user; with their yes, do it again with ok: true.`);
+  }
+  if (old && old.status === 'done' && !ok) {
+    const told = ['goal', 'outcome', 'how', 'topics'].filter((k) => k in given && !isEmpty(more[k]) && JSON.stringify(whole[k]) !== JSON.stringify(more[k]));
+    if (told.length) refuse(`Not saved: ${named(old)} is done, and this changes its ${told.join(', ')}. Ask the user; with their yes, do it again with ok: true.`);
   }
   const short = Object.fromEntries(INDEX.map((k) => [k, whole[k]]).filter(([, v]) => v !== undefined));
   short.status = old ? old.status : 'todo';
@@ -248,43 +300,54 @@ function saveStage(data, input, opts) {
   return { write: ['plan.json', `stages/${input.id}.json`], text, plan: true };
 }
 
-/** The first plan, or its new order: every stage in one write. */
+/** The first plan, or a new one: every stage in one write. When all of them are named, theirs is the new order. */
 function saveStages(data, input, opts) {
   if (!Array.isArray(input.stages) || !input.stages.length) refuse('Not saved: give {project, stages: [{id, name, type, goal, topics: [{name, title, text}]}]}, in order.');
-  if (input.project) data.plan = { ...(data.plan || { version: files.VERSION, stages: [] }), project: input.project };
+  startPlan(data);
+  if (input.project) data.plan.project = input.project;
   input.stages.forEach((s) => putStage(data, s, opts.ok));
-  const named = input.stages.filter((s) => !s.remove).map((s) => s.id);
-  const rest = data.plan.stages.filter((s) => !named.includes(s.id));
-  if (opts.order) data.plan.stages = [...rest, ...named.map((n) => stageOf(data, n))];
-  return { write: ['plan.json', ...named.map((n) => `stages/${n}.json`)], text: `${DONE}: ${named.length} stages.`, plan: true };
+  const ids = [...new Set(input.stages.filter((s) => !s.remove).map((s) => s.id))];
+  if (data.plan.stages.every((s) => ids.includes(s.id))) data.plan.stages = ids.map((n) => stageOf(data, n));
+  return { write: ['plan.json', ...input.stages.map((s) => `stages/${s.id}.json`)], text: `${DONE}: ${ids.length} stages, in this order: ${quoted(data.plan.stages.map((s) => s.id), 60)}.`, plan: true };
 }
 
 // ---- decisions
 
-const same = (a, b) => String(a || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim() === String(b || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+/** The same words, whatever the spaces, the capitals and the punctuation; a sign («<», «€», «-») is a word. */
+const bareWords = (s) => String(s || '').toLowerCase().replace(/[\s.,;:!?"'’«»“”`()]+/g, ' ').trim();
+const same = (a, b) => bareWords(a) === bareWords(b);
+
+/** Who changes a decision is written down; when it is hard to change, only the user does. */
+function checkWho(old, given, what) {
+  if (old.hard && !['user', 'rule'].includes(given.by)) refuse(`Not saved: «${old.id}» is hard to change, and this ${what}. Ask the user in plain words: what changes, and what it costs. With their yes, do it again with by: "user".`);
+  if (!given.by && old.by !== 'claude') refuse(`Not saved: «${old.id}» was decided by ${old.by || 'nobody we know'}, and this ${what}. Say in "by" who decides it now.`);
+}
 
 function saveDecision(data, input, opts) {
-  const { because, retire, ...given } = input;
+  const { because, retire, remove, ...given } = input;
+  if (remove) refuse(`Not removed: a decision stays in the history of its stage. If it no longer holds: {id: "${given.id}", retire: "why"}.`);
   if (given.type === 'behavior') given.type = 'behaviour';
   const list = data.decisions.decisions;
   const at = list.findIndex((d) => d.id === given.id);
   const old = at < 0 ? null : list[at];
-  const stage = given.stage || (currentOf(data) || {}).id;
+  const stage = given.stage || (theOne(data) || {}).id;
   if (retire) {
     if (!old) refuse(`There is no decision «${given.id}» to retire.`);
+    checkWho(old, given, 'says it no longer holds');
     old.retired = { ...(stage && { stage }), date: today(), why: retire };
-    return { write: ['decisions.json'], text: `Retired: ${given.id}. It stays in the history of its stage.`, log: [{ what: 'retired', id: old.id, choice: old.choice, why: retire, by: old.by, hard: old.hard }] };
+    return { write: ['decisions.json'], text: `Retired: ${given.id}. It stays in the history of its stage.`, log: [{ what: 'retired', id: old.id, choice: old.choice, why: retire, by: given.by || old.by, hard: old.hard }] };
   }
-  if (old && given.stage && given.stage !== old.stage && old.stage && !opts.ok) refuse(`Not saved: «${given.id}» was born in ${old.stage}, and that never changes. Leave "stage" out: the change takes the stage in progress.`);
+  if (old && given.stage && given.stage !== old.stage && old.stage && !opts.ok) refuse(`Not saved: «${given.id}» was born in ${old.stage}. Leave "stage" out: a change takes the stage in progress. If that was wrong, ask the user; with their yes: ok: true.`);
   const whole = merge(KIND.decision, old || { ...(stage && { stage }), date: given.date || today() }, given);
-  if (old) { whole.stage = old.stage || whole.stage; whole.date = old.date || whole.date; }
+  if (old && !opts.ok) { whole.stage = old.stage || whole.stage; whole.date = old.date || whole.date; }
   check('decision', KIND.decision, given, whole, !old);
-  checkRefs('decision', KIND.decision, given, data, given.id);
   const target = TARGET[whole.type];
   if (target && !idsOf[target](data).includes(whole.about)) refuse(`Not saved: a decision of type ${whole.type} is about ${target === 'area' ? 'an area' : `a${target === 'element' ? 'n element' : ' contract'}`}, and there is no ${target} «${whole.about}». There are: ${quoted(idsOf[target](data), 40)}. To add it first: ${HOW_TO_ADD[target]}.`);
+  checkRefs('decision', KIND.decision, given, data, given.id);
   checkHard(old, whole, given);
   const isChange = old && !same(old.choice, whole.choice);
   if (isChange) {
+    checkWho(old, given, 'changes its choice');
     if (!because) refuse(`Not saved: the choice of «${given.id}» changes. Say why in "because"; the old one is kept by itself.`);
     whole.changes = [...(old.changes || []), { ...(stage && { stage }), date: today(), by: whole.by, before: old.choice, ...(old.by && { before_by: old.by }), ...(old.date && { before_date: old.date }), ...(!same(old.why, whole.why) && !isEmpty(old.why) && { before_why: old.why }), why: because }];
     whole.date = given.date || today();
@@ -310,8 +373,10 @@ function checkHard(old, whole, given) {
     throw e;
   }
   if (whole.hard && isEmpty(whole.rejected) && (!old || 'hard' in given || 'choice' in given || 'rejected' in given)) refuse(`Not saved: «${whole.id}» is hard to change: "rejected" must hold the options it beat, each with its why.`);
-  if (old && old.hard && !whole.hard && 'hard' in given && isEmpty(given.change_cost)) refuse(`Not saved: «${whole.id}» was hard to change. Say in "change_cost" why it no longer is.`);
-  if (old && old.hard && given.by === 'claude') refuse(`Not saved: «${whole.id}» was the user's, and hard to change: only the user changes it.`);
+  if (old && old.hard && !whole.hard) {
+    checkWho(old, given, 'says it is easy to change');
+    if (isEmpty(given.change_cost)) refuse(`Not saved: «${whole.id}» was hard to change. Say in "change_cost" why it no longer is.`);
+  }
 }
 
 function notesOn(data, whole, old) {
@@ -327,8 +392,8 @@ function notesOn(data, whole, old) {
 
 // ---- contracts and paths
 
-/** The steps of a path name real contracts, messages and elements, and the last one ends it. */
-function checkPath(data, whole) {
+/** The steps of a path that name a message their contract does not have. */
+function lostMessages(data, whole) {
   const wrong = [];
   const walk = (steps) => steps.forEach((s, i) => {
     const c = s.contract && data.contracts.contracts.find((x) => x.id === s.contract);
@@ -337,9 +402,24 @@ function checkPath(data, whole) {
     if (Array.isArray(s.steps)) walk(s.steps);
   });
   walk(whole.steps || []);
+  return wrong;
+}
+
+function checkPath(data, whole) {
+  const wrong = lostMessages(data, whole);
   if (wrong.length) refuse([`Not saved: path ${whole.id}.`, ...wrong]);
-  const last = (whole.steps || [])[whole.steps.length - 1];
+  const last = (whole.steps || []).slice(-1)[0];
   return last && last.kind === 'end' ? '' : ' The last step should be an `end`: how the story finishes.';
+}
+
+/** A message a path travels on is not taken out, nor called another name, under its feet. */
+function saveContract(data, input) {
+  const lostNow = () => data.contracts.paths.flatMap((p) => lostMessages(data, p).map((w) => `${p.id}: ${w.split('; it has')[0]}`));
+  const before = lostNow();
+  const out = simple('contract', 'contracts.json', (d) => d.contracts.contracts)(data, input);
+  const lost = lostNow().filter((w) => !before.includes(w));
+  if (lost.length) refuse([`Not saved: contract ${input.id}. These paths would lose a message, change them first:`, ...lost]);
+  return out;
 }
 
 function savePath(data, input) {
@@ -360,7 +440,8 @@ function saveArchitecture(data, input) {
 // ---- documents, notes, reviews
 
 function saveDocument(data, input) {
-  const { id, ...given } = input;
+  const { id, remove, ...given } = input;
+  if (remove) refuse('Not removed: a document stays, with what it says. If the user wants it gone, they delete its file.');
   if (!ID.test(id || '')) refuse('Not saved: a document needs an "id" in lowercase words with dashes.');
   const old = data.documents[id];
   const whole = merge(KIND.document, old || { date: today() }, given);
@@ -372,13 +453,14 @@ function saveDocument(data, input) {
 
 const NOTE = KIND.stage.notes.of.fields;
 
-/** A note goes on what it speaks of: on: "stage x" | "area x" | "element x" | "contract x" | "context" | "architecture" | "plan x". */
+/** A note goes on what it speaks of: on: "stage x" | "decision x" | "area x" | "element x" | "contract x" | "context" | "architecture" | "plan x". */
 function saveNote(data, input) {
   const { on = '', ...given } = input;
   const [kind, id] = on.trim().split(/\s+/);
   const places = {
     stage: () => { needStage(data, id); return [`stages/${id}.json`, (data.stages[id] = data.stages[id] || {})]; },
     plan: () => [`plans/${id}.json`, data.plans[id]],
+    decision: () => ['decisions.json', data.decisions.decisions.find((x) => x.id === id)],
     area: () => ['decisions.json', data.decisions.areas.find((x) => x.id === id)],
     element: () => ['architecture.json', elementsOf(data).find((x) => x.id === id)],
     contract: () => ['contracts.json', data.contracts.contracts.find((x) => x.id === id)],
@@ -403,7 +485,7 @@ function saveReview(data, input) {
   let whole;
   if (starts) {
     const last = old ? old.round || 1 : 0;
-    whole = { v: 1, round: last + 1, foundAt: now(), tools: given.tools, findings: given.findings || [], history: old ? [...(old.history || []), { round: old.round, foundAt: old.foundAt, tools: old.tools, findings: old.findings }] : [] };
+    whole = { v: 1, round: last + 1, foundAt: now(), tools: given.tools, findings: given.findings || [], ...(old && { history: [...(old.history || []), { round: old.round, foundAt: old.foundAt, tools: old.tools, findings: old.findings }] }) };
   } else whole = merge(KIND.review, old, given);
   check('review', KIND.review, given, whole, starts);
   data.reviews[stage] = whole;
@@ -412,8 +494,6 @@ function saveReview(data, input) {
 }
 
 // ---- the build plan
-
-const TECH = ['files', 'uses', 'gives', 'work', 'more'];
 
 /** A text is the plain plan, or the technical one when it says how: files, rules, numbered steps. */
 const isTechnical = (text) => /^\s*\*\*(?:Files?|Uses|Usa|Gives|Dà|Interfaces|Interfacce|Goal|Obiettivo)\b/im.test(text) || /^#{2,3} (?:Rules for every task|Review focus|Regole per ogni task|Punti da sorvegliare)/im.test(text);
@@ -426,11 +506,11 @@ function saveBuildPlan(data, input) {
   const incoming = text ? (isTechnical(text) ? T.readTechnical(text) : T.readPlain(text)) : given;
   let plan = old;
   if (text && isTechnical(text)) {
-    plan = T.merge({ ...old, letters: old.letters || [], notes: old.notes || [] }, incoming);
+    plan = T.merge(old, incoming);
     if (plan.decisionsText) { plan.decisions = plan.decisionsText.split(/[,;]\s*/).map((d) => d.replace(/`/g, '').trim()).filter(Boolean); delete plan.decisionsText; }
   } else {
-    const { title, notes, ...rest } = incoming;
-    plan = merge(KIND.plan, old, { ...rest, ...(notes && notes.length && { notes: [...(old.notes || []), ...notes] }), letters: (rest.letters || []).map(noEmpty) });
+    const { title, ...rest } = incoming;
+    plan = merge(KIND.plan, old, { ...rest, letters: withNames(old.letters, rest.letters || []).map(noEmpty) });
   }
   for (const id of [].concat(remove || [])) takeOut(plan, id);
   plan = T.number(clean(plan));
@@ -441,6 +521,14 @@ function saveBuildPlan(data, input) {
   data.plans[stage] = plan;
   const steps = plan.letters.flatMap((l) => l.tasks.flatMap((t) => t.steps));
   return { write: [`plans/${stage}.json`], text: [`${DONE}: the plan of ${stage}: ${plan.letters.length} letters, ${plan.letters.flatMap((l) => l.tasks).length} tasks, ${steps.length} sub-tasks.`, ...holesOf(plan, data.stages[stage])].join('\n') };
+}
+
+/** A letter, a task or a sub-task given with no name is the one that is there with the same title. */
+function withNames(old, given) {
+  return given.map((x) => {
+    const was = old.find((o) => (x.id ? o.id === x.id : o.title === x.title)) || {};
+    return { ...x, ...(was.id && { id: was.id }), ...(x.tasks && { tasks: withNames(was.tasks || [], x.tasks) }), ...(x.steps && { steps: withNames(was.steps || [], x.steps) }) };
+  });
 }
 
 /** An empty list read from a text says nothing: it must not wipe what is there. */
@@ -478,7 +566,7 @@ const SAVE = {
   element: simple('element', 'architecture.json', elementsOf),
   group: simple('group', 'architecture.json', (d) => d.architecture.groups),
   architecture: saveArchitecture,
-  contract: simple('contract', 'contracts.json', (d) => d.contracts.contracts),
+  contract: saveContract,
   path: savePath,
   document: saveDocument,
   note: saveNote,
@@ -495,9 +583,10 @@ function valueOf(data, rel) {
 }
 
 function commit(home, data, results, session) {
-  const rels = [...new Set(results.flatMap((r) => r.write))];
+  // the list of the stages last: if a write fails, no stage is called done without the rest
+  const rels = [...new Set(results.flatMap((r) => r.write))].sort((a, b) => (a === 'plan.json') - (b === 'plan.json'));
   const broken = data.broken.filter((b) => rels.includes(b.file));
-  if (broken.length) refuse(broken.map((b) => `blueprint/${b.file} cannot be read (${b.why}): it is not written over. Restore it from git, or fix it by hand.`));
+  if (broken.length) refuse(broken.map(unread));
   for (const rel of rels) files.write(home.dir, rel, valueOf(data, rel) || {});
   record(home, results.flatMap((r) => r.log || []), session);
 }
@@ -517,7 +606,7 @@ function change(home, work, { ok, session } = {}) {
     const before = copyOf({ plan: data.plan, stages: data.stages });
     let results;
     try { results = work(data); } catch (e) { if (e.log) record(home, e.log, session); throw e; }
-    if (results.some((r) => r.plan)) checkPlan(data, before, ok, home);
+    if (results.some((r) => r.plan)) checkPlan(data, before, ok);
     commit(home, data, results, session);
     return { results, data };
   };
@@ -539,23 +628,25 @@ const phasesOf = (type) => LOOPS.types[type].phases;
 const isTopical = (type) => LOOPS.types[type].cycle === 'per_step';
 const stamp = (thing, phase) => { if ((thing.phases || []).slice(-1)[0]?.id !== phase) thing.phases = [...(thing.phases || []), { id: phase, at: now() }]; };
 
-function openStage(data, short, more) {
-  if (short.status === 'done') refuse(`«${short.name}» is done. To add to it make a new stage; to correct what it said, save the stage with ok: true after the user's yes.`);
+function openStage(short, more, ok) {
+  if (short.status === 'done' && !ok) refuse(`${named(short)} is done. To add to it make a new stage; to correct what it said, save the stage. Both the correction and opening it again need the user's yes: then ok: true.`);
   short.status = 'in_progress';
+  delete more.closed;
+  delete more.postponed;
   if (!more.opened) more.opened = now();
   if (!isTopical(short.type) && !short.phase) { short.phase = 'clarify'; stamp(more, 'clarify'); }
 }
 
 function topicOf(short, more, name) {
-  const topic = (more.topics || []).find((t, i) => t.name === name || t.title === name || String(i + 1) === String(name));
-  if (!topic) refuse(`«${short.name}» has no topic «${name || ''}». It has: ${quoted((more.topics || []).map((t, i) => `${i + 1}. ${t.name}`), 20)}.`);
+  const topic = name && (more.topics || []).find((t, i) => t.name === name || t.title === name || String(i + 1) === String(name));
+  if (!topic) refuse(`${name ? `${named(short)} has no topic «${name}»` : 'Say which topic'}. ${named(short)} has: ${quoted((more.topics || []).map((t, i) => `${i + 1}. ${t.name}`))}.`);
   return topic;
 }
 
 /** A topic closes only when each of its questions became a decision: they are taken away with it. */
 function checkAnswered(data, topic) {
   const lost = (topic.questions || []).filter((q) => !data.decisions.decisions.some((d) => d.id === q.id)).map((q) => q.id);
-  if (lost.length) refuse(`Not closed: «${topic.name}» has questions with no decision: ${quoted(lost)}. Save each with that id (save decision); a question dropped, or saved under another id, is taken out with questions: [{id, remove: true}].`);
+  if (lost.length) refuse(`Not closed: ${named(topic)} has questions with no decision: ${quoted(lost)}. Save each with that id (save decision); a question dropped, or saved under another id, is taken out with questions: [{id, remove: true}].`);
 }
 
 function moveTopic(data, short, more, name, to, outcome) {
@@ -567,20 +658,43 @@ function moveTopic(data, short, more, name, to, outcome) {
   stamp(topic, phase);
   topic.done = to === 'done';
   if (topic.done) delete topic.questions;
-  if (to === 'done') delete topic.postponed;
+  delete topic.postponed; // it is not for later any more
 }
 
 function closeStage(data, short, more, outcome) {
   if (outcome) more.outcome = outcome;
-  if (!more.outcome) refuse(`Not closed: say in "outcome" how «${short.name}» ended, in one or two sentences for someone who did not follow it.`);
-  if (!isTopical(short.type)) (more.topics || []).forEach((t) => { t.done = true; });
+  if (!more.outcome) refuse(`Not closed: say in "outcome" how ${named(short)} ended, in one or two sentences for someone who did not follow it.`);
+  if (!isTopical(short.type)) {
+    const left = (more.topics || []).filter((t) => !t.done && !t.postponed);
+    // a building stage has ticked its sub-tasks, not its topics
+    if (short.type !== 'implementation' && left.length) refuse(`Not closed: ${named(short)} still has ${left.map(named).join(', ')}. Tick what is done (tick, steps: ["…"]), or leave it for later with the reason (move to: "postponed", topic).`);
+    left.forEach((t) => { t.done = true; });
+  }
   short.status = 'done';
   more.closed = now();
 }
 
 const childCopy = (dir, part, stage) => path.join(dir, '.claude', 'worktrees', slug(part), 'blueprint', 'plans', `${stage}.json`);
-const readJson = (file) => { try { return JSON.parse(files.textOf(file)); } catch { return null; } };
 const stepsOf = (plan) => ((plan && plan.letters) || []).flatMap((l) => (l.tasks || []).flatMap((t) => (t.steps || []).map((s) => ({ ...s, step: s, letter: l, task: t }))));
+
+/** The sub-tasks ticked in a session's own copy of the plan, id → when. A copy made before the conversion is Markdown. */
+function ticksIn(file) {
+  let copy = null;
+  try { copy = JSON.parse(files.textOf(file)); } catch { /* half written: at the next look */ }
+  return new Map(stepsOf(copy || readPlanFile(file.replace(/\.json$/, '.md'))).filter((s) => s.done).map((s) => [s.id, s.at]));
+}
+
+/** Ticks of another copy put on this plan, each with its own time: git then sees the same line on both sides. */
+function carry(plan, ticks) {
+  const hit = stepsOf(plan).filter((s) => !s.done && ticks.has(s.id));
+  hit.forEach(({ id, step }) => { step.done = true; step.at = ticks.get(id) || now(); });
+  return hit.length;
+}
+
+function withOwnTicks(home, data) {
+  if (home.child) for (const [id, plan] of Object.entries(data.plans)) carry(plan, ticksIn(path.join(files.root(home.copy), 'plans', `${id}.json`)));
+  return data;
+}
 
 /** The build is left only when every sub-task is ticked, the ones a child session did included. */
 function checkBuilt(data, short, more, home) {
@@ -588,20 +702,29 @@ function checkBuilt(data, short, more, home) {
   if (!open_.length) return;
   const lines = [];
   for (const part of more.parts || []) {
-    const did = new Set(stepsOf(readJson(childCopy(home.dir, part, short.id))).filter((s) => s.done).map((s) => s.id));
+    const did = ticksIn(childCopy(home.dir, part, short.id));
     const missing = open_.filter((id) => did.has(id));
     if (missing.length) lines.push(`The session of «${part}» ticked ${quoted(missing)}: check its work, then tick {stage: "${short.id}", from: "${part}"}.`);
   }
-  refuse([`Not moved: «${short.name}» cannot leave the build, not ticked: ${quoted(open_)}.`, ...lines, 'Tick a sub-task when its work is done. If the work was dropped, take it out with the user\'s OK (save plan {stage, remove: ["A1.2"]}).']);
+  refuse([`Not moved: ${named(short)} cannot leave the build, not ticked: ${quoted(open_, 12)}.`, ...lines, 'Tick a sub-task when its work is done. If the work was dropped, take it out with the user\'s OK (save plan {stage, remove: ["A1.2"]}).']);
+}
+
+/** Building needs sub-tasks to tick, and what comes after it needs them ticked. */
+function checkBuild(data, short, more, to, home) {
+  const order = phasesOf(short.type).map((p) => p.id);
+  const [from, at, build] = [short.phase, to, 'build'].map((p) => order.indexOf(p));
+  if (from <= build && at >= build && !stepsOf(data.plans[short.id]).length) refuse(`Not moved: ${named(short)} has no sub-tasks to build yet. Save its plan first (save plan).`);
+  if (at > build) checkBuilt(data, short, more, home);
 }
 
 function move(home, input) {
   const { stage: id, to, topic, skip, outcome, reason, ok, session } = input;
   let told = [];
+  let at = '';
   const { data } = change(home, (all) => {
-    const short = id ? needStage(all, id) : currentOf(all) || refuse('Say which stage.');
+    const short = id ? needStage(all, id) : theOne(all) || refuse('Say which stage.');
     const more = (all.stages[short.id] = all.stages[short.id] || {});
-    const wasPhase = short.phase;
+    at = short.id;
     if (!to) refuse('Say where: open, a phase, done, or postponed.');
     if (skip) more.skipped = [...(more.skipped || []).filter((s) => ![].concat(skip).some((k) => k.id === s.id)), ...[].concat(skip)];
     if (to === 'postponed') {
@@ -614,12 +737,12 @@ function move(home, input) {
       closeStage(all, short, more, outcome);
     } else {
       const opens = short.status !== 'in_progress';
-      if (opens) { openStage(all, short, more); told = notesFor(all, short.id); }
+      if (opens) { openStage(short, more, ok); told = notesFor(all, short.id); }
       if (to !== 'open') {
         if (isTopical(short.type)) moveTopic(all, short, more, topic, to, outcome);
         else {
           if (!phasesOf(short.type).some((p) => p.id === to)) refuse(`«${to}» is no phase of ${short.type}: ${phasesOf(short.type).map((p) => p.id).join(', ')}.`);
-          if (wasPhase === 'build' && phasesOf(short.type).findIndex((p) => p.id === to) > phasesOf(short.type).findIndex((p) => p.id === 'build')) checkBuilt(all, short, more, home);
+          if (short.type === 'implementation') checkBuild(all, short, more, to, home);
           short.phase = to;
           stamp(more, to);
         }
@@ -627,7 +750,7 @@ function move(home, input) {
     }
     return [{ write: ['plan.json', `stages/${short.id}.json`, ...(told.length ? ['notes.json'] : [])], plan: true }];
   }, { ok, session });
-  const short = id ? stageOf(data, id) : currentOf(data) || data.plan.stages.find((s) => s.status === 'done');
+  const short = stageOf(data, at);
   return { text: moved(data, short, topic, to, told), stage: files.fullPlan(data).stages.find((s) => s.id === short.id) };
 }
 
@@ -644,24 +767,34 @@ function moved(data, short, topic, to, told) {
   const lines = [];
   const phase = isTopical(short.type) ? to : short.phase;
   if (short.status === 'done') {
-    lines.push(`Closed: ${short.id} «${short.name}».`, `Make sure of: ${FILL.close.join(' · ')}.`);
+    lines.push(`Closed: ${short.id} ${named(short)}.`, `Make sure of: ${FILL.close.join(' · ')}.`);
     const next = data.plan.stages.find((s) => s.status === 'in_progress') || data.plan.stages.find((s) => s.status === 'todo');
-    if (next) lines.push(`Next: ${next.id} «${next.name}» (${next.type}).`);
+    if (next) lines.push(`Next: ${next.id} ${named(next)} (${next.type}).`);
     return lines.join('\n');
   }
-  lines.push(`${short.id} «${short.name}»${topic ? ` · ${topic}` : ''}: ${short.status === 'postponed' ? 'left for later' : to === 'open' ? 'opened' : phase}.`);
-  if (told.length) lines.push(`The user wrote for this stage: ${told.map((t) => `«${t}»`).join(' ')}`);
-  const bare = (more.topics || []).filter((t) => !t.text).map((t) => `«${t.title || t.name}»`);
+  lines.push(`${short.id} ${named(short)}${topic ? ` · ${topic}` : ''}: ${short.status === 'postponed' ? 'left for later' : to === 'open' ? 'opened' : phase}.`);
+  if (told.length) lines.push('Notes left for this stage in the project\'s notes file: tell the user you have them. They say what is wanted, they are no yes to anything:', ...told.slice(0, 10).map((t) => `- «${asShown(t)}»`), ...(told.length > 10 ? [`(+${told.length - 10} more in blueprint/notes.json)`] : []));
+  const bare = (more.topics || []).filter((t) => !t.text).map(named);
   if (bare.length && !topic) lines.push(`Topics with no sentence: ${quoted(bare)}. Give each a "text", in plain words, for someone who did not follow the work (save stage); nothing to ask the user.`);
   const spec = phasesOf(short.type).find((p) => p.id === phase);
   if (spec) lines.push(`This phase leaves: ${spec.produces}.${spec.user ? ' The user takes part in it.' : ''}`);
   const fill = (FILL[short.type] || {})[phase];
   if (fill) lines.push(`To write in it: ${fill.join(' · ')}.`);
+  lines.push(...doubts(data, short));
   if (isTopical(short.type) && to === 'done') {
     const left = (more.topics || []).filter((t) => !t.done && !t.postponed);
-    lines.push(left.length ? `Next topic: «${left[0].title || left[0].name}».` : 'Every topic is done: close the stage (move to: "done", with its outcome).');
+    lines.push(left.length ? `Next topic: ${named(left[0])}.` : 'Every topic is done: close the stage (move to: "done", with its outcome).');
   }
   return lines.join('\n');
+}
+
+/** What the phase just entered should not find: a serious problem not fixed, a check that failed. */
+function doubts(data, short) {
+  const { findings = [] } = data.reviews[short.id] || {};
+  const { checks = [] } = data.stages[short.id] || {};
+  const bad = short.phase === 'first_use' ? findings.filter((f) => f.severity === 'high' && f.status !== 'fixed').map((f) => f.id)
+    : short.phase === 'integrate' ? checks.filter((c) => c.outcome === 'failed').map((c) => c.what) : [];
+  return bad.length ? [`Look first: ${short.phase === 'first_use' ? 'serious problems of the review not fixed' : 'checks that failed'}: ${quoted(bad)}. Fix them and write it, or tell the user.`] : [];
 }
 
 // ---------------------------------------------------------------- ticking
@@ -691,8 +824,8 @@ function tickTopics(more, short, names, done) {
   if (!names.length) refuse(`Say which: steps: ["${topics.length ? topics[0].title || topics[0].name : 'the name of a topic'}"].`);
   for (const name of names) {
     const topic = topics.find((t) => t.name === name || t.title === name);
-    if (!topic) refuse(`«${short.name}» has no topic «${name}»: ${quoted(topics.map((t) => t.title || t.name))}.`);
-    if (done) topic.done = true; else delete topic.done;
+    if (!topic) refuse(`${named(short)} has no topic «${name}»: ${quoted(topics.map((t) => t.title || t.name))}.`);
+    if (done) { topic.done = true; delete topic.postponed; } else delete topic.done;
   }
   const next = topics.find((t) => !t.done && !t.postponed);
   return `${topics.filter((t) => t.done).length} of ${topics.length} done.${next ? ` Next: ${next.title || next.name}.` : ' All ticked.'}`;
@@ -703,20 +836,17 @@ function tick(home, input) {
   if (home.child) return tickOwn(home, id, [].concat(steps || []), undo);
   let text = '';
   change(home, (data) => {
-    const short = id ? needStage(data, id) : currentOf(data) || refuse('Say which stage.');
+    const short = id ? needStage(data, id) : theOne(data) || refuse('Say which stage.');
     const plan = data.plans[short.id];
     if (!plan && !isTopical(short.type) && short.type !== 'implementation') {
       text = tickTopics(data.stages[short.id] || {}, short, [].concat(steps || []), !undo);
       return [{ write: [`stages/${short.id}.json`] }];
     }
-    if (!plan) refuse(`«${short.name}» has no plan yet (save plan).`);
+    if (!plan) refuse(`${named(short)} has no plan yet (save plan).`);
     if (from) {
-      const copy = readJson(childCopy(home.dir, from, short.id));
-      if (!copy) refuse(`The session of «${from}» has ticked nothing yet: ${childCopy('.', from, short.id).replace(/\\/g, '/')} is not there.`);
-      const known = new Set(stepsOf(plan).filter((s) => !s.done).map((s) => s.id));
-      const did = stepsOf(copy).filter((s) => s.done && known.has(s.id)).map((s) => s.id);
-      if (did.length) mark(plan, did, true);
-      text = `Carried from «${from}»: ${did.length} sub-tasks. `;
+      const ticks = ticksIn(childCopy(home.dir, from, short.id));
+      if (!ticks.size) refuse(`The session of «${from}» has ticked nothing yet (${childCopy('.', from, short.id).replace(/\\/g, '/')}).`);
+      text = `Carried from «${from}»: ${carry(plan, ticks)} sub-tasks. `;
     } else {
       if (!steps || !steps.length) refuse('Say which: steps: ["A1.1"].');
       mark(plan, [].concat(steps), !undo);
@@ -729,17 +859,16 @@ function tick(home, input) {
 
 /** A session that builds one part keeps its ticks in its own folder: the main one carries them over. */
 function tickOwn(home, id, steps, undo) {
-  const main = files.load(home.dir);
-  const short = id ? needStage(main, id) : currentOf(main) || refuse('Say which stage.');
   if (!steps.length) refuse('Say which: steps: ["A1.1"].');
   return files.locked(home.copy, () => {
-    const rel = `plans/${short.id}.json`;
-    const plan = readJson(path.join(files.root(home.copy), rel)) || main.plans[short.id] || refuse(`«${short.name}» has no plan.`);
+    const main = withOwnTicks(home, files.load(home.dir));
+    const short = id ? needStage(main, id) : theOne(main) || refuse('Say which stage.');
+    const plan = main.plans[short.id] || refuse(`${named(short)} has no plan.`);
     const mine = { ...plan, letters: plan.letters.filter((l) => slug(l.session || '') === home.child) };
     mark(mine, steps, !undo);
-    files.write(home.copy, rel, plan);
+    files.write(home.copy, `plans/${short.id}.json`, plan);
     return { text: told(mine) };
   });
 }
 
-module.exports = { TARGET, save, move, tick, homeOf, Refusal, SAVE, KINDS, refsIn, idsOf, usesOf, stepsOf, holesOf, currentOf, childCopy, phasesOf, isTopical, STAGE_FIELDS };
+module.exports = { TARGET, save, move, tick, homeOf, withOwnTicks, Refusal, SAVE, quoted, refsIn, lostMessages, idsOf, usesOf, stepsOf, currentOf, childCopy, ticksIn, phasesOf, isTopical, STAGE_FIELDS };

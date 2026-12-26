@@ -3,23 +3,14 @@
  * made from (their dates say when the page is old; what they hold is read by store/).
  *
  * - findProject climbs from any folder to the project, never past a repository; in a worktree with
- *   no blueprint/ of its own it goes to the main checkout (never to one on the network: the `.git`
- *   file of a downloaded folder may name any place).
+ *   no blueprint/ of its own it goes to the main checkout.
  * Used by reader/build.js, reader/cli.js and reader/state.js.
  */
 const fs = require('fs');
 const path = require('path');
-const { configDir, worktreeOf, readJson } = require('../hooks/lib/common');
-
-const SIGNS = ['plan.json', 'context.json', 'context.md', 'decisions.json', 'architecture.json', 'decisions.md', 'decisions'];
+const { SIGNS, isProject, configDir, worktreeOf, readJson } = require('../hooks/lib/common');
 
 // ---------------------------------------------------------------- the project
-
-/** A bare `blueprint/` is not enough: a repository may be called so (Projects/blueprint). */
-const isProject = (dir) => SIGNS.some((sign) => fs.existsSync(path.join(dir, 'blueprint', sign)));
-
-/** «\\server\share», for a path on the network; nothing for the others. */
-const shareOf = (p) => (/^[\\/]{2}[^\\/]+[\\/]+[^\\/]+/.exec(p) || [''])[0].replace(/[\\/]+/g, '/').toLowerCase();
 
 /** The nearest project, and the repository where the climb stopped. */
 function climb(start) {
@@ -35,7 +26,7 @@ function findProject(start) {
   const { project, repo } = climb(start);
   if (project || !repo) return project;
   const wt = worktreeOf(repo);
-  return wt && shareOf(wt.main) === shareOf(repo) && isProject(wt.main) ? wt.main : null;
+  return wt && isProject(wt.main) ? wt.main : null;
 }
 
 function langOf(projectDir, config = configDir()) {

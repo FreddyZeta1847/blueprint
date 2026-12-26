@@ -21,7 +21,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const fs = require('fs');
-const { readPlan, readText, readJson, writeJson, toPosix, worktreeOf, slug, formatOf } = require('./common');
+const { readPlan, readText, readJson, writeJson, toPosix, worktreeOf, slug, formatOf, asShown } = require('./common');
 const { loadLoops } = require('./plan');
 
 const SKILLS = path.join(__dirname, '..', '..', 'skills');
@@ -82,7 +82,7 @@ function parallelLine(stage, child) {
 const IN_MARKDOWN = '\n\nThis project is still in Markdown: where a rule names a tool (`save`, `tick`, `move`), write the old file by hand (blueprint:docs-management §7).';
 
 function textOf(stage, room, child, isOld) {
-  const head = `Stage «${stage.name || stage.id}» is in «${stage.phase}»${parallelLine(stage, child)}: `;
+  const head = `Stage «${asShown(stage.name || stage.id, 80)}» is in «${stage.phase}»${parallelLine(stage, child)}: `;
   const whole = `${head}these are the rules of this phase (part of blueprint:create-plan: follow them).\n\n${rulesOf(stage, child)}${isOld ? IN_MARKDOWN : ''}`;
   if (whole.length <= room) return whole;
   return `${head}read ${filesOf(stage.phase, child).map((f) => `\`${toPosix(f)}\``).join(', ')} before working: the rules of this phase, part of blueprint:create-plan.`;

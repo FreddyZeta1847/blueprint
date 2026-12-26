@@ -48,12 +48,12 @@ const NOTES = many({
   by: line('who wrote it'),
   date: date('when'),
   stage: ref('stage', 'the stage it comes from'),
-}, 'facts worth keeping that are not decisions: a limit found, a risk accepted, a doubt answered, something still to verify');
+}, 'facts worth keeping that are not decisions: a limit found, a risk accepted, a doubt answered, something still to verify', { key: 'text' });
 
 const LINKS = many({
   label: line('what it is', need),
   to: line('address, or path in the project', need),
-}, 'where to read more: documentation, a source, a file');
+}, 'where to read more: documentation, a source, a file', { key: 'to' });
 
 const CHECKS = many({
   what: line('what was checked, as the person who uses it would say it', need),
@@ -180,16 +180,13 @@ const stage = {
 /** What to write when a stage enters a phase, by type: the tool says it at every move. */
 const FILL = {
   discussion: {
-    proposal: ['topics.questions: the questions, with their options and the one you recommend'],
-    convergence: ['topics.questions.chosen: what the user chose'],
-    decision: ['the decisions of the topic: `save decision`'],
-    recap: ['topics.text: how the topic ended'],
+    convergence: ['topics.questions: the questions, with their options, the one you recommend, then the one the user chose'],
   },
   implementation: {
     clarify: ['goal', 'how'],
     plan: ['the plan: `save plan`, first the letters'],
     build: ['branch', 'each sub-task as it is finished: `tick`'],
-    review: ['the findings, in reviews/<stage>.json'],
+    review: ['the findings: `save review`'],
     first_use: ['start', 'checks: one for each «done when» line of the plan, with how it went'],
     integrate: ['start', 'tries', 'changes', 'pull_request'],
   },
@@ -440,4 +437,4 @@ const KIND = {
   document, review, question: QUESTIONS.of.fields, stages: plan.stages.of.fields, history,
 };
 
-module.exports = { FILES, KIND, FILL, STAGE_TYPES, STATUSES, KINDS, DECIDERS };
+module.exports = { FILES, KIND, FILL, KINDS };

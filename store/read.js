@@ -23,11 +23,12 @@ const files = require('./files');
 const T = require('./plan-text');
 const { missing } = require('./missing');
 const { loadAny } = require('./convert');
-const { stepsOf, currentOf, phasesOf, isTopical, idsOf, usesOf, Refusal, SAVE, STAGE_FIELDS } = require('./ops');
+const { stepsOf, currentOf, withOwnTicks, phasesOf, isTopical, usesOf, quoted, Refusal, SAVE, STAGE_FIELDS } = require('./ops');
+const { indent: pad } = require('./to-md');
+const { langOf } = require('./labels');
+const { asShown } = require('../hooks/lib/common');
 
 const no = (text) => { throw new Refusal(text); };
-const quoted = (list, max = 40) => (list.length ? list.slice(0, max).join(', ') + (list.length > max ? ` (+${list.length - max} more)` : '') : 'none yet');
-const pad = (text, by) => text.split('\n').join(`\n${by}`);
 const find = (list, id, kind) => list.find((x) => x.id === id) || no(`There is no ${kind} «${id || ''}». There are: ${quoted(list.map((x) => x.id))}.`);
 
 // ---------------------------------------------------------------- any value, as text
@@ -57,13 +58,13 @@ function placeOf(data, short) {
   if (short.status !== 'in_progress') return short.status.replace('_', ' ');
   if (isTopical(short.type)) {
     const topic = topicsLeft(more).find((t) => t.phase) || topicsLeft(more)[0];
-    return topic ? `topic ${more.topics.indexOf(topic) + 1} of ${more.topics.length} «${topic.title || topic.name}», at ${topic.phase || 'the start'}` : 'every topic done, to be closed';
+    return topic ? `topic ${more.topics.indexOf(topic) + 1} of ${more.topics.length} «${asShown(topic.title || topic.name, 80)}», at ${topic.phase || 'the start'}` : 'every topic done, to be closed';
   }
   const steps = stepsOf(data.plans[short.id]);
   return `at ${short.phase || 'the start'}${steps.length && short.phase === 'build' ? `: ${steps.filter((s) => s.done).length} of ${steps.length} sub-tasks` : ''}`;
 }
 
-const stageLine = (data, s) => `${s.id} · «${s.name}» · ${s.type} · ${placeOf(data, s)}${s.deadline ? ` · by ${s.deadline}` : ''}`;
+const stageLine = (data, s) => `${s.id} · «${asShown(s.name, 120)}» · ${s.type} · ${placeOf(data, s)}${s.deadline ? ` · by ${s.deadline}` : ''}`;
 
 function readNow(data) {
   const stages = data.plan ? data.plan.stages : [];
@@ -123,8 +124,11 @@ const decisionRecap = (d) => [decisionLine(d), `  chosen by ${d.by}: ${d.choice}
 
 function readDecisions(data, f) {
   const words = low(f.text).split(/\s+/).filter(Boolean);
+  // a topic has a name and a title, and a decision may have been saved with either
+  const named = Object.values(data.stages).flatMap((s) => s.topics || []).filter((t) => f.topic && [t.name, t.title].some((n) => low(n) === low(f.topic)));
+  const topics = [f.topic, ...named.flatMap((t) => [t.name, t.title])].filter(Boolean).map(low);
   const found = data.decisions.decisions.filter((d) => (!f.stage || d.stage === f.stage || (d.changes || []).some((c) => c.stage === f.stage))
-    && (!f.topic || low(d.topic) === low(f.topic)) && (!f.type || d.type === f.type) && (!f.about || d.about === f.about || (d.affects || []).includes(f.about))
+    && (!f.topic || topics.includes(low(d.topic))) && (!f.type || d.type === f.type) && (!f.about || d.about === f.about || (d.affects || []).includes(f.about))
     && (!f.by || d.by === f.by) && (f.hard === undefined || Boolean(d.hard) === f.hard) && (f.important === undefined || Boolean(d.important) === f.important)
     && words.every((w) => low(JSON.stringify(d)).includes(w)));
   if (!found.length) return 'No decision matches.';
@@ -159,7 +163,7 @@ function readPlace(data, kind, list, id) {
 function readArchitecture(data) {
   const { goal, defaults, groups, elements, baseline } = data.architecture;
   const talks = data.contracts.contracts.map((c) => `${c.from || '?'} → ${c.to || '?'}: ${c.title} (${c.id})`);
-  return [toText({ goal, defaults, baseline }), ...groups.map((g) => `${g.name} (${g.id}): ${elements.filter((e) => e.group === g.id).map((e) => `${e.id}${e.to_choose ? ' [to choose]' : ''} — ${e.words}`).map((l) => `\n- ${l}`).join('')}`),
+  return [toText({ goal, defaults, baseline }), ...groups.map((g) => `${g.name} (${g.id}): ${elements.filter((e) => e.group === g.id).map((e) => `${e.id}${e.to_choose ? ' [to choose]' : ''}${e.made_with ? ` (${e.made_with})` : ''} — ${e.words}`).map((l) => `\n- ${l}`).join('')}`),
     ...(talks.length ? [`who talks to whom:\n${talks.map((t) => `- ${t}`).join('\n')}`] : [])].filter(Boolean).join('\n') || 'Nothing is written yet about the architecture.';
 }
 
@@ -212,9 +216,9 @@ function search(data, words) {
 const EXTRA = {
   decision: 'because (text): why the choice changes; needed when "choice" changes. retire (text): why it no longer holds.',
   stage: 'id, name, type, deadline as in the plan; before / after: the id of the stage to put it next to; remove: true.',
-  stages: 'project, and stages: a list of `stage`, in order.',
+  stages: 'project, and stages: a list of `stage`. When every stage is in it, its order is the new one.',
   plan: 'stage, then text: the plan as text (plain or technical: blueprint:implementation-planning), or the fields. remove: ["A1.2"].',
-  note: 'on: "stage <id>", "area <id>", "element <id>", "contract <id>", "plan <id>", "context" or "architecture".',
+  note: 'on: "stage <id>", "decision <id>", "area <id>", "element <id>", "contract <id>", "plan <id>", "context" or "architecture".',
   review: 'stage; new_round: true for the round after a correction.',
   context: 'answers are merged by id: send only the ones that change.',
 };
@@ -223,7 +227,7 @@ function readFields({ id, type }) {
   const kind = id || no(`Say of what: ${Object.keys(SAVE).join(', ')}.`);
   const fields = kind === 'stage' || kind === 'stages' ? STAGE_FIELDS : kind === 'note' ? KIND.stage.notes.of.fields : KIND[kind];
   if (!fields) no(`Nothing is called «${kind}»: ${Object.keys(SAVE).join(', ')}.`);
-  return [describe(fields, { type }), ...(EXTRA[kind] ? [`+ ${EXTRA[kind]}`] : []), 'A field given replaces the old one, null takes it away; in a list of records the items are matched by their first field, and {…, remove: true} takes one out.'].join('\n');
+  return [describe(fields, { type }), ...(EXTRA[kind] ? [`+ ${EXTRA[kind]}`] : []), 'A field given replaces the old one, null takes it away. In a list «matched by» a field send only the items that change; {<that field>, remove: true} takes one out. A list «given whole» is replaced.'].join('\n');
 }
 
 const PHASES = path.join(__dirname, '..', 'skills', 'create-plan', 'phases');
@@ -237,15 +241,14 @@ function read(home, input = {}) {
   const { what = 'now', id } = input;
   if (what === 'fields') return readFields(input);
   if (what === 'rules') return readRules(input);
-  const data = loadAny(home.dir);
+  const data = withOwnTicks(home, loadAny(home.dir));
   const old = data.converted && ['now', 'missing'].includes(what) && (data.plan || data.context) ? 'This project still keeps its data in Markdown: it can be read, not written. Propose to the user to move it to the new format (command `convert`): nothing is lost, the old files are kept in blueprint/archive/.\n' : '';
-  const lang = /[àèéìòù]|\b(?:il|che|della|per)\b/i.test(JSON.stringify(data.context || data.plan || '')) ? 'it' : 'en';
   const broken = data.broken.length ? `These files cannot be read and were left out: ${data.broken.map((b) => `blueprint/${b.file} (${b.why})`).join('; ')}.\n` : '';
   const parts = {
     now: () => readNow(data),
     stages: () => (data.plan ? data.plan.stages.map((s) => stageLine(data, s)).join('\n') : 'There is no plan yet.'),
     stage: () => readStage(data, input),
-    plan: () => readPlan(data, input, lang),
+    plan: () => readPlan(data, input, langOf(data)),
     decisions: () => readDecisions(data, input),
     decision: () => readDecision(data, input),
     areas: () => data.decisions.areas.map((a) => `${a.id} — ${a.name}: ${a.words || ''} (${data.decisions.decisions.filter((d) => d.about === a.id).length} decisions)`).join('\n') || 'No area yet.',
@@ -268,4 +271,4 @@ function read(home, input = {}) {
   return broken + old + parts[what]();
 }
 
-module.exports = { read, toText, textsOf, idsOf };
+module.exports = { read };

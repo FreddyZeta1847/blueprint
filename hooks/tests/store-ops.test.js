@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const { makeProject, cleanup, write } = require('./helpers');
-const { makeStore, refused, at, AREA, DECISION, PLAN, TECHNICAL } = require('./store.helpers');
+const { ANSWERS, makeStore, refused, at, AREA, DECISION, PLAN, TECHNICAL } = require('./store.helpers');
 const { save, move, tick, homeOf, childCopy } = require('../../store/ops');
 const files = require('../../store/files');
 
@@ -43,18 +43,22 @@ test('a list of records is all or nothing', () => {
 test('a change gives only some fields; null takes one away; keyed lists merge by key', () => {
   const { home, load } = makeStore();
   save(home, 'context', { answers: [{ id: 'timing', source: 'open', text: 'when?' }] });
-  assert.deepEqual(load().context.answers.map((a) => a.id), ['goal', 'timing']);
+  const timing = () => load().context.answers.filter((a) => a.id === 'timing');
+  assert.deepEqual(timing().map((a) => a.source), ['open']);
   save(home, 'context', { pace: null, answers: [{ id: 'timing', source: 'user', text: 'June' }] });
   assert.equal(load().context.pace, undefined);
-  assert.equal(load().context.answers[1].text, 'June');
+  assert.equal(timing()[0].text, 'June');
+  assert.equal(load().context.answers.length, ANSWERS.length, 'the others stay');
   save(home, 'context', { answers: [{ id: 'timing', remove: true }] });
-  assert.equal(load().context.answers.length, 1);
+  assert.equal(timing().length, 0);
 });
 
 test('the card is confirmed only when nothing is open', () => {
   const { home, load } = makeStore();
   save(home, 'context', { answers: [{ id: 'timing', source: 'open', text: 'when?' }] });
-  assert.match(refused(() => save(home, 'context', { confirmed: '2026-01-02' })), /still open: timing/);
+  assert.match(refused(() => save(home, 'context', { confirmed: '2026-01-02' })), /Still open: timing/);
+  save(home, 'context', { answers: [{ id: 'timing', remove: true }] });
+  assert.match(refused(() => save(home, 'context', { confirmed: '2026-01-02' })), /With no answer yet: timing/);
   save(home, 'context', { confirmed: '2026-01-02', answers: [{ id: 'timing', source: 'not_needed', text: 'no date' }] });
   assert.equal(load().context.confirmed, '2026-01-02');
 });
@@ -74,7 +78,7 @@ test('a decision takes the date, and the stage in progress, by itself', () => {
 
 test('what a decision is about must exist, and be of its type', () => {
   const { home } = makeStore();
-  assert.match(refused(() => save(home, 'decision', DECISION)), /there is no area, element or contract «loans»/);
+  assert.match(refused(() => save(home, 'decision', DECISION)), /is about an area, and there is no area «loans»/);
   save(home, 'area', AREA);
   assert.match(refused(() => save(home, 'decision', { ...DECISION, type: 'architecture' })), /there is no element «loans»/);
 });
@@ -87,7 +91,10 @@ test('a hard decision is never Claude\'s: refused, and the refusal is kept', () 
   assert.equal(files.readLog(home.dir)[0].what, 'refused');
   assert.match(refused(() => save(home, 'decision', { ...DECISION, hard: true, by: 'user' })), /"rejected" must hold the options it beat/);
   save(home, 'decision', { ...DECISION, hard: true, by: 'user', rejected: [{ what: 'two weeks', why: 'short' }] });
-  assert.match(refused(() => save(home, 'decision', { id: DECISION.id, by: 'claude', hard: false, change_cost: 'none' })), /only the user changes it/);
+  assert.match(refused(() => save(home, 'decision', { id: DECISION.id, by: 'claude', hard: false, change_cost: 'none' })), /is hard to change, and this says it is easy to change\. Ask the user/);
+  assert.match(refused(() => save(home, 'decision', { id: DECISION.id, choice: 'A month', because: 'x' })), /Ask the user/, 'nor changed without saying who');
+  assert.match(refused(() => save(home, 'decision', { id: DECISION.id, retire: 'x' })), /Ask the user/, 'nor retired');
+  save(home, 'decision', { id: DECISION.id, by: 'user', choice: 'A month', because: 'readers asked' });
 });
 
 test('a choice that changes keeps the old one, with its stage, its date and why', () => {

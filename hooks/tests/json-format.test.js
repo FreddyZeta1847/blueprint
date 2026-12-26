@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { makeProject, makeWorktree, write, runHook, contextOf, cleanup } = require('./helpers');
-const { makeStore, makeOld, at, AREA, DECISION, PLAN } = require('./store.helpers');
+const { ANSWERS, makeStore, makeOld, at, AREA, DECISION, PLAN } = require('./store.helpers');
 const { save, move, tick, homeOf } = require('../../store/ops');
 
 test.after(cleanup);
@@ -114,7 +114,7 @@ test('the card: a draft with its open points, then the plan to make', () => {
   save(home, 'context', { project: 'Library', answers: [{ id: 'goal', source: 'user', text: 'Lend books' }, { id: 'timing', source: 'open', text: 'no date yet' }] });
   assert.match(start(dir), /blueprint\/context\.json is a draft\. Resume `blueprint:get-context` \(open points: timing\)/);
   assert.match(stop(dir), /blueprint\/context\.json is still a draft \(open points: timing\)/);
-  save(home, 'context', { size: 'small', difficulty: 'easy', pace: 'calm', confirmed: '2026-01-02', answers: [{ id: 'timing', source: 'user', text: 'none' }] });
+  save(home, 'context', { size: 'small', difficulty: 'easy', pace: 'calm', confirmed: '2026-01-02', answers: ANSWERS });
   assert.match(start(dir), /Context confirmed, no plan yet/);
 });
 

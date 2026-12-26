@@ -14,7 +14,8 @@
  * No line is ever lost: what has no field of its own goes into `more` or into `notes`.
  */
 
-const HEAD = /^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
+const { proseLines, headingOf } = require('../hooks/lib/decisions');
+
 const FENCE = /^\s*(`{3,}|~{3,})/;
 const BOX = /^(\s*)[-*+]\s+\[([ xX])\]\s+(.*)$/;
 const ITEM = /^(\s*)(?:[-*+]|\d{1,3}[.)])\s+(.*)$/;
@@ -25,7 +26,7 @@ const TEST = /^[-*+]\s+\**Tests?\**\s*(?:\((.+)\)|\(\))?\s*:\**\s*(.*)$/i;
 const DONE = /^[-*+]\s+\**(?:Finita quando|Finito quando|Done when)\**\s*:\**\s*(.*)$/i;
 const MAIN = /^(?:madre|mother|main)$/i;
 
-const linesOf = (text) => String(text || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/<!--[^]*?-->/g, '').split('\n');
+const linesOf = (text) => proseLines(text, { keepCode: true });
 const join = (lines) => lines.join('\n').replace(/^\n+|\s+$/g, '');
 const dedent = (lines) => {
   const pads = lines.filter((l) => l.trim()).map((l) => /^\s*/.exec(l)[0].length);
@@ -33,6 +34,8 @@ const dedent = (lines) => {
   return lines.map((l) => l.slice(cut));
 };
 const addTo = (target, key, value) => { if (value) target[key] = target[key] ? `${target[key]}\n${value}` : value; };
+/** The same, for what may be there already: a plan is often saved twice from the same text. */
+const addOnce = (target, key, value) => { if (value && !`\n${target[key] || ''}\n`.includes(`\n${value}\n`)) addTo(target, key, value); };
 
 /** The headings of a text, each with the lines under it; code is never read as a heading. */
 function chapters(lines) {
@@ -41,8 +44,8 @@ function chapters(lines) {
   for (const line of lines) {
     const mark = FENCE.exec(line);
     if (mark) fence = !fence ? mark[1] : line.trim().startsWith(fence) ? '' : fence;
-    const head = !fence && !mark && HEAD.exec(line);
-    if (head) out.push({ level: head[1].length, title: head[2], body: [] });
+    const head = !fence && !mark && headingOf(line);
+    if (head) out.push({ ...head, body: [] });
     else out[out.length - 1].body.push(line);
   }
   return out;
@@ -262,9 +265,11 @@ function newLetter(plan, id, title) {
 }
 
 function merge(plain, technical) {
-  const plan = { words: plain ? plain.words : undefined, letters: plain ? plain.letters : [], notes: plain ? [...plain.notes] : [] };
+  const { title, ...there } = plain || {};
+  const plan = { ...there, letters: there.letters || [], notes: [...(there.notes || [])] };
   if (!technical) return plan;
   for (const key of ['goal', 'approach', 'tools', 'sources', 'decisionsText', 'rules', 'watch']) if (technical[key] && technical[key].length) plan[key] = technical[key];
+  const note = (n) => { if (!plan.notes.some((x) => x.text === n.text)) plan.notes.push(n); };
   const taken = [...plan.letters.map((l) => l.id), ...technical.chapters.flatMap((c) => [c.id, ...c.tasks.map((t) => letterOf(t.id))])];
   for (const chapter of technical.chapters) {
     let letter = chapter.id && (plan.letters.find((l) => l.id === chapter.id) || newLetter(plan, chapter.id, chapter.name));
@@ -274,8 +279,8 @@ function merge(plain, technical) {
       if (found) {
         letter = found.letter;
         for (const key of TECH) if (tech[key]) found.task[key] = tech[key];
-        if (found.task.title !== tech.title) addTo(found.task, 'more', `«${tech.title}»`);
-        if (second) addTo(found.task, 'more', tech.id);
+        if (found.task.title !== tech.title) addOnce(found.task, 'more', `«${tech.title}»`);
+        if (second) addOnce(found.task, 'more', tech.id);
         continue;
       }
       const wanted = letterOf(id);
@@ -289,15 +294,15 @@ function merge(plain, technical) {
     const name = chapter.name || chapter.title;
     const isNamed = letter && (!name || letter.title === name || chapter.title === letter.session);
     if (!chapter.id) {
-      if (chapter.text) plan.notes.push({ title: chapter.title, text: chapter.text });
-      else if (letter && !isNamed) addTo(letter, 'more', `«${name}»`);
+      if (chapter.text) note({ title: chapter.title, text: chapter.text });
+      else if (letter && !isNamed) addOnce(letter, 'more', `«${name}»`);
       continue;
     }
     // the two plans may name a chapter in two ways: both names stay
-    if (!isNamed) addTo(letter, 'more', `«${name}»`);
-    addTo(letter, 'more', chapter.text);
+    if (!isNamed) addOnce(letter, 'more', `«${name}»`);
+    addOnce(letter, 'more', chapter.text);
   }
-  plan.notes.push(...technical.notes);
+  technical.notes.forEach(note);
   return plan;
 }
 
@@ -331,7 +336,7 @@ function number(plan) {
 // ---------------------------------------------------------------- back to text
 
 const WORD = {
-  en: { test: 'Test', done: 'Done when', main: 'Mother', files: 'Files', uses: 'Uses', gives: 'Gives', goal: 'Goal', approach: 'Approach', tools: 'Tools', sources: 'Sources', decisions: 'Decisions', rules: 'Rules for every task', watch: 'Review focus' },
+  en: { test: 'Test', done: 'Done when', main: 'Main', files: 'Files', uses: 'Uses', gives: 'Gives', goal: 'Goal', approach: 'Approach', tools: 'Tools', sources: 'Sources', decisions: 'Decisions', rules: 'Rules for every task', watch: 'Review focus' },
   it: { test: 'Test', done: 'Finita quando', main: 'Madre', files: 'File', uses: 'Usa', gives: 'Dà', goal: 'Obiettivo', approach: 'Approccio', tools: 'Strumenti', sources: 'Fonti', decisions: 'Decisioni', rules: 'Regole per ogni task', watch: 'Punti da sorvegliare nella review' },
 };
 const indent = (text, pad) => text.split('\n').map((l) => (l ? pad + l : l)).join('\n');
@@ -392,4 +397,4 @@ function writeTechnical(plan, { title = '', lang = 'en' } = {}) {
   return out.join('\n\n') + '\n';
 }
 
-module.exports = { readPlain, readTechnical, merge, number, sessionsOf, writePlain, writeTechnical, writeLetter, writeTask, chapters, readItems, linesOf, named };
+module.exports = { readPlain, readTechnical, merge, number, writePlain, writeTechnical, writeLetter, writeTask, chapters, readItems };

@@ -8,6 +8,7 @@
  *                         what was not is left out and told in `broken`
  *   textOf(file)          the text of a file under blueprint/, or null: links are never followed
  *   write(projectDir, rel, value)   one file, fields in the schema's order, whole or not at all
+ *   writeWhole(projectDir, rel, text)   any file of blueprint/, never one outside it
  *   locked(projectDir, work)        two sessions never write at the same moment
  *   fullPlan(data)        the plan as the rules of hooks/lib/plan.js read it: each stage with what
  *                         stages/<id>.json adds to the short list
@@ -15,10 +16,11 @@
  *
  * A file that cannot be read is listed in `broken` and never written over.
  */
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { FILES } = require('./schema');
-const { ordered, fitting, isRecord, ID } = require('./rules');
+const { ordered, fitting, oneLine, isRecord, ID } = require('./rules');
 
 const VERSION = 4;
 const FOLDERS = { stages: 'stages', plans: 'plans', documents: 'documents', reviews: 'reviews', checks: 'checks' };
@@ -48,12 +50,17 @@ function isOwn(file) {
   return false;
 }
 
+// a hook reads everything at every turn: no real project is near this
+const MOST = 8 * 1024 * 1024;
+const isHuge = (file) => { const s = fs.statSync(file, { throwIfNoEntry: false }); return Boolean(s && s.size > MOST); };
+
 function textOf(file) {
-  try { return isOwn(file) ? fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '') : null; } catch { return null; }
+  try { return isOwn(file) && !isHuge(file) ? fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '') : null; } catch { return null; }
 }
 
 function readFile(file) {
   if (!isOwn(file)) return { broken: 'it is a link, or inside one: only files that are really here are read and written' };
+  if (isHuge(file)) return { broken: `it is over ${MOST / 1024 / 1024} MB` };
   const text = textOf(file);
   if (text === null) return { missing: true };
   try {
@@ -72,13 +79,24 @@ function isStore(projectDir) {
 
 const jsonIn = (dir) => { try { return !isOwn(dir) ? [] : fs.readdirSync(dir).filter((n) => n.endsWith('.json')).sort(); } catch { return []; } };
 
+/** An empty list is never written, and who reads it finds it there all the same. */
+function withLists(rel, value) {
+  const each = (list, work) => (Array.isArray(list) ? list.filter(isRecord).forEach(work) : null);
+  const list = (item, name) => { if (item[name] === undefined) item[name] = []; return item[name]; };
+  if (rel === 'plan.json') list(value, 'stages');
+  if (rel === 'context.json') list(value, 'answers');
+  if (rel.startsWith('plans/')) each(list(value, 'letters'), (l) => each(list(l, 'tasks'), (t) => list(t, 'steps')));
+  if (rel.startsWith('reviews/')) list(value, 'findings');
+  return value;
+}
+
 function load(projectDir) {
   const dir = root(projectDir);
   const data = { projectDir, dir, broken: [] };
   const take = (rel, fallback) => {
     const got = readFile(path.join(dir, rel));
     if (got.broken) data.broken.push({ file: rel, why: got.broken });
-    return got.value || fallback;
+    return got.value ? withLists(rel, oneLine(fieldsOf(rel) || {}, got.value)) : fallback;
   };
   for (const [name, rel] of Object.entries(SINGLE)) {
     const empty = EMPTY[name] ? EMPTY[name]() : null;
@@ -114,11 +132,14 @@ function sound(data) {
 
 const fieldsOf = (rel) => FILES[rel] || FILES[rel.replace(/\/[^/]+$/, '/*.json')] || null;
 
-/** Written beside and moved over, so that nobody ever reads half a file. */
-function writeWhole(file, text) {
+/** Written beside and moved over, so that nobody ever reads half a file. Never outside blueprint/, nor through a link. */
+function writeWhole(projectDir, rel, text) {
+  const dir = path.resolve(root(projectDir));
+  const file = path.resolve(dir, rel);
+  if (!file.startsWith(dir + path.sep) || !isOwn(file)) throw new Error(`blueprint/${rel} is not written: it leads out of blueprint/, or it is a link.`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  const temp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(temp, text, 'utf8');
+  const temp = `${file}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+  fs.writeFileSync(temp, text, { encoding: 'utf8', flag: 'wx' });
   try {
     fs.renameSync(temp, file);
   } catch {
@@ -143,7 +164,7 @@ function write(projectDir, rel, value) {
   const whole = fields ? ordered(fields, value) : value;
   if (rel === 'plan.json') whole.version = VERSION;
   if (rel === 'decisions.json') for (const name of ['areas', 'decisions']) if (whole[name]) whole[name].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  writeWhole(file, JSON.stringify(whole, null, 2) + '\n');
+  writeWhole(projectDir, rel, JSON.stringify(whole, null, 2) + '\n');
   // the findings and the test counts are this computer's: out of git (`wx`: never over one that is there)
   if (/^(reviews|checks)\//.test(rel)) try { fs.writeFileSync(path.join(path.dirname(file), '.gitignore'), '*\n', { flag: 'wx' }); } catch { /* it is there */ }
   return whole;
@@ -151,17 +172,27 @@ function write(projectDir, rel, value) {
 
 const wait = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-/** A folder is made by one process only: it is the lock. An old one was left by a crash. */
+/** A folder is made by one process only: it is the lock. An old one was left by a crash: it goes aside, whatever it holds. */
+function dropOldLock(lock) {
+  try {
+    if (Date.now() - fs.lstatSync(lock).mtimeMs <= 15000) return;
+    const aside = `${lock}-${crypto.randomBytes(6).toString('hex')}`;
+    fs.renameSync(lock, aside);
+    fs.rmdirSync(aside);
+  } catch { /* someone else took it away, or it is not empty and stays aside */ }
+}
+
 function locked(projectDir, work) {
   const lock = path.join(root(projectDir), '.lock');
   fs.mkdirSync(root(projectDir), { recursive: true });
   for (let tries = 0; ; tries++) {
+    // Windows says EPERM or EBUSY while the other session is taking its folder away
     try { fs.mkdirSync(lock); break; } catch (e) {
-      if (e.code !== 'EEXIST') throw e;
+      if (!['EEXIST', 'EPERM', 'EBUSY'].includes(e.code)) throw e;
+      if (tries > 100) throw new Error(`another session is writing in blueprint/ (${e.code}): try again in a moment (if none is, remove ${lock})`);
     }
-    if (tries > 100) throw new Error(`another session is writing in blueprint/: try again in a moment (if none is, remove ${lock})`);
     wait(50);
-    try { if (Date.now() - fs.statSync(lock).mtimeMs > 15000) fs.rmdirSync(lock); } catch { /* someone else took it away */ }
+    dropOldLock(lock);
   }
   try { return work(); } finally { try { fs.rmdirSync(lock); } catch { /* already gone */ } }
 }
@@ -186,7 +217,7 @@ function log(projectDir, entry) {
   if (isOwn(file)) fs.appendFileSync(file, JSON.stringify(entry) + '\n', 'utf8');
 }
 function readLog(projectDir) {
-  return (textOf(path.join(root(projectDir), LOG)) || '').split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
+  return (textOf(path.join(root(projectDir), LOG)) || '').split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }).filter((e) => isRecord(e) && typeof e.at === 'string');
 }
 
-module.exports = { VERSION, SINGLE, FOLDERS, LOG, root, isStore, load, sound, isOwn, textOf, write, writeWhole, locked, fullPlan, log, readLog };
+module.exports = { VERSION, SINGLE, root, isStore, load, sound, isOwn, textOf, write, writeWhole, locked, fullPlan, log, readLog };

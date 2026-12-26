@@ -89,4 +89,4 @@ function toMarkdown(data, lang) {
   return Object.fromEntries(Object.entries(files).map(([name, text]) => [name, `${first}\n${text.trim()}\n`]));
 }
 
-module.exports = { toMarkdown };
+module.exports = { toMarkdown, indent };

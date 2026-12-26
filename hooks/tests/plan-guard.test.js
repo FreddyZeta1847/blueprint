@@ -162,7 +162,7 @@ test('a per_stage stage cannot be done before the last mandatory phase, nor with
   expectDecision(writePlan(p, planOf([impl({ status: 'done', phase: 'test', skipped: sk, topics: doneTopics })])), 'deny', /done before the phase "integrate"/);
 
   const q = setup(planOf([impl({ status: 'in_progress', phase: 'integrate', skipped: sk })]));
-  expectDecision(writePlan(q, planOf([impl({ status: 'done', phase: 'integrate', skipped: sk })])), 'deny', /some topics are not/);
+  expectDecision(writePlan(q, planOf([impl({ status: 'done', phase: 'integrate', skipped: sk })])), 'deny', /topic\(s\) "Calendar", "Booking" are neither done nor postponed/);
   expectDecision(writePlan(q, planOf([impl({ status: 'done', phase: 'integrate', skipped: sk, topics: doneTopics })])), 'allow');
 });
 

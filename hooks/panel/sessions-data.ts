@@ -73,7 +73,7 @@ const lastList = new Map<string, Agent[]>()
 /** The sessions list; when it cannot be read, the last good one (null with none: the files alone speak). */
 async function runList($: any, main: string): Promise<Agent[] | null> {
   try {
-    const out = await $.process.run(['claude', 'agents', '--json', '--all', '--cwd', main], { timeoutMs: 10_000 })
+    const out = await $.process.run(['claude', 'agents', '--json', '--all', '--cwd', main], { cwd: $.plugin.root, timeoutMs: 10_000 }) // not from the project: a claude.cmd left there would run instead
     const parsed = JSON.parse(out.stdout)
     if (out.exitCode || !Array.isArray(parsed)) throw new Error('no sessions list')
     for (const a of parsed) if (a?.sessionId) listed.add(a.sessionId)

@@ -10,8 +10,9 @@
  * A project still in Markdown keeps its old files, checked by the old rules, until it is converted.
  * One that has no data yet starts with JSON.
  */
+const fs = require('fs');
 const path = require('path');
-const { toPosix, relInside, formatOf, storeCommand } = require('./common');
+const { toPosix, relInside, formatOf, worktreeOf, storeCommand } = require('./common');
 
 // the kinds of `save`, by file; an old Markdown file written by habit names what took its place
 const HOW = [
@@ -44,10 +45,20 @@ function isBroken(projectDir, rel) {
 /** A folder that only happens to be called blueprint, with no data in it, is not the session's. */
 function isOurs(projectDir, sessionDir) {
   const format = formatOf(projectDir);
-  return format === 'json' || (!format && relInside(sessionDir, projectDir) === '');
+  const own = worktreeOf(projectDir); // its copy may be older than the conversion: the main folder's data counts
+  return format === 'json' || (own && formatOf(own.main) === 'json') || (!format && relInside(sessionDir, projectDir) === '');
 }
 
-function storeGuard(filePath, sessionDir) {
+/** Where a file really is, through links and short names: the nearest folder that exists says it. */
+function realOf(file) {
+  for (let at = path.resolve(file), rest = ''; ; rest = path.join(path.basename(at), rest), at = path.dirname(at)) {
+    try { return path.join(fs.realpathSync.native(at), rest); } catch { if (path.dirname(at) === at) return file; }
+  }
+}
+
+const storeGuard = (filePath, sessionDir) => refusal(filePath, sessionDir) || refusal(realOf(filePath), realOf(sessionDir));
+
+function refusal(filePath, sessionDir) {
   const place = inBlueprint(filePath);
   const rel = place && sameFile(place.rel);
   const how = place && HOW.find(([file]) => file.test(rel));

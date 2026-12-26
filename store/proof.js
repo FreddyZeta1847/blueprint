@@ -12,6 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { markdownUnder } = require('./convert');
 const { findVaultRoot } = require('../hooks/lib/common');
+const { proseLines } = require('../hooks/lib/decisions');
 const files = require('./files');
 
 const SKIP = /(?:^|\/)(?:_index|_audit)\.md$/i;
@@ -28,8 +29,8 @@ const LEAD = [
   /^\**(?:Choice|Scelta|Why|Perché|Perche|Rejected|Alternative scartate|Title|Titolo|In short|In breve|More|In più|Topic|Argomento|Facts|Fatti|Depends on|Dipende da|Used by|Usat[ao] da|Changed|Cambiat[ao])\**\s*:\**\s*/i,
   /^\**(?:Size|Dimensione|Difficulty|Difficoltà|Pace|Ritmo|Confirmed|Confermat[ao])\**\s*:\**\s*/i,
 ];
-// lines that say only a value the new data writes in another way
-const VALUE = /^\s*[-*+]\s+\**(?:Reversibility|Reversibilit[àa]|Decided by|Deciso da|Stage|Tappa|Important|Importante)\**\s*:/i;
+// a value the new data writes in another way: what is beside it is looked for
+const VALUE = /^\s*[-*+]\s+\**(?:Reversibility|Reversibilit[àa]|Decided by|Deciso da|Stage|Tappa|Important|Importante)\**\s*:[\s*`]*[\p{L}\p{N}-]*[\s*`]*(?:\(?\d{4}-\d{2}-\d{2})?/iu;
 const LINKS = /^\s*(?:[-*+]\s*)?(?:\[\[[^\]]+\]\][\s·,.;-]*)+$/;
 const RULER = /^[\s|:*_`~=-]*$/;
 const HEADING = /^\s{0,3}#{1,6}\s/;
@@ -65,13 +66,10 @@ function lost(projectDir, data) {
   const hay = haystack(data);
   return old.filter(([f]) => !SKIP.test(f)).flatMap(([file, full]) => {
     const text = fs.readFileSync(full, 'utf8').replace(/^\uFEFF?---\r?\n[^]*?\r?\n---\r?\n/, (m) => m.replace(/[^\n]/g, ''));
-    let isComment = false;
-    return text.split(/\r?\n/).flatMap((line, i) => {
-      if (/<!--/.test(line)) isComment = true;
-      const skip = isComment || RULER.test(line) || VALUE.test(line) || LINKS.test(line);
-      if (/-->/.test(line)) isComment = false;
-      if (skip || (HEADING.test(line) && FIELD.test(line.replace(/^[\s#]+/, '').trim())) || isThere(line, hay)) return [];
-      return [{ file, line: i + 1, text: line.trim() }];
+    return proseLines(text, { keepCode: true }).flatMap((whole, i) => {
+      const line = whole.replace(VALUE, '');
+      if (RULER.test(line) || LINKS.test(line) || (HEADING.test(line) && FIELD.test(line.replace(/^[\s#]+/, '').trim())) || isThere(line, hay)) return [];
+      return [{ file, line: i + 1, text: whole.trim() }];
     });
   });
 }

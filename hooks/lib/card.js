@@ -15,8 +15,8 @@
 const path = require('path');
 const { readText, formatOf, blueprintDirOf } = require('./common');
 
-const CONFIRMED = /^\s*(Confirmed|Confermat[ao])\s*:/im;
-const POINT = /^\s*-\s*\*\*([a-z0-9][a-z0-9_-]*)\*\*\s*·\s*(open|aperto|aperta)\b/gim;
+const CONFIRMED = /^[ \t]*(Confirmed|Confermat[ao])[ \t]*:/im;
+const POINT = /^[ \t]*-[ \t]*\*\*([a-z0-9][a-z0-9_-]*)\*\*[ \t]*·[ \t]*(open|aperto|aperta)\b/gim;
 
 /** null without a card; otherwise { file, text, confirmed, open: [point ids still open] }. */
 function readCard(projectDir) {

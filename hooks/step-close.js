@@ -35,7 +35,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { readStdinJson, projectDirOf, findVaultRoot, formatOf, readPlan, relInside, readJson, writeJson } = require('./lib/common');
+const { readStdinJson, projectDirOf, findVaultRoot, formatOf, readPlan, relInside, readJson, writeJson, asShown, SAFE_GIT } = require('./lib/common');
 const { isIgnoredSourcePath } = require('./lib/ignore');
 const vault = require('./lib/vault');
 const store = require('../store/files');
@@ -47,7 +47,7 @@ const MAX_LISTED = 5;
 
 function git(args, cwd) {
   // from this folder: on Windows a git.exe left in the project's one would run instead
-  return execFileSync('git', ['-C', cwd, ...args], { cwd: __dirname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 32 * 1024 * 1024 });
+  return execFileSync('git', [...SAFE_GIT, '-C', cwd, ...args], { cwd: __dirname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 32 * 1024 * 1024 });
 }
 
 /** { files, gitDir }: project-relative POSIX paths of every changed source file, or null without git. */
@@ -99,7 +99,7 @@ function filesWithDecisions(vaultRoot, files) {
 function filesOfElements(projectDir, files) {
   const { architecture, decisions } = store.sound(store.load(projectDir));
   if (!decisions.decisions.length) return [];
-  const places = architecture.elements.flatMap((e) => e.where || []).map((p) => p.replace(/^\.\//, '').replace(/\/+$/, ''));
+  const places = architecture.elements.flatMap((e) => e.where || []).map((p) => p.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, ''));
   return places.length ? files.filter((f) => places.some((p) => f === p || f.startsWith(`${p}/`))) : files;
 }
 
@@ -116,9 +116,11 @@ function alreadyAsked(stateFile, hash) {
   return false;
 }
 
+const named = (s) => `«${asShown(s.name || s.id, 80)}»`;
+
 function planReason(stages, isJson) {
   const how = isJson ? 'record it with `move`; tick what is done with `tick`.' : 'record it in blueprint/plan.json (the plan-guard checks the order); tick the topics that are done.';
-  return `If a phase of stage ${stages.map((s) => `«${s.name || s.id}»`).join(', ')} is finished, ${how}`;
+  return `If a phase of stage ${stages.slice(0, MAX_LISTED).map(named).join(', ')} is finished, ${how}`;
 }
 
 /** Where the running stages are: id and phase (a discussion has no phase of its own: once is enough). */
@@ -127,7 +129,7 @@ function placeOf(stages) {
 }
 
 function vaultReason(files, isJson) {
-  const listed = files.slice(0, MAX_LISTED).map((f) => `\`${f}\``).join(', ');
+  const listed = files.slice(0, MAX_LISTED).map((f) => `\`${asShown(f, 120)}\``).join(', ');
   const more = files.length > MAX_LISTED ? ` and ${files.length - MAX_LISTED} more` : '';
   return (
     `This session changed files covered by recorded decisions (${listed}${more}). ` +
@@ -225,7 +227,7 @@ function openedNotStarted(projectDir, vaultRoot, plan, input) {
   const next = !running.length && plan && !plan.unreadable && plan.stages.find((s) => s && s.status === 'todo');
   const stage = opened || (next && planWrittenThisTurn(input) ? next : null);
   if (!stage || alreadyAsked(stateFileFor(projectDir, vaultRoot), `opened:${stage.id}`)) return false;
-  const name = `stage «${stage.name || stage.id}»`;
+  const name = `stage ${named(stage)}`;
   const reason =
     `[Blueprint] Before you finish: ${opened ? `you opened ${name} and stopped` : `${name} comes next and you did not open it`}. Go on now, unless the user said to stop or you are waiting for them: ` +
     'if the context is enough, move to its next phase and work until the first thing that needs the user. ' +
@@ -243,7 +245,7 @@ function main() {
   const plan = readPlan(projectDir);
   const stages = activeStages(plan);
   const isJson = formatOf(projectDir) === 'json';
-  if (!vaultRoot && !plan) return;
+  if (!vaultRoot && !plan && !isJson) return;
   if (endsWithQuestion(lastAssistantText(input))) return; // waiting for the user: nothing is remembered, it can come later
   if (openedNotStarted(projectDir, vaultRoot, plan, input)) return;
 

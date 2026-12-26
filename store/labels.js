@@ -1,6 +1,8 @@
 /*
  * The words people read for the fields and values of the data, in Italian and English: one place for
  * the readable copies (store/to-md.js) and the reader's page. A name with no word shows as it is.
+ *
+ *   label(lang, key, isValue)   langOf(data) -> 'it' | 'en', the language the project is written in
  */
 const IT = {
   goal: 'Obiettivo', outcome: 'Com’è finita', how: 'Come si fa', topics: 'Argomenti', skipped: 'Fasi saltate', parts: 'Parti costruite insieme', branch: 'Branch', start: 'Come si avvia', tries: 'Che cosa provare', changes: 'Che cosa cambia', checks: 'Controlli', files: 'File', pull_request: 'Richiesta di unione', release: 'Versione pubblicata', audience: 'Per chi', format: 'Formato', length: 'Durata', message: 'Il messaggio', limits: 'Limiti', place: 'Dove e come arriva', pieces: 'I pezzi', plan_b: 'Piano B', comments: 'Commenti', notes: 'Note', postponed: 'Rimandata perché',
@@ -8,7 +10,7 @@ const IT = {
   question: 'Domanda', short: 'In breve', important: 'Importante', choice: 'Scelta', why: 'Perché', rejected: 'Alternative scartate', hard: 'Difficile da cambiare', change_cost: 'Se si cambia', by: 'Deciso da', date: 'Data', stage: 'Tappa', topic: 'Argomento', depends_on: 'Si appoggia a', affects: 'Tocca anche', facts: 'Dati utili', links: 'Collegamenti', retired: 'Non vale più', type: 'Tipo', about: 'Riguarda',
   defaults: 'Vale ovunque', groups: 'Gruppi', elements: 'Elementi', baseline: 'Il codice di partenza', made_with: 'Fatto con', where: 'Dove sta', state: 'Stato', unknowns: 'Che cosa non si sa', ask: 'A chi chiedere', kind: 'Che cos’è', to_choose: 'Da scegliere',
   when: 'Quando', channel: 'Come viaggia', shape: 'Forma', fields: 'Che cosa contiene', if_lost: 'Se non arriva', messages: 'Che cosa passa', from: 'Chi manda', to: 'Chi riceve', steps: 'Passi', columns: 'Chi partecipa', if_fails: 'Se non passa', times: 'Quante volte', contract: 'Contratto', at: 'Dove',
-  size: 'Grandezza', size_why: 'Perché', difficulty: 'Difficoltà', pace: 'Ritmo', confirmed: 'Confermata', answers: 'Risposte', deadline: 'Entro',
+  size: 'Grandezza', size_why: 'Perché', difficulty: 'Difficoltà', pace: 'Ritmo', confirmed: 'Confermata', answers: 'Risposte', deadline: 'Entro', status: 'Stato', opened: 'Aperta', closed: 'Chiusa', version: 'Versione',
   behaviour: 'funzionamento', architecture: 'architettura', user: 'utente', claude: 'Claude', rule: 'regola', discovery: 'trovata nel codice', inherited: 'ereditata', deduced: 'dedotta', not_needed: 'non serve', open: 'da sapere',
   small: 'piccolo', medium: 'medio', project: 'progetto', todo: 'da fare', in_progress: 'in corso', done: 'fatta', doing: 'in corso', ok: 'riuscito', failed: 'non riuscito', not_tried: 'non provato',
   ours: 'nostro', outside: 'di altri', store: 'archivio', person: 'persona', planned: 'da costruire', building: 'in costruzione', built: 'costruito',
@@ -27,4 +29,11 @@ function label(lang, key, isValue = false) {
   return isValue ? word.charAt(0).toLowerCase() === word.charAt(0) || key === 'claude' ? word : word.toLowerCase() : upper(word);
 }
 
-module.exports = { label, IT, EN };
+/** Its words say it: the little ones of a language are in every sentence. */
+function langOf(data) {
+  const text = JSON.stringify([data.context, data.plan, data.stages]).toLowerCase();
+  const count = (re) => (text.match(re) || []).length;
+  return count(/(?<![\p{L}\p{N}])(?:il|la|di|che|non|una|gli|del|della|sono|è)(?![\p{L}\p{N}])/gu) > count(/(?<![\p{L}\p{N}])(?:the|of|and|to|is|with|that|are|not)(?![\p{L}\p{N}])/gu) ? 'it' : 'en';
+}
+
+module.exports = { label, langOf, IT, EN };
