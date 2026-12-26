@@ -108,7 +108,8 @@
 │   │   ├── store-convert.test.js
 │   │   ├── store-ops.test.js
 │   │   ├── store.helpers.js
-│   │   └── subfolder.test.js
+│   │   ├── subfolder.test.js
+│   │   └── untrusted.test.js
 │   ├── file-watcher.js
 │   ├── hooks.json
 │   ├── one-way-guard.js
@@ -119,15 +120,15 @@
 ├── reader/
 │   ├── page/
 │   │   ├── fonts/
-│   │   │   ├── OFL.txt
 │   │   │   ├── barlow-400.woff2
 │   │   │   ├── barlow-500.woff2
 │   │   │   ├── barlow-600.woff2
 │   │   │   ├── jetbrains-mono-400.woff2
-│   │   │   └── literata.woff2
+│   │   │   ├── literata.woff2
+│   │   │   └── OFL.txt
 │   │   ├── vendor/
-│   │   │   ├── LICENSE-elkjs.md
-│   │   │   └── elk.bundled.js
+│   │   │   ├── elk.bundled.js
+│   │   │   └── LICENSE-elkjs.md
 │   │   ├── app.js
 │   │   ├── core.js
 │   │   ├── inline.js
@@ -154,8 +155,8 @@
 │   │   │   ├── plan.md
 │   │   │   ├── review.md
 │   │   │   └── test.md
-│   │   ├── SKILL.md
-│   │   └── planning.md
+│   │   ├── planning.md
+│   │   └── SKILL.md
 │   ├── discovery/
 │   │   └── SKILL.md
 │   ├── docs-management/
@@ -174,10 +175,10 @@
 │   ├── get-context/
 │   │   └── SKILL.md
 │   ├── implementation-planning/
-│   │   ├── LICENSE-superpowers.txt
-│   │   ├── SKILL.md
 │   │   ├── child.md
-│   │   └── parallel.md
+│   │   ├── LICENSE-superpowers.txt
+│   │   ├── parallel.md
+│   │   └── SKILL.md
 │   ├── topic-discussion/
 │   │   └── SKILL.md
 │   └── using-blueprint/
@@ -199,8 +200,8 @@
 ├── types/
 │   └── index.d.ts
 ├── .gitignore
+├── package.json
 ├── PROGRESS.md
 ├── README.md
 ├── TEST-FINDINGS.md
-├── package.json
 └── tree.md

@@ -155,7 +155,7 @@ const gitText = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') :
  */
 function namesOnlyNear(dir, from) {
   const inside = (d) => { try { return fs.readdirSync(d).map((n) => path.join(d, n)); } catch { return []; } };
-  if (!isNear(dir, from) || !inside(dir).every((f) => isNear(f, from))) return false;
+  if (!isNear(dir, from) || !fs.existsSync(dir) || !inside(dir).every((f) => isNear(f, from))) return false;
   if (![...inside(path.join(dir, 'info')), path.join(dir, 'objects', 'info', 'alternates'), path.join(dir, 'objects', 'pack')].every((f) => isNear(f, from))) return false;
   if (gitText(path.join(dir, 'objects', 'info', 'alternates')).trim()) return false;
   const settings = ['config', 'config.worktree'].map((f) => gitText(path.join(dir, f))).join('\n').replace(/\\\r?\n|"/g, '');
@@ -175,9 +175,11 @@ function isEveryGitNear(cwd) {
     const dot = path.join(at, '.git');
     if (!isNear(dot, cwd)) return false;
     if (fs.existsSync(dot)) {
-      const says = fs.statSync(dot).isFile() ? /^gitdir:\s*(.+)$/m.exec(gitText(dot)) : null;
-      const dir = says ? path.resolve(at, says[1].trim()) : dot;
-      if (!namesOnlyNear(dir, cwd) || !namesOnlyNear(path.resolve(dir, gitText(path.join(dir, 'commondir')).trim()), cwd)) return false;
+      const isFile = fs.statSync(dot).isFile();
+      const says = isFile && /^gitdir: ([^\r\n]+)[\r\n]*$/.exec(gitText(dot)); // as git reads it, to the letter
+      if (isFile && !says) return false;
+      const dir = says ? path.resolve(at, says[1]) : dot;
+      if (!namesOnlyNear(dir, cwd) || !namesOnlyNear(path.resolve(dir, gitText(path.join(dir, 'commondir')).replace(/[\r\n]+$/, '')), cwd)) return false;
     }
     if (path.dirname(at) === at) return true;
   }

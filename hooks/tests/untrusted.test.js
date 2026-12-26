@@ -56,7 +56,7 @@ test('git is not run where the project sends its data to another computer', { sk
     assert.throws(() => runGit(dir, ['status']), /another computer/, says);
     assert.ok(Date.now() - t < 500, `it was asked for: ${says}`);
   };
-  for (const says of ['gitdir: //elsewhere/share/x', 'gitdir: inside']) {
+  for (const says of ['gitdir: //elsewhere/share/x', 'gitdir: inside', 'gitdir: inside\u2028x', 'more\ngitdir: inside']) {
     const { dir } = makeProject({ vault: null });
     write(path.join(dir, '.git'), `${says}\n`);
     write(path.join(dir, 'inside', 'commondir'), '//elsewhere/share/x\n');
