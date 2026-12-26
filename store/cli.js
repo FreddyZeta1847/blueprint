@@ -27,6 +27,7 @@ const path = require('path');
 const files = require('./files');
 const { save, move, tick, homeOf, Refusal } = require('./ops');
 const { read } = require('./read');
+const { langOf } = require('./labels');
 const { asShown, visible, findVaultRoot } = require('../hooks/lib/common');
 
 const refuse = (text) => { throw new Refusal(text); };
@@ -87,6 +88,17 @@ function dropEmpty(dir) {
   try { fs.rmdirSync(dir); } catch { /* it holds something */ }
 }
 
+const LEFTOVERS = 'conversion-leftovers';
+
+/** The lines the program found no place for, file by file: in the data too, not only in the archive. */
+function leftoversOf(gone, lang) {
+  const names = [...new Set(gone.map((g) => g.file))];
+  return {
+    ...(lang === 'it' ? { title: 'Righe da mettere a posto', words: 'Quello che il passaggio al formato nuovo non ha saputo dove mettere, file per file.' } : { title: 'Lines to put in their place', words: 'What the move to the new format found no place for, file by file.' }),
+    sections: names.map((name) => ({ title: name, text: gone.filter((g) => g.file === name).map((g) => g.text).join('\n') })),
+  };
+}
+
 function convertProject(home) {
   const { convert, markdownUnder, otherFiles } = require('./convert');
   const { lost } = require('./proof');
@@ -99,6 +111,7 @@ function convertProject(home) {
   if (bad) refuse(`Not converted: blueprint/plan.json cannot be read (${bad.why}), and the stages would be lost. Restore it from git, or fix it by hand.`);
   if (!data.plan && !data.context && !data.decisions.decisions.length) refuse('There is nothing to convert here.');
   const gone = lost(home.dir, data);
+  if (gone.length) data.documents[LEFTOVERS] = leftoversOf(gone, langOf(data));
   const old = markdownUnder(dir);
   const others = otherFiles(home.dir);
   const unread = data.broken;
@@ -120,7 +133,7 @@ function convertProject(home) {
     const holes = missing(data);
     return { text: [`Converted: ${data.plan ? data.plan.stages.length : 0} stages, ${Object.keys(data.plans).length} plans, ${data.decisions.decisions.length} decisions, ${Object.keys(data.documents).length} documents. The old files are in blueprint/${ARCHIVE}/.`,
       ...(vault && path.dirname(vault) === path.resolve(home.dir) ? [`${path.basename(vault)}/ stays where it is, and is read no more: propose to the user to put it away.`] : []),
-      gone.length ? `Lines of the old files not found in the new data (${gone.length}), to be looked at one by one:\n${listed(gone.map((g) => `${g.file}:${g.line} ${asShown(g.text, 160)}`), 40)}` : 'Every line of the old files was found in the new data.',
+      gone.length ? `Lines the program found no place for (${gone.length}): they are all in the document ${LEFTOVERS}. Save each where it belongs:\n${listed(gone.map((g) => `${g.file}:${g.line} ${asShown(g.text, 160)}`), 40)}` : 'Every line of the old files was found in the new data.',
       ...(data.renamed.length ? [`Two decisions had the same id, and the second has a new one:\n${listed(data.renamed.map(([from, to, about]) => `${from} → ${to} (${about})`), 20)}`] : []),
       ...(unread.length ? [`Not readable, so only in the archive:\n${listed(unread.map((b) => `${asShown(b.file, 200)} (${asShown(b.why)})`), 20)}`] : []),
       ...(others.length ? [`Not text, so not carried over: look whether they hold something to save by hand (which files an element has, old decisions):\n${listed(others, 20)}`] : []),
@@ -132,7 +145,6 @@ const listed = (lines, max) => [...lines.slice(0, max), ...(lines.length > max ?
 
 function toMd(home, lang) {
   const { toMarkdown } = require('./to-md');
-  const { langOf } = require('./labels');
   if (!files.isStore(home.dir)) refuse('There is no data in JSON here to make copies of.');
   const data = files.sound(files.load(home.dir));
   // an id of a file changed by hand never becomes a path elsewhere

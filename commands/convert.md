@@ -22,8 +22,9 @@ language. `<cli>` is `node "${CLAUDE_PLUGIN_ROOT}/store/cli.js"` (the plugin's f
 ## 2. Convert
 
 Run `<cli> convert` in the project's folder. It reads every old file, writes the data, puts the old files in
-`blueprint/archive/before-json/` and looks for every old line in the new data. It says what it could not
-place: read those lines in the archive and save them where they belong (a `note`, a `document`), before going on.
+`blueprint/archive/before-json/` and looks for every old line in the new data. What it could
+not place is all in one document, `conversion-leftovers`: save each line where it belongs (a decision, a `note`, a
+`document`) before going on, then, with the user's yes, take that document away (`remove: true`, `ok: true`).
 Something it cannot read stops it, with nothing changed.
 
 ## 3. Divide the decisions

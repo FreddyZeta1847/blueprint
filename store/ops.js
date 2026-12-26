@@ -481,9 +481,17 @@ function saveArchitecture(data, input) {
 
 // ---- documents, notes, reviews
 
-function saveDocument(data, input) {
+/** Nothing keeps what a document said: it goes only when the user wants it gone. */
+function dropDocument(data, id, ok) {
+  if (!Object.hasOwn(data.documents, id || '')) refuse(`There is no document «${asShown(id || '', 60)}».`);
+  if (!ok) refuse(`Not removed: ${id} would be gone for good. When the user has just said yes, pass ok: true.`);
+  delete data.documents[id];
+  return { text: `Removed: document ${id}.` };
+}
+
+function saveDocument(data, input, { ok } = {}) {
   const { id, remove, ...given } = input;
-  if (remove) refuse('Not removed: a document stays, with what it says. If the user wants it gone, they delete its file.');
+  if (remove) return dropDocument(data, id, ok);
   if (!ID.test(id || '')) refuse('Not saved: a document needs an "id" in lowercase words with dashes.');
   const old = data.documents[id];
   const whole = merge(KIND.document, old || { date: today() }, given);

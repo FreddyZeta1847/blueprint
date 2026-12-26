@@ -208,3 +208,19 @@ test('for who only shows it, a value of the wrong type is left out and told', ()
   assert.deepEqual(data.stages.site, { goal: '3' });
   assert.deepEqual(data.broken.map((b) => b.file), ['plan.json', 'stages/02-the-site/stage.json']);
 });
+
+test('a line the program has no place for is kept in the data too, and goes only with the user\'s yes', () => {
+  const { dir } = makeOld();
+  // two chapters of a decisions file: a date for a title, and prose with no decision in it
+  write(at(dir, 'decisions.md'), '# Decisions\n\n## 2026-01-09 — The colour of the sign\n- The sign is painted green, like the door.\n- Why: the paint was already there.\n');
+  const out = cli(dir, ['convert']).stdout;
+  const data = files.load(dir);
+  assert.deepEqual(data.broken, []);
+  const all = JSON.stringify([data.decisions, data.documents, data.stages]);
+  for (const words of ['painted green, like the door', 'the paint was already there']) assert.ok(all.includes(words), `${words}\n${out}`);
+  assert.match(out, /they are all in the document conversion-leftovers/);
+  save(homeOf(dir), 'document', { id: 'old-words', title: 'Old words', words: 'One line.' });
+  refused(() => save(homeOf(dir), 'document', { id: 'old-words', remove: true }), /gone for good/);
+  save(homeOf(dir), 'document', { id: 'old-words', remove: true }, { ok: true });
+  assert.equal(files.load(dir).documents['old-words'], undefined);
+});
