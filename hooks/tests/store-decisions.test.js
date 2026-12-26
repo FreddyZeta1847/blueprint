@@ -101,6 +101,16 @@ test('a change keeps everything the old choice came with, in the stage that took
   assert.equal(files.readLog(dir).pop().what, 'changed');
 });
 
+test('what the new choice left out takes the place of what the old one had, and is never the choice itself', () => {
+  const { home, load } = later();
+  const left = () => (load().decisions.decisions[0].rejected || []).map((r) => r.what);
+  save(home, 'decision', { id: 'loan-length', by: 'user', rejected: [{ what: 'A month', why: 'too long' }] });
+  save(home, 'change', { id: 'loan-length', choice: 'Two weeks', because: 'x', by: 'user' });
+  assert.deepEqual(left(), ['A month'], 'the new choice is no longer among them');
+  save(home, 'change', { id: 'loan-length', choice: 'A month', because: 'y', by: 'user', rejected: [{ what: 'Two weeks', why: 'too short' }] });
+  assert.deepEqual(left(), ['Two weeks']);
+});
+
 test('a change has a topic and a day of its own: the ones of the first choice stay', () => {
   const { home, dir, load } = later();
   save(home, 'decision', { id: 'loan-length', topic: 'Loans', by: 'user', hard: true });

@@ -365,7 +365,9 @@ function saveChange(data, input, opts) {
   if (isEmpty(given.choice) || same(old.choice, given.choice)) refuse(`Not saved: say the new "choice" of «${old.id}» (now it is «${old.choice}»). To correct its words and not what it chose: save, kind "decision".`);
   if (!because) refuse(`Not saved: the choice of «${old.id}» changes. Say why in "because"; the old one is kept by itself.`);
   const stage = here ? needStage(data, here).id : (theOne(data) || {}).id;
-  const whole = wholeDecision(data, old, given, opts);
+  // what had been left out goes with the old choice: what is given now takes its place
+  const left = given.rejected ? [] : (old.rejected || []).filter((r) => !same(r.what, given.choice));
+  const whole = wholeDecision(data, { ...old, rejected: left.length ? left : undefined }, given, opts);
   checkWho(old, given, 'changes its choice');
   whole.changes = [...(old.changes || []), { ...(stage && { stage }), ...(topic && { topic }), date: given.date || today(), by: whole.by, ...asItWas(old, whole), why: because }];
   whole.date = given.date || today();
