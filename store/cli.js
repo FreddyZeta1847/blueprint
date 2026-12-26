@@ -107,10 +107,16 @@ function run(tool, input, home) {
   return tool === 'to-md' ? toMd(home, input.lang) : refuse('Use read, save, move, tick, convert or to-md.');
 }
 
-/** The answer, and the reader's page made again when something changed. */
+const ROOM = 20000; // a tool's answer has more room than a hook's
+
+/** The rules of the phase a building stage has just entered, once per session. */
+const rulesOf = (stage, home, session) => require('../hooks/lib/phase-rules').deliver([stage], { session, dir: home.dir, room: ROOM });
+
+/** The answer, with a new phase's rules, and the reader's page made again when something changed. */
 function answer(tool, input, cwd) {
   const home = homeOf(cwd);
   const out = run(tool, input, home);
+  if (tool === 'move') out.text = [out.text, ...rulesOf(out.stage, home, input.session)].join('\n\n');
   if (tool !== 'read') require('../hooks/lib/reader-refresh').refreshReader(home.dir);
   return out;
 }
@@ -133,7 +139,7 @@ function main() {
     let out;
     try {
       const { tool, input = {}, cwd, session } = parse(stdin(), 'The call');
-      out = { ok: true, ...answer(tool, { ...input, ...(session && tool !== 'read' && { session }) }, cwd) };
+      out = { ok: true, text: answer(tool, { ...input, ...(session && tool !== 'read' && { session }) }, cwd).text };
     } catch (e) { out = { ok: false, text: e instanceof Refusal ? e.message : `It did not work: ${e.message}` }; }
     process.stdout.write(JSON.stringify(out));
     return;

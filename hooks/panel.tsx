@@ -10,6 +10,7 @@
  *   «Blueprint · tappa N/M» or «Blueprint · tocca a te: tappa N».
  * - Under the tabs, «Read the files» makes and opens the reader's page (reader/).
  * - When it becomes the user's turn, one push notification (option notifyWhenWaiting).
+ * - Claude gets four tools on the project's data: read, save, move, tick (panel/tools.ts).
  */
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
@@ -28,6 +29,7 @@ import { sessionsSummary } from './panel/sessions-data'
 import { registerStatusWriter } from './panel/status-writer'
 import { registerTestRecorder } from './panel/checks'
 import { registerActivity } from './panel/activity'
+import { offerTools, registerTools } from './panel/tools'
 
 const PANE = 'blueprint'
 const REFRESH_MS = 5000
@@ -73,6 +75,7 @@ async function locate($: any): Promise<boolean> {
 
 async function refresh($: any, options: any): Promise<void> {
   const moved = await locate($).catch(() => false)
+  await offerTools($, cwdSeen).catch(() => undefined) // a child session has them too: it ticks its part
   if (!main) return
   // plan first (the summary needs the current stage's parts), then the plan again with the summary
   const bare = await readPlan($, main).catch((e: unknown) => { why = `readPlan threw: ${String(e).slice(0, 160)}`; return null })
@@ -211,6 +214,7 @@ export const register: Register = (on, options) => {
   registerStatusWriter(on)
   registerTestRecorder(on)
   registerActivity(on)
+  registerTools(on)
 
   on('session.start', async ($, e, next) => {
     const result = await next(e)

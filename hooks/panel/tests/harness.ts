@@ -54,6 +54,8 @@ export type World = {
   sessionId?: string
   /** how reader/cli.js ends ('missing': node cannot start); it succeeds when not said */
   reader?: { exitCode: number; stderr: string } | 'missing'
+  /** what store/cli.js prints for a call of the tools ('missing': node cannot start) */
+  store?: string
   /** stdout of a Bash / PowerShell command, by the command as typed */
   toolOut?: Record<string, string>
   /** a Bash / PowerShell command that ends with an error: the text the model reads, by the command */
@@ -68,6 +70,8 @@ export type Seen = {
   runs: string[][]
   /** the folder each of them ran in */
   runCwds: (string | undefined)[]
+  /** the tools the mod gave the model, and what each call sent to store/cli.js */
+  tools: string[]; calls: any[]
   /** the prompts the mod submitted ($.prompt.submit) */
   prompts: string[]
   /** where the session works now (what $.session.cwd() answers); a test may move it */
@@ -90,7 +94,7 @@ const norm = (p: string) => p.replace(/\\/g, '/')
 export function engine(on: any, world: World = {}): Seen {
   const clock = mock.clock(on, { now: NOW })
   const files: Record<string, string | undefined> = { ...defaultFiles(), ...(world.files ?? {}) }
-  const seen: Seen = { commands: [], opened: [], closed: [], status: [], pushes: [], writes: [], copies: [], toasts: [], config: [], agentRuns: 0, runs: [], runCwds: [], prompts: [], clock, cwd: world.cwd ?? MAIN, files }
+  const seen: Seen = { commands: [], opened: [], closed: [], status: [], pushes: [], writes: [], copies: [], toasts: [], config: [], agentRuns: 0, runs: [], runCwds: [], tools: [], calls: [], prompts: [], clock, cwd: world.cwd ?? MAIN, files }
   // exact paths under MAIN; the plugin's loops.json and a worktree's .git by their ending
   const rel = (p: string): string | undefined => {
     const n = norm(p)
@@ -135,6 +139,8 @@ export function engine(on: any, world: World = {}): Seen {
   })
   on('settings.read', () => ({ value: { language: world.language ?? 'italian' } }))
   on('command.register', (_: any, e: any) => { seen.commands.push(e.name); return { value: { command: e.name } } })
+  on('tool.register', (_: any, e: any) => { seen.tools.push(e.name); return { value: { tool: `mcp__blueprint__${e.name}` } } })
+  on('process.hookEnv', () => ({ value: {} }))
   on('ui.open', (_: any, e: any) => { seen.opened.push(e.id); return { value: { isPlaced: true } } })
   on('ui.close', (_: any, e: any) => { seen.closed.push(e.id); return { value: undefined } })
   on('ui.panes', () => ({ value: seen.opened.map(id => ({ id, title: 'Blueprint', isShown: true, isFocused: false })) }))
@@ -150,6 +156,11 @@ export function engine(on: any, world: World = {}): Seen {
     if (argv.includes('agents') && argv.includes('--json') && argv.includes('--all')) {
       seen.agentRuns++
       return { value: { exitCode: 0, stdout: JSON.stringify(world.agents ?? []), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    }
+    if (String(argv[1] ?? '').endsWith('store/cli.js')) {
+      if (world.store === 'missing') throw new Error('spawn node ENOENT')
+      seen.calls.push(JSON.parse(e.init?.stdin ?? e.stdin))
+      return { value: { exitCode: 0, stdout: world.store ?? '{"ok":true,"text":"fatto"}', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     }
     if (String(argv[1] ?? '').endsWith('cli.js')) {
       seen.runs.push(argv)
