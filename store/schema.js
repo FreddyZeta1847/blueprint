@@ -392,9 +392,9 @@ const document = {
 };
 
 const review = {
-  v: { type: 'any', words: '1' },
-  round: { type: 'any', words: 'which round this is: 1, 2 or 3', need: true },
-  foundAt: time('when', need),
+  v: { type: 'any', words: '1', auto: true },
+  round: { type: 'any', words: 'which round this is: 1, 2 or 3', auto: true },
+  foundAt: time('when', auto),
   tools: list(line('a tool'), 'every tool that ran', need),
   findings: many({
     id: line('f1, f2…', need),
@@ -405,7 +405,7 @@ const review = {
     letter: line('the letter of the plan it belongs to'),
     fix: text('how it was fixed'),
   }, 'the problems of this round', { key: 'id' }),
-  history: { type: 'any', words: 'the rounds before, whole' },
+  history: { type: 'any', words: 'the rounds before, whole', auto: true },
 };
 
 const notes = {
