@@ -52,13 +52,14 @@ function goTo(id) {
   return true;
 }
 
-const tops = new Map(); // where each page was left
+const tops = new Map(store.get('tops') || []); // where each page was left
 /** Each step of the browser's history gets a name: a page is found where it was left only by going back to it. */
 function stepOf() {
   if (!(window.history.state && window.history.state.step)) window.history.replaceState({ step: String(Math.random()) }, '');
   return window.history.state.step;
 }
 window.history.scrollRestoration = 'manual';
+addEventListener('pagehide', () => { if (shown) tops.set(shown.step, scrollY); store.set('tops', [...tops]); });
 let shown = null;
 async function follow() {
   const { page, parts, asked } = place();
@@ -72,11 +73,14 @@ async function follow() {
   drawMenu(page);
   document.body.classList.toggle('on-map', isMap(page));
   if (isMap(page)) {
-    if (shown && !isMap(shown.page)) Object.assign(map, { el: '', pair: '', step: 0 });
+    const isInside = shown && isMap(shown.page);
+    if (shown && !isInside) Object.assign(map, { el: '', pair: '', step: 0 });
     if (page === 'paths' && map.story !== parts[0]) Object.assign(map, { step: 0, of: '', message: '', story: parts[0] }); // a step is of its own story
     shown = { step, page, id: parts[0] };
     document.title = `${L('contracts')} · ${DATA.project}`;
-    window.READY = drawContracts(view, [page, ...parts]);
+    // from one contract to the next the drawing stays where it is
+    const top = isInside && !tops.has(step) ? null : tops.get(step) || 0;
+    window.READY = drawContracts(view, [page, ...parts]).then(() => { if (top !== null && shown.step === step) scrollTo(0, top); });
     return window.READY;
   }
   const make = Object.hasOwn(VIEWS, page) ? VIEWS[page] : lostPage;
