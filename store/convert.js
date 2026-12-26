@@ -35,6 +35,7 @@ const idOf = (text) => slug(String(text)).replace(/^-+|-+$/g, '') || 'senza-nome
 /** Every Markdown file under a folder, as paths with `/`; links and the reader's page are left out. */
 function markdownUnder(dir, base = '') {
   let entries = [];
+  if (!files.isOwn(path.join(dir, base))) return [];
   try { entries = fs.readdirSync(path.join(dir, base), { withFileTypes: true }); } catch { return []; }
   return entries.flatMap((e) => {
     const rel = base ? `${base}/${e.name}` : e.name;

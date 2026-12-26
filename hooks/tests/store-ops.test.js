@@ -7,7 +7,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const { cleanup, write } = require('./helpers');
+const { makeProject, cleanup, write } = require('./helpers');
 const { makeStore, refused, at, AREA, DECISION, PLAN, TECHNICAL } = require('./store.helpers');
 const { save, move, tick, homeOf } = require('../../store/ops');
 const files = require('../../store/files');
@@ -250,10 +250,24 @@ test('a review: a new round keeps the one before', () => {
 
 // ---------------------------------------------------------------- files
 
+test('nothing is written, nor read, through a link', () => {
+  const { dir, home } = makeStore();
+  const { dir: other } = makeProject({ vault: null });
+  for (const name of ['contracts.json', 'stages']) {
+    const mine = path.join(dir, 'blueprint', name);
+    const theirs = path.join(other, name);
+    if (name === 'stages') { fs.renameSync(mine, theirs); fs.symlinkSync(theirs, mine, process.platform === 'win32' ? 'junction' : 'dir'); }
+    else { fs.writeFileSync(theirs, '{}'); try { fs.symlinkSync(theirs, mine, 'file'); } catch { continue; } }
+  }
+  const before = fs.readFileSync(path.join(other, 'stages', 'site.json'), 'utf8');
+  assert.match(refused(() => save(home, 'stage', { id: 'site', goal: 'Changed' })), /link/);
+  assert.equal(fs.readFileSync(path.join(other, 'stages', 'site.json'), 'utf8'), before);
+});
+
 test('a broken file is never written over', () => {
   const { home, dir } = withDecision();
   write(at(dir, 'decisions.json'), '{ "areas": [');
-  assert.match(refused(() => save(home, 'area', AREA)), /not valid JSON/);
+  assert.match(refused(() => save(home, 'area', AREA)), /cannot be read/);
   assert.equal(fs.readFileSync(at(dir, 'decisions.json'), 'utf8'), '{ "areas": [');
 });
 

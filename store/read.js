@@ -236,7 +236,7 @@ function read(home, input = {}) {
   const data = loadAny(home.dir);
   const old = data.converted && ['now', 'missing'].includes(what) && (data.plan || data.context) ? 'This project still keeps its data in Markdown: it can be read, not written. Propose to the user to move it to the new format (command `convert`): nothing is lost, the old files are kept in blueprint/archive/.\n' : '';
   const lang = /[àèéìòù]|\b(?:il|che|della|per)\b/i.test(JSON.stringify(data.context || data.plan || '')) ? 'it' : 'en';
-  const broken = data.broken.length ? `These files are not valid JSON and were left out: ${data.broken.map((b) => `blueprint/${b.file} (${b.why})`).join('; ')}.\n` : '';
+  const broken = data.broken.length ? `These files cannot be read and were left out: ${data.broken.map((b) => `blueprint/${b.file} (${b.why})`).join('; ')}.\n` : '';
   const parts = {
     now: () => readNow(data),
     stages: () => (data.plan ? data.plan.stages.map((s) => stageLine(data, s)).join('\n') : 'There is no plan yet.'),

@@ -54,7 +54,7 @@ function projectDirOf(input) {
 function findVaultRoot(projectDir) {
   try {
     const modern = path.join(projectDir, 'blueprint', 'decisions');
-    if (fs.statSync(modern).isDirectory()) return modern;
+    if (fs.lstatSync(modern).isDirectory()) return modern; // a link is not followed: it may lead out of the project
   } catch { /* not there: try the legacy folder */ }
   try {
     const entry = fs

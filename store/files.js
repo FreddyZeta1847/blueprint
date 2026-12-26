@@ -34,9 +34,9 @@ const root = (projectDir) => path.join(projectDir, 'blueprint');
 
 const isLink = (p) => { const s = fs.lstatSync(p, { throwIfNoEntry: false }); return Boolean(s && s.isSymbolicLink()); };
 
-/** Up to blueprint/, nothing is a link: a downloaded project may hold some to files elsewhere, or on the network. */
+/** Up to blueprint/ (or the old vault-*), nothing is a link: a downloaded project may hold some to files elsewhere, or on the network. */
 function isOwn(file) {
-  for (let at = file; path.basename(at) !== 'blueprint' && path.dirname(at) !== at; at = path.dirname(at)) if (isLink(at)) return false;
+  for (let at = file; !/^(?:blueprint$|vault-)/.test(path.basename(at)) && path.dirname(at) !== at; at = path.dirname(at)) if (isLink(at)) return false;
   return true;
 }
 
@@ -45,6 +45,7 @@ function textOf(file) {
 }
 
 function readFile(file) {
+  if (!isOwn(file)) return { broken: 'it is a link, or inside one: only files that are really here are read and written' };
   const text = textOf(file);
   if (text === null) return { missing: true };
   try {
@@ -58,7 +59,7 @@ function readFile(file) {
 function isStore(projectDir) {
   const plan = readFile(path.join(root(projectDir), 'plan.json'));
   if (plan.value) return Number(plan.value.version) >= VERSION;
-  return ['context.json', 'decisions.json', 'architecture.json'].some((f) => fs.existsSync(path.join(root(projectDir), f)));
+  return ['context.json', 'decisions.json', 'architecture.json'].some((f) => !readFile(path.join(root(projectDir), f)).missing);
 }
 
 const jsonIn = (dir) => { try { return !isOwn(dir) ? [] : fs.readdirSync(dir).filter((n) => n.endsWith('.json')).sort(); } catch { return []; } };
@@ -129,7 +130,7 @@ function write(projectDir, rel, value) {
   if (!isOurs(rel)) throw new Error(`${rel} is no file of blueprint/: an id is made of lowercase words with dashes`);
   const file = path.join(root(projectDir), rel);
   const broken = readFile(file).broken;
-  if (broken) throw new Error(`blueprint/${rel} is not valid JSON (${broken}): it is not written over. Fix it or restore it from git first.`);
+  if (broken) throw new Error(`blueprint/${rel} cannot be read (${broken}): it is not written over. Fix it or restore it from git first.`);
   const fields = fieldsOf(rel);
   const whole = fields ? ordered(fields, value) : value;
   if (rel === 'plan.json') whole.version = VERSION;
@@ -171,10 +172,11 @@ function fullPlan(data) {
 
 const LOG = 'history.jsonl';
 function log(projectDir, entry) {
-  fs.appendFileSync(path.join(root(projectDir), LOG), JSON.stringify(entry) + '\n', 'utf8');
+  const file = path.join(root(projectDir), LOG);
+  if (isOwn(file)) fs.appendFileSync(file, JSON.stringify(entry) + '\n', 'utf8');
 }
 function readLog(projectDir) {
   return (textOf(path.join(root(projectDir), LOG)) || '').split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
 }
 
-module.exports = { VERSION, SINGLE, FOLDERS, LOG, root, isStore, load, sound, textOf, write, writeWhole, locked, fullPlan, log, readLog };
+module.exports = { VERSION, SINGLE, FOLDERS, LOG, root, isStore, load, sound, isOwn, textOf, write, writeWhole, locked, fullPlan, log, readLog };

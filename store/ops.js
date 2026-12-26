@@ -497,7 +497,7 @@ function valueOf(data, rel) {
 function commit(home, data, results, session) {
   const rels = [...new Set(results.flatMap((r) => r.write))];
   const broken = data.broken.filter((b) => rels.includes(b.file));
-  if (broken.length) refuse(broken.map((b) => `blueprint/${b.file} is not valid JSON (${b.why}): it is not written over. Restore it from git, or fix it by hand.`));
+  if (broken.length) refuse(broken.map((b) => `blueprint/${b.file} cannot be read (${b.why}): it is not written over. Restore it from git, or fix it by hand.`));
   for (const rel of rels) files.write(home.dir, rel, valueOf(data, rel) || {});
   record(home, results.flatMap((r) => r.log || []), session);
 }
