@@ -411,8 +411,8 @@ const notes = {
 
 /** One line of history.jsonl, written by the tool at every change of a decision. */
 const history = {
-  at: time('when', need), what: one(['added', 'changed', 'removed', 'retired', 'refused'], 'what happened', need), id: line('the decision', need),
-  choice: text('the choice after it'), before: text('the choice before it'), why: text('why'), by: line('who decided'), who: line('who was at the computer'),
+  at: time('when', need), what: one(['added', 'changed', 'reworded', 'removed', 'retired', 'refused'], 'what happened', need), id: line('the decision', need),
+  choice: text('the choice after it, or the words'), before: text('the choice before it, or the words'), why: text('why'), by: line('who decided'), who: line('who was at the computer'),
   hard: bool('hard to change'), about: line('where it belonged'), stage: line('the stage'), session: line('the session'), status: line('confirmed or not, in the old format'),
 };
 

@@ -22,7 +22,7 @@
  */
 
 const path = require('path');
-const { readStdinJson, projectDirOf, findVaultRoot, relInside, readText, readJson, toPosix, auditWho, nowStamp, appendAudit } = require('./lib/common');
+const { readStdinJson, projectDirOf, findVaultRoot, relInside, readText, readJson, toPosix, auditWho, nowStamp, appendAudit, isNear } = require('./lib/common');
 const { parseDecisionBlocks, proseLines, unitOf } = require('./lib/decisions');
 const { contentAfter } = require('./lib/edits');
 
@@ -200,6 +200,7 @@ function main() {
   const input = readStdinJson();
   if (!input || !input.tool_input || typeof input.tool_input.file_path !== 'string') return;
   const abs = path.resolve(input.tool_input.file_path);
+  if (!isNear(abs, projectDirOf(input))) return;
   if (/\/blueprint\/decisions\.md$/i.test(toPosix(abs))) return checkSingleFile(input, abs);
 
   // the file says whose decisions they are, wherever the session is; a legacy vault needs its folder

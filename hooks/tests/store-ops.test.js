@@ -244,6 +244,24 @@ test('the build is left only when every sub-task is ticked', () => {
   assert.match(move(home, { stage: 'site', to: 'test' }).text, /test/);
 });
 
+test('the words of a decision that is the user\'s, or hard to change, do not change by themselves', () => {
+  const { home, dir, load } = makeStore();
+  save(home, 'area', AREA);
+  save(home, 'decision', { ...DECISION, hard: true, by: 'user', rejected: [{ what: 'a month', why: 'too long' }] });
+  assert.match(refused(() => save(home, 'decision', { id: DECISION.id, short: 'A loan lasts as long as one likes.' })), /changes what it says \(short\)\. Ask the user/);
+  assert.match(refused(() => save(home, 'decision', { id: DECISION.id, rejected: [{ what: 'a month', why: 'dear' }] })), /\(rejected\)/);
+  save(home, 'decision', { id: DECISION.id, short: '“A loan lasts three weeks”' }); // the same words, dressed
+  save(home, 'decision', { id: DECISION.id, change_cost: 'every date already given' }); // it was empty
+  save(home, 'decision', { id: DECISION.id, short: 'It lasts three weeks, then a reminder.', by: 'user' });
+  assert.equal(load().decisions.decisions[0].choice, DECISION.choice);
+  const last = files.readLog(dir).pop();
+  assert.equal(last.what, 'reworded');
+  assert.match(last.before, /A loan lasts three weeks/);
+  assert.match(last.choice, /then a reminder/);
+  save(home, 'decision', { ...DECISION, id: 'fines', title: 'Fines', question: 'Are there fines?' });
+  save(home, 'decision', { id: 'fines', short: 'None at all.' }); // Claude's own, easy to change
+});
+
 test('a review: a new round keeps the one before', () => {
   const { home, load } = building();
   const finding = { id: 'f1', tool: 'code-review', severity: 'high', text: 'it breaks', status: 'open' };

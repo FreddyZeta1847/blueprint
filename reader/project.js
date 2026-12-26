@@ -9,6 +9,7 @@
 const fs = require('fs');
 const path = require('path');
 const { SIGNS, isProject, configDir, worktreeOf, readJson } = require('../hooks/lib/common');
+const { isLink, isOwn } = require('../store/files');
 
 // ---------------------------------------------------------------- the project
 
@@ -47,7 +48,11 @@ function entriesOf(dir) {
 
 /** The build plans the child sessions tick in their own copies: their steps count on the page too. */
 function childPlans(root) {
-  const below = (e) => entriesOf(path.join(root, e.name, 'blueprint', 'plans')).filter((f) => f.isFile()).map((f) => path.join(e.name, 'blueprint', 'plans', f.name));
+  if ([path.dirname(root), root].some(isLink)) return [];
+  const below = (e) => {
+    const plans = path.join(e.name, 'blueprint', 'plans');
+    return isOwn(path.join(root, plans)) ? entriesOf(path.join(root, plans)).filter((f) => f.isFile()).map((f) => path.join(plans, f.name)) : [];
+  };
   return entriesOf(root).filter((e) => e.isDirectory()).flatMap(below);
 }
 

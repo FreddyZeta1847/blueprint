@@ -33,15 +33,16 @@ const plain = (s) => String(s || '').replace(/\*\*([^*]+)\*\*/g, '$1').trim();
 const word = (v) => (typeof v === 'string' || typeof v === 'number' ? String(v) : '');
 const idOf = (text) => slug(String(text)) || 'senza-nome';
 
-/** Every Markdown file under a folder, as paths with `/`; links and the reader's page are left out. */
-function markdownUnder(dir, base = '') {
+const isMarkdown = (name) => /\.md$/i.test(name);
+/** Every Markdown file (or the `wanted` ones) under a folder, as paths with `/`; links and the reader's page are left out. */
+function markdownUnder(dir, base = '', wanted = isMarkdown) {
   let entries = [];
   if (!files.isOwn(path.join(dir, base))) return [];
   try { entries = fs.readdirSync(path.join(dir, base), { withFileTypes: true }); } catch { return []; }
   return entries.flatMap((e) => {
     const rel = base ? `${base}/${e.name}` : e.name;
-    if (e.isDirectory()) return ['reader', 'archive', 'node_modules'].includes(e.name) || e.name.startsWith('.') || rel === 'md' ? [] : markdownUnder(dir, rel);
-    return e.isFile() && /\.md$/i.test(e.name) ? [rel] : [];
+    if (e.isDirectory()) return ['reader', 'archive', 'node_modules'].includes(e.name) || e.name.startsWith('.') || rel === 'md' ? [] : markdownUnder(dir, rel, wanted);
+    return e.isFile() && wanted(e.name) ? [rel] : [];
   }).sort();
 }
 
@@ -442,8 +443,8 @@ function freeIds(list) {
 function otherFiles(projectDir) {
   const vault = findVaultRoot(projectDir);
   if (!vault) return [];
-  const all = fs.readdirSync(vault, { recursive: true }).map((f) => String(f).replace(/\\/g, '/'));
-  return all.filter((f) => /\.[a-z0-9]+$/i.test(f) && !/\.md$/i.test(f) && !/^(?:_index|Vocabulary)\//.test(f)).map((f) => `${path.basename(vault)}/${f}`).sort();
+  const others = markdownUnder(vault, '', (name) => /\.[a-z0-9]+$/i.test(name) && !isMarkdown(name));
+  return others.filter((f) => !/^(?:_index|Vocabulary)\//.test(f)).map((f) => `${path.basename(vault)}/${f}`);
 }
 
 function readVault(vault, inside, data, done) {

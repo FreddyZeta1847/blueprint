@@ -332,6 +332,19 @@ test('the first use is skipped only with a reason (3.9.0)', () => {
   expectDecision(writePlan(p, planOf([impl({ status: 'in_progress', phase: 'integrate', skipped: [{ id: 'first_use', reason: 'only documents: nothing to use' }] })])), 'allow');
 });
 
+test('a broken plan of the new format is mended by hand, with its fields right; one of the old format keeps its rules', () => {
+  const p = setup();
+  write(p.file, '{ not json');
+  const mended = { version: 4, project: 'P', stages: [{ id: 'a', name: 'A', type: 'quick_task', status: 'todo' }] };
+  assert.equal(decision(writePlan(p, mended)).kind, 'deny', 'nothing says this project is in the new format');
+  write(path.join(p.dir, 'blueprint', 'context.json'), '{"project":"P"}');
+  assert.equal(decision(writePlan(p, mended)).kind, 'allow');
+  assert.equal(decision(writePlan(p, { ...mended, stages: [{ id: 'a', name: 'A', type: 'boat', status: 'todo' }] })).kind, 'deny');
+  for (const bad of [{ version: 4 }, [], { ...mended, stages: [{ id: 'a' }] }, { ...mended, stages: [{ ...mended.stages[0], status: 'in_progress', phase: 'build' }] }]) assert.equal(decision(writePlan(p, bad)).kind, 'deny', JSON.stringify(bad));
+  write(path.join(p.dir, 'blueprint', 'stages', 'b.json'), '{"goal":"x"}');
+  assert.match(decision(writePlan(p, mended)).reason, /«b» has its file/);
+});
+
 test('a broken done stage on disk is still refused at the next write (review round 1)', () => {
   const broken = impl({ id: 'broken', name: 'Broken', status: 'done', phase: 'build', topics: [{ name: 'Calendar', done: false }] });
   const p = setup(planOf([broken, impl({ status: 'in_progress', phase: 'build' })]));

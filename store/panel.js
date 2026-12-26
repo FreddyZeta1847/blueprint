@@ -32,8 +32,8 @@ const isThere = (dir) => { try { return fs.readdirSync(dir).length > 0; } catch 
 function childrenOf(projectDir, stages, open) {
   const found = {};
   for (const id of open) for (const part of (stages[id] || {}).parts || []) {
-    const worktree = path.resolve(childCopy(projectDir, part, id), '..', '..', '..');
-    if (isThere(worktree)) (found[id] = found[id] || {})[part] = [...ticksIn(childCopy(projectDir, part, id)).keys()];
+    const copy = childCopy(projectDir, part, id);
+    if (files.isOwn(copy) && isThere(path.resolve(copy, '..', '..', '..'))) (found[id] = found[id] || {})[part] = [...ticksIn(copy).keys()];
   }
   return found;
 }

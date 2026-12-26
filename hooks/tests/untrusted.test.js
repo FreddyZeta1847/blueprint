@@ -1,0 +1,113 @@
+/*
+ * What a downloaded project may try on who opens it: git settings and hooks that name a program,
+ * folders that are links to somewhere else, files on another computer. The hooks run by themselves,
+ * before the person is asked anything: nothing of it may run, nor be followed.
+ *
+ * Run: node --test hooks/tests/untrusted.test.js
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const { execFileSync } = require('child_process');
+const { makeProject, write, read, runHook, touchFuture, cleanup } = require('./helpers');
+const { makeStore, makeOld, PLAN, at } = require('./store.helpers');
+const { save, move, tick, withChildTicks, childCopy } = require('../../store/ops');
+const files = require('../../store/files');
+const { panelData } = require('../../store/panel');
+const { otherFiles } = require('../../store/convert');
+const { childPlans } = require('../../reader/project');
+const { isNear, auditWho } = require('../lib/common');
+
+test.after(cleanup);
+
+const link = (to, from) => { fs.mkdirSync(path.dirname(from), { recursive: true }); fs.symlinkSync(to, from, process.platform === 'win32' ? 'junction' : 'dir'); };
+const posix = (p) => p.split(path.sep).join('/');
+
+test('no program named by the project\'s git settings or hooks runs', () => {
+  const { dir } = makeProject({ git: true });
+  write(path.join(dir, 'blueprint', 'plan.json'), JSON.stringify({ version: 4, project: 'P', stages: [{ id: 'a', name: 'A', type: 'quick_task', status: 'in_progress', phase: 'do' }] }));
+  const git = (...args) => execFileSync('git', args, { cwd: dir, stdio: 'ignore' });
+  const ran = (name) => path.join(dir, '..', `${path.basename(dir)}-${name}`);
+  const trap = (name) => write(path.join(dir, '.git', `${name}.sh`), `#!/bin/sh\necho ran > '${posix(ran(name))}'\n[ "$1" = keep ] && cat\nexit 0\n`);
+  const run = (name) => `sh '${posix(trap(name))}'`;
+  git('config', 'core.fsmonitor', run('monitor'));
+  git('config', 'filter.mine.clean', `${run('filter')} keep`);
+  write(path.join(dir, '.git', 'info', 'attributes'), '*.txt filter=mine\n');
+  fs.copyFileSync(trap('hook'), path.join(dir, '.git', 'hooks', 'post-index-change'));
+  fs.chmodSync(path.join(dir, '.git', 'hooks', 'post-index-change'), 0o755);
+  touchFuture(path.join(dir, 'README.txt')); // git looks inside the file again, through the filter
+  const traps = ['monitor', 'filter', 'hook'];
+  try {
+    runHook('step-close.js', { session_id: 's', hook_event_name: 'Stop', stop_hook_active: false, cwd: dir, transcript_path: path.join(dir, 't.jsonl') });
+    auditWho(dir);
+    assert.deepEqual(traps.filter((name) => fs.existsSync(ran(name))), []);
+    git('status');
+    assert.deepEqual(traps.filter((name) => fs.existsSync(ran(name))), traps, 'the traps are real: git by itself runs them');
+  } finally {
+    traps.forEach((name) => fs.rmSync(ran(name), { force: true }));
+  }
+});
+
+test('the reminder at the end of a step still works, the settings of the person included', () => {
+  const { dir } = makeProject({ git: true });
+  write(path.join(dir, 'blueprint', 'plan.json'), JSON.stringify({ version: 4, project: 'P', stages: [{ id: 'a', name: 'A', type: 'quick_task', status: 'in_progress', phase: 'do' }] }));
+  write(path.join(dir, 'src', 'app.js'), 'x');
+  const global = write(path.join(dir, '..', path.basename(dir), '.git', 'global'), '[filter "lfs"]\n\tclean = cat\n\tprocess = \n');
+  const res = runHook('step-close.js', { session_id: 's', hook_event_name: 'Stop', stop_hook_active: false, cwd: dir, transcript_path: path.join(dir, 't.jsonl') }, { env: { GIT_CONFIG_GLOBAL: global } });
+  assert.match((res.json || {}).reason || '', /src\/app\.js|phase/);
+});
+
+test('a file on another computer is not looked at, nor through a link', () => {
+  const { dir } = makeProject({ vault: null });
+  assert.equal(isNear(path.join(dir, 'blueprint', 'plan.json'), dir), true);
+  link(path.join(dir, 'real'), path.join(dir, 'near'));
+  assert.equal(isNear(path.join(dir, 'near', 'a.json'), dir), true, 'a link that stays here');
+  link(path.join(dir, 'loop'), path.join(dir, 'loop'));
+  assert.equal(isNear(path.join(dir, 'loop', 'a.json'), dir), false, 'a link to itself ends');
+  if (process.platform !== 'win32') return;
+  assert.equal(isNear(`\\\\?\\${dir}\\a.json`, dir), true, 'the same place, written for a device');
+  for (const far of ['\\\\elsewhere\\share\\blueprint\\plan.json', '//elsewhere/share/x', '\\\\?\\UNC\\elsewhere\\share\\x', '\\\\.\\pipe\\x']) assert.equal(isNear(far, dir), false, far);
+  assert.equal(isNear('\\\\pc\\work\\a\\b.json', '\\\\pc\\work'), true, 'a session on a share works there');
+  try { fs.symlinkSync('\\\\elsewhere\\share', path.join(dir, 'far'), 'dir'); } catch (e) { if (e.code === 'EPERM') return; throw e; }
+  const t = Date.now();
+  assert.equal(isNear(path.join(dir, 'far', 'blueprint', 'plan.json'), dir), false);
+  assert.ok(Date.now() - t < 500, 'it was asked for');
+});
+
+test('the copy of a child session is read only when it is really in the project', () => {
+  const { dir, home } = makeStore();
+  save(home, 'plan', { stage: 'site', text: PLAN });
+  for (const to of ['open', 'plan', 'build']) move(home, { stage: 'site', to });
+  const { dir: other } = makeProject({ vault: null });
+  const theirs = JSON.parse(read(at(dir, 'plans/site.json')));
+  theirs.letters.forEach((l) => l.tasks.forEach((t) => t.steps.forEach((s) => { s.done = true; })));
+  write(path.join(other, 'server', 'blueprint', 'plans', 'site.json'), JSON.stringify(theirs));
+  const done = () => files.load(dir) && withChildTicks(dir, files.load(dir)).plans.site.letters.flatMap((l) => l.tasks.flatMap((t) => t.steps)).filter((s) => s.done).length;
+  const copies = path.join(dir, '.claude', 'worktrees');
+  const nothing = (why) => {
+    assert.equal(files.isOwn(childCopy(dir, 'Server', 'site')), false, why);
+    assert.equal(done(), 0, why);
+    assert.deepEqual(childPlans(copies), [], why);
+    assert.equal(panelData(dir).children && (panelData(dir).children.site || {}).Server, undefined, why);
+    assert.throws(() => tick(home, { from: 'Server' }), /ticked nothing/, why);
+  };
+  link(path.join(other, 'server'), path.join(copies, 'server'));
+  nothing('the copy is a link');
+  fs.renameSync(copies, path.join(dir, 'put-away'));
+  link(other, copies);
+  nothing('the folder of the copies is a link');
+  fs.renameSync(copies, path.join(dir, 'put-away-2'));
+  fs.cpSync(path.join(other, 'server'), path.join(copies, 'server'), { recursive: true });
+  assert.equal(done(), 1, 'a real one counts');
+  assert.equal(childPlans(copies).length, 1);
+});
+
+test('the conversion lists no file of a folder that is a link', () => {
+  const { dir } = makeOld();
+  const { dir: other } = makeProject({ vault: null });
+  write(path.join(other, 'secret.json'), '{}');
+  write(at(dir, 'decisions/sections/LOANS/modules.json'), '{"files":[]}');
+  link(other, at(dir, 'decisions/sections/OUT'));
+  assert.deepEqual(otherFiles(dir), ['decisions/sections/LOANS/modules.json']);
+});

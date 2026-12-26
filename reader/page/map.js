@@ -206,7 +206,10 @@ function drawPath(p, room) {
   (p.steps || []).forEach(step);
   y += 16;
   const bands = columns.map((id, i) => `${i % 2 ? '' : `<rect x="${i * cw}" y="0" width="${cw}" height="${y}" class="band"/>`}<line x1="${X(id)}" y1="0" x2="${X(id)}" y2="${y}" class="life"/>`).join('');
-  return `<div class="heads">${columns.map((id) => `<div style="width:${cw}px"><b>${esc(by(ELEMENTS, id).name)}</b></div>`).join('')}</div><svg viewBox="0 0 ${room.w} ${y}" width="${room.w}" height="${y}">${ARROWS}${bands}${loops}${out}</svg>`;
+  // a long name of one word gets smaller letters before it is broken
+  const longest = Math.max(...columns.flatMap((id) => by(ELEMENTS, id).name.split(/\s+/)).map((x) => x.length));
+  const size = Math.max(12, Math.min(17, Math.floor((cw - 20) / longest / 0.47)));
+  return `<div class="heads" style="font-size:${size}px">${columns.map((id) => `<div style="width:${cw}px"><b>${esc(by(ELEMENTS, id).name)}</b></div>`).join('')}</div><svg viewBox="0 0 ${room.w} ${y}" width="${room.w}" height="${y}">${ARROWS}${bands}${loops}${out}</svg>`;
 }
 
 /** The same story as a list, where the columns would be too narrow. */

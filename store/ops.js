@@ -323,6 +323,12 @@ function checkWho(old, given, what) {
   if (!given.by && old.by !== 'claude') refuse(`Not saved: «${old.id}» was decided by ${old.by || 'nobody we know'}, and this ${what}. Say in "by" who decides it now.`);
 }
 
+// what a decision says besides its choice: other words may turn it into another one
+const SAYS = ['question', 'type', 'about', 'short', 'more', 'why', 'rejected', 'change_cost'];
+/** What of it is said in another way; a field that was empty is only filled. */
+const reworded = (old, whole) => SAYS.filter((f) => !isEmpty(old[f]) && !same(JSON.stringify(old[f]), JSON.stringify(whole[f] ?? '')));
+const saying = (d, names) => names.map((f) => `${f}: ${typeof d[f] === 'string' ? d[f] : JSON.stringify(d[f] ?? '')}`).join('\n');
+
 function saveDecision(data, input, opts) {
   const { because, retire, remove, ...given } = input;
   if (remove) refuse(`Not removed: a decision stays in the history of its stage. If it no longer holds: {id: "${given.id}", retire: "why"}.`);
@@ -353,13 +359,16 @@ function saveDecision(data, input, opts) {
     whole.date = given.date || today();
     delete whole.retired;
   }
+  // Claude's own easy ones aside, the words that were there are kept in the history
+  const other = old && !isChange && (old.hard || old.by !== 'claude') ? reworded(old, whole) : [];
+  if (other.length) checkWho(old, given, `changes what it says (${other.join(', ')})`);
   const notes = notesOn(data, whole, old);
   if (old) list[at] = whole; else list.push(whole);
-  const entry = !old ? { what: 'added' } : isChange ? { what: 'changed', before: old.choice } : null;
+  const entry = !old ? { what: 'added' } : isChange ? { what: 'changed', before: old.choice } : other.length ? { what: 'reworded', before: saying(old, other) } : null;
   return {
     write: ['decisions.json'],
     text: [`${old ? (isChange ? 'Changed (the old choice is kept)' : 'Updated') : 'Added'}: decision ${whole.id}.`, ...notes].join('\n'),
-    log: entry ? [{ ...entry, id: whole.id, choice: whole.choice, why: because || whole.why, by: whole.by, hard: whole.hard, about: whole.about, stage }] : [],
+    log: entry ? [{ ...entry, id: whole.id, choice: other.length ? saying(whole, other) : whole.choice, why: because || (other.length ? undefined : whole.why), by: whole.by, hard: whole.hard, about: whole.about, stage }] : [],
   };
 }
 

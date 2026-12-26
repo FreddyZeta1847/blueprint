@@ -21,11 +21,14 @@
  */
 
 const path = require('path');
-const { readStdinJson, projectDirOf, toPosix, readText } = require('./lib/common');
+const { readStdinJson, projectDirOf, toPosix, readText, isNear, formatOf } = require('./lib/common');
 const { contentAfter } = require('./lib/edits');
 const { loadLoops, validatePlan } = require('./lib/plan');
 const { gateProblems } = require('./lib/build-gate');
 const { storeGuard } = require('./lib/store-guard');
+const { problems, isRecord } = require('../store/rules');
+const { load } = require('../store/files');
+const { FILES } = require('../store/schema');
 
 const MAX_LISTED = 4;
 
@@ -53,9 +56,20 @@ function parse(text) {
   }
 }
 
+/** A broken plan of the new format, written again by hand: with nothing to compare it with, its fields, its phases, and every stage that has its own file. */
+function mendProblems(plan, projectDir, loops) {
+  if (!isRecord(plan) || !Array.isArray(plan.stages)) return ['the plan needs "version", "project" and the list "stages".'];
+  const wrong = problems(FILES['plan.json'], plan, { fresh: true });
+  if (wrong.length) return wrong;
+  const lost = Object.keys(load(projectDir).stages).filter((id) => !plan.stages.some((s) => s.id === id));
+  const phases = plan.stages.filter((s) => s.phase && !loops.types[s.type].phases.some((p) => p.id === s.phase));
+  return [...lost.map((id) => `the stage «${id}» has its file in stages/ and is not in the list.`), ...phases.map((s) => `stage «${s.id}»: a ${s.type} has no phase «${s.phase}».`)];
+}
+
 function main() {
   const input = readStdinJson();
   if (!input || !input.tool_input || typeof input.tool_input.file_path !== 'string') return;
+  if (!isNear(input.tool_input.file_path, projectDirOf(input))) return;
   const refused = storeGuard(input.tool_input.file_path, projectDirOf(input));
   if (refused) return answer('deny', refused);
   if (!isPlanFile(input.tool_input.file_path)) return;
@@ -70,11 +84,15 @@ function main() {
 
   const onDisk = readText(abs);
   const there = onDisk === null ? {} : parse(onDisk);
-  if (there.error && next.value && next.value.version >= 4) return; // a broken file of the new format, mended by hand
+  const projectDir = path.dirname(path.dirname(abs));
+  if (there.error && formatOf(projectDir) === 'json') {
+    const wrong = mendProblems(next.value, projectDir, loops);
+    return wrong.length ? decide('deny', wrong) : undefined;
+  }
   const previous = there.value || null;
   const { deny, ask } = validatePlan(next.value, previous, loops);
   if (deny.length) return decide('deny', deny);
-  const gate = gateProblems(next.value, previous, path.dirname(path.dirname(abs)), loops);
+  const gate = gateProblems(next.value, previous, projectDir, loops);
   if (gate.length) return decide('deny', gate);
   if (ask.length) return decide('ask', ask);
   return undefined;

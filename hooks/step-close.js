@@ -34,8 +34,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
-const { readStdinJson, projectDirOf, findVaultRoot, formatOf, readPlan, relInside, readJson, writeJson, asShown, SAFE_GIT } = require('./lib/common');
+const { readStdinJson, projectDirOf, findVaultRoot, formatOf, readPlan, relInside, readJson, writeJson, asShown, runGit, hasOwnFilter } = require('./lib/common');
 const { isIgnoredSourcePath } = require('./lib/ignore');
 const vault = require('./lib/vault');
 const store = require('../store/files');
@@ -45,20 +44,19 @@ const os = require('os');
 const MAX_REMEMBERED = 50;
 const MAX_LISTED = 5;
 
-function git(args, cwd) {
-  // from this folder: on Windows a git.exe left in the project's one would run instead
-  return execFileSync('git', [...SAFE_GIT, '-C', cwd, ...args], { cwd: __dirname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 32 * 1024 * 1024 });
-}
-
-/** { files, gitDir }: project-relative POSIX paths of every changed source file, or null without git. */
+/**
+ * { files, gitDir }: project-relative POSIX paths of every changed source file, or null without git.
+ * shortcut: null too when the project's own settings name a filter; to be read when a real project needs it.
+ */
 function changedFiles(projectDir) {
   let top;
   let out;
   let gitDir;
   try {
-    top = git(['rev-parse', '--show-toplevel'], projectDir).trim();
-    gitDir = git(['rev-parse', '--absolute-git-dir'], projectDir).trim();
-    out = git(['status', '--porcelain=v1', '-z', '-uall'], top);
+    top = runGit(projectDir, ['rev-parse', '--show-toplevel']).trim();
+    gitDir = runGit(projectDir, ['rev-parse', '--absolute-git-dir']).trim();
+    if (hasOwnFilter(top)) return null;
+    out = runGit(top, ['status', '--porcelain=v1', '-z', '-uall', '--ignore-submodules=all']); // a submodule has settings of its own
   } catch {
     return null;   // not a git repository, or git missing
   }

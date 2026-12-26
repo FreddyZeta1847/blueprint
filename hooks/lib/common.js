@@ -123,6 +123,27 @@ function worktreeOf(dir) {
   }
 }
 
+/** A path without Windows' device prefix: `\\\\?\\C:\\x` is `C:\\x`, `\\\\?\\UNC\\pc\\x` is `\\\\pc\\x`. */
+const plainPath = (p) => path.resolve(p).replace(/^[\\/]{2}[?.][\\/]UNC[\\/]/i, '\\\\').replace(/^[\\/]{2}[?.][\\/](?=[a-z]:)/i, '');
+
+/**
+ * Whether a file is on this computer, or on the share the session is on, links included. A hook runs
+ * before the person is asked: only looking at a file elsewhere would send their Windows login there.
+ */
+function isNear(file, from, links = 20) {
+  const share = shareOf(plainPath(from));
+  const whole = plainPath(file);
+  if (shareOf(whole) !== share || !links) return false;
+  let at = path.parse(whole).root;
+  for (const part of whole.slice(at.length).split(path.sep)) {
+    at = path.join(at, part);
+    let to = null;
+    try { to = fs.readlinkSync(at); } catch { continue; } // no link, or nothing there
+    if (!isNear(path.resolve(path.dirname(at), to), from, links - 1)) return false;
+  }
+  return true;
+}
+
 /** A plan part's name as a worktree name («Area admin» → area-admin), as the panel's repo.ts slug. */
 function slug(name) {
   return String(name).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
@@ -201,16 +222,30 @@ function writeJson(file, value) {
   fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n', 'utf8');
 }
 
-/** No program named by the folder's own git settings runs: a downloaded project may hold any. */
-const SAFE_GIT = ['-c', 'safe.bareRepository=explicit', '-c', 'core.fsmonitor=false'];
+/**
+ * Git, only to read, and no program named by the folder's own settings or hooks runs: a downloaded
+ * project may hold any. The filters of `git status` are the caller's to look at (`hasOwnFilter`).
+ */
+function runGit(cwd, args) {
+  const safe = ['--no-optional-locks', '-c', 'safe.bareRepository=explicit', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'log.showSignature=false'];
+  // from this folder: on Windows a git.exe left in the project's one would run instead
+  return execFileSync('git', [...safe, '-C', cwd, ...args], { cwd: __dirname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 32 * 1024 * 1024 });
+}
+
+/** A filter is a program `git status` runs on the files; the person's own (git-lfs) are fine, the project's are not. */
+function hasOwnFilter(cwd) {
+  try {
+    return /^(?!system\t|global\t)/m.test(runGit(cwd, ['config', '--show-scope', '--includes', '--name-only', '--get-regexp', '^filter\\.']).trim());
+  } catch (e) {
+    return e.status !== 1; // 1: there is none
+  }
+}
 
 /** Git config name, then HEAD's author, then the OS user — config is empty on some real machines. */
 function auditWho(projectDir) {
   const tryGit = (args) => {
     try {
-      // from this folder: on Windows a git.exe left in the project's one would run instead
-      const out = execFileSync('git', [...SAFE_GIT, '-C', projectDir, ...args], { cwd: __dirname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-      return out || null;
+      return runGit(projectDir, args).trim() || null;
     } catch {
       return null;
     }
@@ -257,7 +292,9 @@ module.exports = {
   readText,
   asShown,
   visible,
-  SAFE_GIT,
+  runGit,
+  hasOwnFilter,
+  isNear,
   readJson,
   writeJson,
   auditWho,

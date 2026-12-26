@@ -38,6 +38,12 @@ const isLink = (p) => { const s = fs.lstatSync(p, { throwIfNoEntry: false }); re
 
 const inBlueprint = (at) => path.dirname(at).split(path.sep).includes('blueprint');
 
+/** The copy of a child session (`.claude/worktrees/<part>`) that is really in the project. */
+function isOwnCopy(dir) {
+  const [all, claude] = [path.dirname(dir), path.dirname(path.dirname(dir))];
+  return path.basename(all) !== 'worktrees' || path.basename(claude) !== '.claude' || ![dir, all, claude].some(isLink);
+}
+
 /**
  * From the file up to blueprint/ (or to a vault-* of the old days, outside it), nothing is a link: a
  * downloaded project may hold some to files elsewhere, or on the network.
@@ -45,7 +51,8 @@ const inBlueprint = (at) => path.dirname(at).split(path.sep).includes('blueprint
 function isOwn(file) {
   for (let at = path.resolve(file); !isLink(at); at = path.dirname(at)) {
     const name = path.basename(at);
-    if (name === 'blueprint' || (name.startsWith('vault-') && !inBlueprint(at)) || path.dirname(at) === at) return true;
+    if (name === 'blueprint') return isOwnCopy(path.dirname(at));
+    if ((name.startsWith('vault-') && !inBlueprint(at)) || path.dirname(at) === at) return true;
   }
   return false;
 }
@@ -229,4 +236,4 @@ function readLog(projectDir) {
   return (textOf(path.join(root(projectDir), LOG)) || '').split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }).filter((e) => isRecord(e) && typeof e.at === 'string');
 }
 
-module.exports = { VERSION, SINGLE, root, isStore, load, sound, isOwn, textOf, write, writeWhole, locked, fullPlan, log, readLog };
+module.exports = { VERSION, SINGLE, root, isStore, load, sound, isOwn, textOf, write, writeWhole, locked, fullPlan, log, readLog, isLink };
