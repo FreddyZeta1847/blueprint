@@ -34,10 +34,13 @@ export const MAX_ROUNDS = 3
 const dir = (main: string) => `${main}/blueprint/reviews`
 const file = (main: string, stageId: string) => `${dir(main)}/${stageId}.json`
 
+/** A severity of another kind would reach Claude's message as it is written. */
+const sound = (f: Finding): Finding => (['high', 'medium', 'low'].includes(f.severity) ? f : { ...f, severity: 'medium' })
+
 export async function readReviews($: any, main: string, stageId: string): Promise<Reviews | null> {
   if (!SAFE_ID.test(stageId)) return null
   const r = await $.fs.read(file(main, stageId)).then(JSON.parse).catch(() => null)
-  return r && Array.isArray(r.findings) ? { ...r, round: Number(r.round) || 1 } : null
+  return r && Array.isArray(r.findings) ? { ...r, round: Number(r.round) || 1, findings: r.findings.filter(Boolean).map(sound) } : null
 }
 
 export const openOnes = (r: Reviews) => r.findings.filter(f => f.status === 'open')
