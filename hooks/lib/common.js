@@ -145,6 +145,9 @@ function isNear(file, from, links = 20) {
   return true;
 }
 
+/** A file of git's own: empty when it is not there; one that cannot be read throws, and `isGitNear` says no. */
+const gitText = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '');
+
 /**
  * Whether a folder of git's names only places on this computer. Few are told apart, to be sure: any
  * setting that begins with two slashes, any `include`, any list of other objects is enough to say no.
@@ -154,10 +157,8 @@ function namesOnlyNear(dir, from) {
   const inside = (d) => { try { return fs.readdirSync(d).map((n) => path.join(d, n)); } catch { return []; } };
   if (!isNear(dir, from) || !inside(dir).every((f) => isNear(f, from))) return false;
   if (![...inside(path.join(dir, 'info')), path.join(dir, 'objects', 'info', 'alternates'), path.join(dir, 'objects', 'pack')].every((f) => isNear(f, from))) return false;
-  if ((readText(path.join(dir, 'objects', 'info', 'alternates')) || '').trim()) return false;
-  const files = ['config', 'config.worktree'].map((f) => path.join(dir, f)).filter((f) => fs.existsSync(f)).map(readText);
-  if (files.includes(null)) return false; // there, and not to be read
-  const settings = files.join('\n').replace(/\\\r?\n|"/g, '');
+  if (gitText(path.join(dir, 'objects', 'info', 'alternates')).trim()) return false;
+  const settings = ['config', 'config.worktree'].map((f) => gitText(path.join(dir, f))).join('\n').replace(/\\\r?\n|"/g, '');
   return !/\[\s*include|=\s*(?:[:%]\([^)]*\)\s*)*[\\/]{2}/i.test(settings);
 }
 
@@ -166,13 +167,17 @@ function namesOnlyNear(dir, from) {
  * All of them up the tree count: git goes past one that is not whole.
  */
 function isGitNear(cwd) {
+  try { return isEveryGitNear(cwd); } catch { return false; }
+}
+
+function isEveryGitNear(cwd) {
   for (let at = path.resolve(cwd); ; at = path.dirname(at)) {
     const dot = path.join(at, '.git');
     if (!isNear(dot, cwd)) return false;
     if (fs.existsSync(dot)) {
-      const says = fs.statSync(dot).isFile() ? /^gitdir:\s*(.+)$/m.exec(readText(dot) || '') : null;
+      const says = fs.statSync(dot).isFile() ? /^gitdir:\s*(.+)$/m.exec(gitText(dot)) : null;
       const dir = says ? path.resolve(at, says[1].trim()) : dot;
-      if (!namesOnlyNear(dir, cwd) || !namesOnlyNear(path.resolve(dir, (readText(path.join(dir, 'commondir')) || '').trim()), cwd)) return false;
+      if (!namesOnlyNear(dir, cwd) || !namesOnlyNear(path.resolve(dir, gitText(path.join(dir, 'commondir')).trim()), cwd)) return false;
     }
     if (path.dirname(at) === at) return true;
   }

@@ -58,11 +58,16 @@ test('git is not run where the project sends its data to another computer', { sk
     write(path.join(dir, 'inside', 'commondir'), '//elsewhere/share/x\n');
     assert.throws(() => runGit(dir, ['status']), /another computer/, says);
   }
-  for (const says of ['[core]\n\tworktree = //elsewhere/share/x', '[core] attributesFile = "//elsewhere/share/x"', '[include]\n\tpath = more', '[core]\n\texcludesfile = %(prefix)//elsewhere/share/x', '[mailmap]\n\tfile = :(optional)//elsewhere/share/x', '[core]\n\tworktree = \\\n//elsewhere/share/x', '[core]\n\texcludesfile = \\\\\\\\elsewhere\\\\share\\\\x']) {
+  for (const says of ['[core]\n\tworktree = //elsewhere/share/x', '[core] attributesFile = "//elsewhere/share/x"', '[include]\n\tpath = more', '[core]\n\texcludesfile = %(prefix)//elsewhere/share/x', '[mailmap]\n\tfile = :(optional)%(prefix)//elsewhere/share/x', '[core]\n\tworktree = \\\n//elsewhere/share/x', '[core]\n\texcludesfile = \\\\\\\\elsewhere\\\\share\\\\x']) {
     const { dir } = makeProject({ git: true });
     runGit(dir, ['status']);
     fs.appendFileSync(path.join(dir, '.git', 'config'), `${says}\n`);
     assert.throws(() => runGit(dir, ['status']), /another computer/, says);
+  }
+  for (const unread of ['config.worktree', 'commondir', 'objects/info/alternates']) {
+    const { dir } = makeProject({ git: true });
+    fs.mkdirSync(path.join(dir, '.git', unread), { recursive: true });
+    assert.throws(() => runGit(dir, ['status']), /another computer/, `${unread} cannot be read`);
   }
   assert.ok(Date.now() - t < 5000, 'it was asked for');
 });
