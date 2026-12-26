@@ -140,11 +140,14 @@ test('a decision of an old project is put in order without a new choice, until i
   const { home, load } = makeStore();
   save(home, 'area', AREA);
   const data = load();
-  const { type, about, question, ...rest } = { ...DECISION, by: 'user', hard: true, title: 'Everything in SQL', choice: 'SQL', why: 'SQL, and not files: they break' };
+  const { type, about, question, ...rest } = { ...DECISION, by: 'user', hard: true, title: 'Everything in SQL', choice: 'SQL', why: 'in a SQL database, and not files: they break' };
   data.decisions.decisions.push({ ...rest, stage: 'rules' });
   files.save(home.dir, data);
   assert.match(read(home, { what: 'missing' }), /has no type/);
-  save(home, 'decision', { id: rest.id, type, about, question: 'Where is the data?', title: 'Database', choice: 'A SQL database', why: 'files break' });
+  const sorted = { id: rest.id, type, about, question: 'Where is the data?', title: 'Database', choice: 'A SQL database', why: 'files break' };
+  assert.match(refused(() => save(home, 'decision', { id: rest.id, title: 'Database' })), /is hard to change/, 'only the call that gives the type puts it in order');
+  assert.match(refused(() => save(home, 'decision', { ...sorted, choice: 'Mongo' })), /with the words it already had, and mongo is new/);
+  save(home, 'decision', sorted);
   const [d] = load().decisions.decisions;
   assert.deepEqual([d.by, d.title, d.choice, d.changes], ['user', 'Database', 'A SQL database', undefined]);
   assert.match(read(home, { what: 'history', id: d.id }), /choice: SQL\n/, 'what it said is kept');

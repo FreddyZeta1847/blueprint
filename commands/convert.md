@@ -38,8 +38,8 @@ decisions whole, some at a time (`read decision a,b,c`; their ids: `read decisio
 3. **Each decision** in one go, with a list, 20–30 at a time (`save decision`): `type`, `about`, `question`, and its
    words in their own fields. An old file often had them all in `why`: what was chosen goes in `choice`, what was left
    out in `rejected`. A title that tells the answer («Everything in SQL») becomes the subject («Database»). Leave `by`
-   out, who took it and when stay as they are: **until it has a type** its words can be put in order; after, a new
-   word is a change like any other. So never put in a meaning that was not there.
+   out, who took it and when stay as they are: **the call that gives the type** is the one that can put its words in
+   order (the choice only with words it had); after, a new word is a change like any other.
    One entry with many decisions in it: the first keeps the id, each other one is new, with the `stage`, `date`
    and `by` it had.
 4. **Two that answer the same question**: show both to the user, in plain words, and ask which one holds. That one

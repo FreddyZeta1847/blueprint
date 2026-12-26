@@ -330,8 +330,10 @@ const SAYS = ['choice', 'question', 'title', 'type', 'about', 'short', 'more', '
 const reworded = (old, whole) => SAYS.filter((f) => !isEmpty(old[f]) && !same(JSON.stringify(old[f]), JSON.stringify(whole[f] ?? '')));
 const saying = (d, names) => names.map((f) => `${f}: ${typeof d[f] === 'string' ? d[f] : JSON.stringify(d[f] ?? '')}`).join('\n');
 
-/** From the old files, with no type yet: its words go to their own fields, and nobody decides anything again. */
-const isUnsorted = (d) => Boolean(d) && !d.type;
+/** One from the old files gets its type, once: in that call its words go to their own fields, and nobody decides anything again. */
+const isSorting = (old, given) => Boolean(old) && !old.type && !isEmpty(given.type);
+/** What was chosen may be put in order then, never in words it did not have. */
+const addedTo = (old, choice) => { const had = new Set(bareWords(saying(old, SAYS)).split(' ')); return bareWords(choice).split(' ').filter((w) => !had.has(w)); };
 
 const decisionOf = (data, id) => data.decisions.decisions.find((d) => d.id === id);
 const inStage = (data, given) => given.stage || (theOne(data) || {}).id;
@@ -342,14 +344,16 @@ function saveDecision(data, input, opts) {
   if (remove) refuse(`Not removed: a decision stays in the history of its stage. If it no longer holds: {id: "${given.id}", retire: "why"}.`);
   const old = decisionOf(data, given.id);
   if (retire) return retireDecision(data, old, given, retire);
-  if (old && !isUnsorted(old) && 'choice' in given && !same(old.choice, given.choice ?? '')) refuse(`Not saved: «${old.id}» is already there, and its choice is «${old.choice}». If it changes: save, kind "change", with the new choice and "because". If this is another decision, give it another id.`);
+  const sorting = isSorting(old, given);
+  if (sorting && addedTo(old, given.choice || old.choice).length) refuse(`Not saved: the choice of «${old.id}» is put in order with the words it already had, and ${quoted(addedTo(old, given.choice))} is new. If the choice itself changes: first its type, then save, kind "change".`);
+  if (old && !sorting && 'choice' in given && !same(old.choice, given.choice ?? '')) refuse(`Not saved: «${old.id}» is already there, and its choice is «${old.choice}». If it changes: save, kind "change", with the new choice and "because". If this is another decision, give it another id.`);
   const stage = inStage(data, given);
   const ask = old ? '' : askFirst(data, stage, given.id, opts.seen);
   if (ask) refuse(ask);
   const whole = wholeDecision(data, old, given, opts);
   // Claude's own easy ones aside, the words that were there are kept in the history
   const other = old && (old.hard || old.by !== 'claude') ? reworded(old, whole) : [];
-  if (other.length && !isUnsorted(old)) checkWho(old, given, `changes what it says (${other.join(', ')})`);
+  if (other.length && !sorting) checkWho(old, given, `changes what it says (${other.join(', ')})`);
   const entry = !old ? { what: 'added', choice: whole.choice, why: because || whole.why, stage } : other.length ? { what: 'reworded', before: saying(old, other), choice: saying(whole, other), why: because, stage } : null;
   return putDecision(data, old, whole, `${old ? 'Updated' : 'Added'}: decision ${whole.id}.`, entry);
 }
@@ -417,7 +421,7 @@ function checkHard(old, whole, given) {
     e.log = [{ what: 'refused', id: whole.id, choice: whole.choice, why: whole.why, by: 'claude', hard: true, about: whole.about }];
     throw e;
   }
-  if (whole.hard && isEmpty(whole.rejected) && !isUnsorted(old) && (!old || 'hard' in given || 'choice' in given || 'rejected' in given)) refuse(`Not saved: «${whole.id}» is hard to change: "rejected" must hold the options it beat, each with its why.`);
+  if (whole.hard && isEmpty(whole.rejected) && !isSorting(old, given) && (!old || 'hard' in given || 'choice' in given || 'rejected' in given)) refuse(`Not saved: «${whole.id}» is hard to change: "rejected" must hold the options it beat, each with its why.`);
   if (old && old.hard && !whole.hard) {
     checkWho(old, given, 'says it is easy to change');
     if (isEmpty(given.change_cost)) refuse(`Not saved: «${whole.id}» was hard to change. Say in "change_cost" why it no longer is.`);
