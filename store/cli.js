@@ -17,7 +17,8 @@
  *   node store/cli.js panel                                       what the panel draws from, as JSON
  *   node store/cli.js call < {"tool","input","cwd","session"}     the mod's way in; answers JSON
  *
- * `--ok`, for save and move, says that the user has just agreed to it: never add it by yourself. A
+ * A choice that changes is `save change`, never `save decision`; `--seen <code>` goes with a new decision
+ * once the list of the known ones was read. `--ok`, for save and move, says that the user has just agreed to it: never add it by yourself. A
  * record goes in as it is, {"id": …}: the `kind` is the word after `save`. It exits with 1 and says
  * why when something was not saved.
  */
@@ -121,7 +122,7 @@ function convertProject(home) {
       ...(vault && path.dirname(vault) === path.resolve(home.dir) ? [`${path.basename(vault)}/ stays where it is, and is read no more: propose to the user to put it away.`] : []),
       gone.length ? `Lines of the old files not found in the new data (${gone.length}), to be looked at one by one:\n${listed(gone.map((g) => `${g.file}:${g.line} ${asShown(g.text, 160)}`), 40)}` : 'Every line of the old files was found in the new data.',
       ...(data.renamed.length ? [`Two decisions had the same id, and the second has a new one:\n${listed(data.renamed.map(([from, to, about]) => `${from} → ${to} (${about})`), 20)}`] : []),
-      ...(unread.length ? [`Not readable, so only in the archive:\n${listed(unread.map((b) => `${b.file} (${b.why})`), 20)}`] : []),
+      ...(unread.length ? [`Not readable, so only in the archive:\n${listed(unread.map((b) => `${asShown(b.file, 200)} (${asShown(b.why)})`), 20)}`] : []),
       ...(others.length ? [`Not text, so not carried over: look whether they hold something to save by hand (which files an element has, old decisions):\n${listed(others, 20)}`] : []),
       ...(holes.length ? [`Still to write: ${holes.length} things (read missing). First give each decision its type, dividing them into areas (behaviour), elements (architecture) and contracts.`] : [])].join('\n') };
   });
@@ -145,8 +146,8 @@ function toMd(home, lang) {
 function run(tool, input, home) {
   if (tool === 'read') return { text: read(home, input) };
   if (tool === 'save') {
-    const { kind, data, ok, session, ...fields } = input;
-    return save(home, kind, data === undefined ? fields : typeof data === 'string' ? parse(data, 'data') : data, { ok, session });
+    const { kind, data, ok, seen, session, ...fields } = input;
+    return save(home, kind, data === undefined ? fields : typeof data === 'string' ? parse(data, 'data') : data, { ok, seen, session });
   }
   if (tool === 'move') return move(home, input);
   if (tool === 'tick') return tick(home, input);
@@ -191,13 +192,13 @@ function main() {
     try {
       const { tool, input = {}, cwd, session } = parse(stdin(), 'The call');
       out = { ok: true, text: answer(tool, { ...input, ...(session && tool !== 'read' && { session }) }, cwd).text };
-    } catch (e) { out = { ok: false, text: e instanceof Refusal ? e.message : `It did not work: ${e.message}` }; }
+    } catch (e) { out = { ok: false, text: visible(e instanceof Refusal ? e.message : `It did not work: ${e.message}`) }; }
     process.stdout.write(JSON.stringify(out));
     return;
   }
   if (!argv.length || argv[0] === 'help') { process.stdout.write(fs.readFileSync(__filename, 'utf8').split('*/')[0].replace(/^#!.*\n\/\*\n?/, '').replace(/^ \* ?/gm, '')); return; }
   try { process.stdout.write(`${fromArgs(argv).text}\n`); } catch (e) {
-    process.stderr.write(`${e.message}\n`);
+    process.stderr.write(`${visible(e.message)}\n`);
     process.exitCode = 1;
   }
 }

@@ -214,7 +214,8 @@ function search(data, words) {
 // ---------------------------------------------------------------- what can be written
 
 const EXTRA = {
-  decision: 'because (text): why the choice changes; needed when "choice" changes. retire (text): why it no longer holds.',
+  decision: 'retire (text): why it no longer holds. A choice that changes: kind "change". seen: the code that the list of known decisions gives, beside data, when a new one is saved outside a discussion.',
+  change: 'the id of a decision that is there, its new choice, because (text): why it changes, and the words that change with it (short, more, why, rejected). stage: where it changes, the one in progress if you leave it out. What it was before is kept by itself.',
   stage: 'id, name, type, deadline as in the plan; before / after: the id of the stage to put it next to; remove: true.',
   stages: 'project, and stages: a list of `stage`. When every stage is in it, its order is the new one.',
   plan: 'stage, then text: the plan as text (plain or technical: blueprint:implementation-planning), or the fields. remove: ["A1.2"].',
@@ -225,7 +226,7 @@ const EXTRA = {
 
 function readFields({ id, type }) {
   const kind = id || no(`Say of what: ${Object.keys(SAVE).join(', ')}.`);
-  const fields = kind === 'stage' || kind === 'stages' ? STAGE_FIELDS : kind === 'note' ? KIND.stage.notes.of.fields : KIND[kind];
+  const fields = kind === 'stage' || kind === 'stages' ? STAGE_FIELDS : kind === 'note' ? KIND.stage.notes.of.fields : KIND[kind === 'change' ? 'decision' : kind];
   if (!fields) no(`Nothing is called «${kind}»: ${Object.keys(SAVE).join(', ')}.`);
   return [describe(fields, { type }), ...(EXTRA[kind] ? [`+ ${EXTRA[kind]}`] : []), 'A field given replaces the old one, null takes it away. In a list «matched by» a field send only the items that change; {<that field>, remove: true} takes one out. A list «given whole» is replaced.'].join('\n');
 }
@@ -243,7 +244,7 @@ function read(home, input = {}) {
   if (what === 'rules') return readRules(input);
   const data = withOwnTicks(home, loadAny(home.dir));
   const old = data.converted && ['now', 'missing'].includes(what) && (data.plan || data.context) ? 'This project still keeps its data in Markdown: it can be read, not written. Propose to the user to move it to the new format (command `convert`): nothing is lost, the old files are kept in blueprint/archive/.\n' : '';
-  const broken = data.broken.length ? `These files cannot be read and were left out: ${data.broken.map((b) => `blueprint/${b.file} (${b.why})`).join('; ')}.\n` : '';
+  const broken = data.broken.length ? `These files cannot be read and were left out: ${data.broken.map((b) => `blueprint/${asShown(b.file, 200)} (${asShown(b.why)})`).join('; ')}.\n` : '';
   const parts = {
     now: () => readNow(data),
     stages: () => (data.plan ? data.plan.stages.map((s) => stageLine(data, s)).join('\n') : 'There is no plan yet.'),

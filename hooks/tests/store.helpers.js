@@ -31,6 +31,15 @@ function makeStore() {
   return { dir, home, load: () => files.load(dir) };
 }
 
+/** A new decision outside a discussion, the question about the ones already taken answered. */
+function saveNew(home, data) {
+  try { return save(home, 'decision', data); } catch (e) {
+    const [, seen] = /seen: "([0-9a-f]{6})"/.exec(e.message) || [];
+    if (!seen) throw e;
+    return save(home, 'decision', data, { seen });
+  }
+}
+
 /** The message of a refusal. */
 function refused(work) {
   try { work(); } catch (e) { return e.message; }
@@ -114,4 +123,4 @@ function makeOld() {
   return { dir };
 }
 
-module.exports = { ANSWERS, makeStore, makeOld, refused, at, AREA, DECISION, PLAN, TECHNICAL };
+module.exports = { ANSWERS, makeStore, makeOld, refused, at, AREA, DECISION, PLAN, TECHNICAL, saveNew };

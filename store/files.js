@@ -115,6 +115,8 @@ function load(projectDir) {
     return got.value && withLists(rel, oneLine(fieldsOf(rel), got.value));
   };
   layout.takeGlobals(data, Object.fromEntries(layout.GLOBALS.map((rel) => [rel, take(rel)])));
+  const odd = ((data.plan && data.plan.stages) || []).find((s) => isRecord(s) && s.id !== undefined && !(typeof s.id === 'string' && ID.test(s.id)));
+  if (odd) data.broken.push({ file: 'plan.json', why: 'a stage has an "id" that is not made of lowercase words with dashes' });
   for (const at of ['stages', 'stages/removed']) if (!isOwn(path.join(dir, at))) data.broken.push({ file: at, why: LINKED });
   const folders = [...foldersIn(path.join(dir, 'stages')).filter((f) => f !== 'removed'), ...foldersIn(path.join(dir, 'stages', 'removed')).map((f) => `removed/${f}`)];
   for (const folder of folders) takeFolder(data, folder, take);
@@ -171,11 +173,17 @@ function counts(file) {
   return { ...file, groups: Object.fromEntries(good.map(([name, r]) => [name, { ...r, failed: Array.isArray(r.failed) ? r.failed.map(String) : [] }])) };
 }
 
-/** Written beside and moved over, so that nobody ever reads half a file. Never outside blueprint/, nor through a link. */
-function writeWhole(projectDir, rel, text) {
+/** Where a file of blueprint/ is: never outside it, nor through a link. */
+function placeOf(projectDir, rel) {
   const dir = path.resolve(root(projectDir));
   const file = path.resolve(dir, rel);
   if (!file.startsWith(dir + path.sep) || !isOwn(file)) throw new Error(`blueprint/${rel} is not written: it leads out of blueprint/, or it is a link.`);
+  return file;
+}
+
+/** Written beside and moved over, so that nobody ever reads half a file. */
+function writeWhole(projectDir, rel, text) {
+  const file = placeOf(projectDir, rel);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const temp = `${file}.${crypto.randomBytes(6).toString('hex')}.tmp`;
   fs.writeFileSync(temp, text, { encoding: 'utf8', flag: 'wx' });
@@ -195,7 +203,7 @@ function textsOf(data) {
 }
 
 /** Only the files of the folder: an id read from a project never becomes a path elsewhere. */
-const isOurs = (rel) => { const [folder, id] = rel.split('/'); return folder !== 'stages' || ID.test(id); };
+const isOurs = (rel) => { const [folder, id, name, ...more] = rel.split('/'); return folder !== 'stages' || (ID.test(id) && /^[\w-]+\.json$/.test(name) && !more.length); };
 
 /**
  * The folders of the stages get today's number and name. One that Windows will not rename (a program
@@ -224,7 +232,7 @@ function placeFolders(dir, data) {
 function save(projectDir, data, before = {}, made = []) {
   const dir = root(projectDir);
   const after = textsOf(data);
-  const odd = Object.keys(after).find((rel) => !isOurs(rel));
+  const odd = [...Object.keys(after), ...Object.keys(before)].find((rel) => !isOurs(rel));
   if (odd) throw new Error(`${odd} is no file of blueprint/: an id is made of lowercase words with dashes`);
   const folders = placeFolders(dir, data);
   const real = (rel) => rel.replace(/^stages\/([^/]+)/, (_, id) => `stages/${folders[id]}`);
@@ -236,7 +244,7 @@ function save(projectDir, data, before = {}, made = []) {
   if (rels.length) ignoreLocal(projectDir, put);
   for (const rel of rels) put(real(rel), after[rel]);
   // what was in one of them is by now in another one
-  for (const rel of Object.keys(before)) if (!(rel in after) && isOwn(path.join(dir, real(rel)))) fs.rmSync(path.join(dir, real(rel)), { force: true });
+  for (const rel of Object.keys(before)) if (!(rel in after)) fs.rmSync(placeOf(projectDir, real(rel)), { force: true });
 }
 
 /** Git leaves out this computer's results. A line that is there stays as the person wants it, a `#` before it too. */

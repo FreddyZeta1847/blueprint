@@ -15,7 +15,7 @@
  */
 const { TECHNICAL } = require('./schema');
 const { isEmpty, isRecord } = require('./rules');
-const { slug } = require('../hooks/lib/common');
+const { slug, asShown } = require('../hooks/lib/common');
 
 /** The file of each type of decision, in project/ and in a stage. One with no type yet stays in the first. */
 const FILE_OF = { behaviour: 'behaviour.json', architecture: 'architecture.json', contract: 'contracts.json' };
@@ -189,7 +189,7 @@ function takeStage(data, id, files) {
   if (files['plan.json'] || files['technical-plan.json']) {
     const { plan, lost } = wholePlan(files['plan.json'], files['technical-plan.json']);
     data.plans[id] = plan;
-    if (lost.length) wrong.push({ file: 'technical-plan.json', why: `it speaks of ${lost.join(', ')}, which plan.json does not have` });
+    if (lost.length) wrong.push({ file: 'technical-plan.json', why: `it speaks of ${lost.slice(0, 5).map((id) => asShown(id, 20)).join(', ')}${lost.length > 5 ? '…' : ''}, which plan.json does not have` });
   }
   if (files['review.json']) data.reviews[id] = without(files['review.json'], ['stage']);
   for (const [file, value] of Object.entries(files)) if (sessionOf(file)) data.checks[`${id}--${sessionOf(file)}`] = without(value, ['stage']);

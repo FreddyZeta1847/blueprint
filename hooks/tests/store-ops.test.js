@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const { makeProject, cleanup, write } = require('./helpers');
-const { ANSWERS, makeStore, refused, at, AREA, DECISION, PLAN, TECHNICAL } = require('./store.helpers');
+const { ANSWERS, makeStore, saveNew, refused, at, AREA, DECISION, PLAN, TECHNICAL } = require('./store.helpers');
 const { save, move, tick, homeOf, childDir } = require('../../store/ops');
 const files = require('../../store/files');
 const { problems } = require('../../store/rules');
@@ -94,19 +94,19 @@ test('a hard decision is never Claude\'s: refused, and the refusal is kept', () 
   assert.match(refused(() => save(home, 'decision', { ...DECISION, hard: true, by: 'user' })), /"rejected" must hold the options it beat/);
   save(home, 'decision', { ...DECISION, hard: true, by: 'user', rejected: [{ what: 'two weeks', why: 'short' }] });
   assert.match(refused(() => save(home, 'decision', { id: DECISION.id, by: 'claude', hard: false, change_cost: 'none' })), /is hard to change, and this says it is easy to change\. Ask the user/);
-  assert.match(refused(() => save(home, 'decision', { id: DECISION.id, choice: 'A month', because: 'x' })), /Ask the user/, 'nor changed without saying who');
+  assert.match(refused(() => save(home, 'change', { id: DECISION.id, choice: 'A month', because: 'x' })), /Ask the user/, 'nor changed without saying who');
   assert.match(refused(() => save(home, 'decision', { id: DECISION.id, retire: 'x' })), /Ask the user/, 'nor retired');
-  save(home, 'decision', { id: DECISION.id, by: 'user', choice: 'A month', because: 'readers asked' });
+  save(home, 'change', { id: DECISION.id, by: 'user', choice: 'A month', because: 'readers asked' });
 });
 
 test('a choice that changes keeps the old one, with its stage, its date and why', () => {
   const { home, load } = withDecision();
   move(home, { stage: 'rules', to: 'open' });
-  assert.match(refused(() => save(home, 'decision', { id: 'loan-length', choice: 'A month' })), /Say why in "because"/);
-  save(home, 'decision', { id: 'loan-length', choice: 'A month', short: 'A loan lasts a month.', why: 'Books are long.', because: 'readers asked' });
+  assert.match(refused(() => save(home, 'change', { id: 'loan-length', choice: 'A month' })), /Say why in "because"/);
+  save(home, 'change', { id: 'loan-length', choice: 'A month', short: 'A loan lasts a month.', why: 'Books are long.', because: 'readers asked' });
   const [d] = load().decisions.decisions;
   assert.equal(d.choice, 'A month');
-  assert.deepEqual({ ...d.changes[0], date: 'x', before_date: 'x' }, { stage: 'rules', date: 'x', by: 'claude', before: 'Three weeks', before_by: 'claude', before_date: 'x', before_why: DECISION.why, before_words: DECISION.short, why: 'readers asked' });
+  assert.deepEqual({ ...d.changes[0], date: 'x', before_date: 'x' }, { stage: 'rules', date: 'x', by: 'claude', before: 'Three weeks', before_by: 'claude', before_date: 'x', before_why: DECISION.why, before_words: `${DECISION.short} ${DECISION.more}`, why: 'readers asked' });
   save(home, 'decision', { id: 'loan-length', title: 'How long' });
   assert.equal(load().decisions.decisions[0].changes.length, 1);
 });
@@ -121,7 +121,7 @@ test('the same question twice, and too many important ones, are told', () => {
   const { home } = withDecision();
   assert.match(save(home, 'decision', { ...DECISION, id: 'length' }).text, /already answered by «loan-length»/);
   const four = ['a', 'b', 'c', 'd'].map((x) => ({ ...DECISION, id: `x-${x}`, question: `${x}?`, stage: 'rules', important: true }));
-  assert.match(save(home, 'decision', four).text, /4th important decision/);
+  assert.match(saveNew(home, four).text, /4th important decision/);
 });
 
 test('an area in use is not taken out', () => {
@@ -398,7 +398,10 @@ test('what a newer version wrote is kept', () => {
 test('no id becomes a path outside the folder', () => {
   const { dir, load } = makeStore();
   for (const rel of ['../x.json', 'stages/../../x.json']) assert.throws(() => files.writeWhole(dir, rel, '{}'));
-  for (const id of ['../../x', 'A b', '..']) { const data = load(); data.stages[id] = { goal: 'x' }; assert.throws(() => files.save(dir, data), /lowercase words/); }
+  for (const id of ['../../x', 'A b', '..']) {
+    // nor one that was there and is taken out: its files would be looked for, to be deleted
+    assert.throws(() => files.save(dir, load(), { [`stages/${id}/stage.json`]: 'x' }), /lowercase words/);
+    const data = load(); data.stages[id] = { goal: 'x' }; assert.throws(() => files.save(dir, data), /lowercase words/); }
 });
 
 test('a lock left by a crash goes after a while; a fresh one is waited for', () => {

@@ -11,7 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { cleanup, write } = require('./helpers');
-const { makeStore, refused, at, AREA, DECISION, PLAN, TECHNICAL } = require('./store.helpers');
+const { makeStore, saveNew, refused, at, AREA, DECISION, PLAN, TECHNICAL } = require('./store.helpers');
 const { save, move } = require('../../store/ops');
 const files = require('../../store/files');
 const { problems } = require('../../store/rules');
@@ -67,7 +67,7 @@ test('the plan is in two files, and is one again when it is read', () => {
 
 test('what is read and saved with no change writes nothing, and the decisions stay in the order they were taken', () => {
   const { dir, home, load } = full();
-  save(home, 'decision', { ...DECISION, id: 'fines', question: 'Are there fines?', title: 'Fines' });
+  saveNew(home, { ...DECISION, id: 'fines', question: 'Are there fines?', title: 'Fines' });
   assert.deepEqual(load().decisions.decisions.map((d) => d.id), ['loan-length', 'fines']);
   const data = load();
   const before = files.textsOf(data);
@@ -112,7 +112,7 @@ test('a folder with an old number is read by the id inside it, and gets its name
 test('each stage keeps its decisions as it left them, and the project has the ones of today', () => {
   const { dir, home } = full();
   move(home, { stage: 'site', to: 'open', ok: true });
-  save(home, 'decision', { id: 'loan-length', choice: 'Two weeks', short: 'A loan lasts two weeks.', because: 'readers asked for it', by: 'user' });
+  save(home, 'change', { id: 'loan-length', choice: 'Two weeks', short: 'A loan lasts two weeks.', because: 'readers asked for it', by: 'user' });
   const [today] = json(dir, 'project/behaviour.json').decisions;
   assert.deepEqual([today.choice, today.changes.length], ['Two weeks', 1]);
   const [old] = json(dir, 'stages/01-the-rules/behaviour.json').decisions;
@@ -198,4 +198,11 @@ test('a stage taken out of the plan keeps its files, under removed/', () => {
   assert.ok(fs.existsSync(at(dir, 'stages/removed/prices/analysis.json')));
   assert.equal(load().documents.costs.title, 'Costs');
   assert.ok(!load().plan.stages.some((s) => s.id === 'prices'));
+});
+
+test('an id of plan.json that is no id stops every writing, and is never a place on the disk', () => {
+  const { dir, home } = full();
+  const rel = at(dir, 'plan.json');
+  write(rel, fs.readFileSync(rel, 'utf8').replace('"id": "prices"', '"id": "../../prices"'));
+  assert.match(refused(() => save(home, 'stage', { id: 'demo', goal: 'x' })), /plan\.json cannot be read .*lowercase words/);
 });

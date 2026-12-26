@@ -6,7 +6,7 @@
  */
 import { findRepo } from './repo'
 
-const KINDS = ['stage', 'stages', 'plan', 'decision', 'area', 'element', 'group', 'architecture', 'contract', 'path', 'context', 'document', 'note', 'review']
+const KINDS = ['stage', 'stages', 'plan', 'decision', 'change', 'area', 'element', 'group', 'architecture', 'contract', 'path', 'context', 'document', 'note', 'review']
 const text = (description: string) => ({ type: 'string', description })
 const STAGE = text('stage id; the one in progress when left out')
 
@@ -27,12 +27,13 @@ const TOOLS = [
   {
     name: 'save', isReadOnly: undefined, isConcurrencySafe: undefined,
     description: 'Adds or changes one thing in Blueprint\'s data, or a list of the same kind (all or nothing). Only the fields given change; null takes one away. It checks everything and says what is wrong. Before writing a kind for the first time: read fields <kind>. '
-      + 'A plan: data {stage, text}, the text in the format of blueprint:implementation-planning. A decision whose choice changes: add "because"; the old choice is kept by itself.',
+      + 'A plan: data {stage, text}, the text in the format of blueprint:implementation-planning. A new decision: kind "decision". One that is there and gets another choice: kind "change", {id, choice, because, and the words that change}; what it was before is kept by itself.',
     inputSchema: {
       type: 'object', required: ['kind', 'data'],
       properties: {
         kind: { type: 'string', enum: KINDS }, data: { type: ['object', 'array'], description: 'the fields, or a list of records' },
         ok: { type: 'boolean', description: 'true only when the user has just agreed to change something already finished' },
+        seen: text('for a new decision: the code given with the list of the known ones, once you have read it'),
       },
     },
   },

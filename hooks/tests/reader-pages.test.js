@@ -11,7 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const { makeProject, write, read, cleanup } = require('./helpers');
-const { makeStore, makeOld, AREA, DECISION, PLAN, at } = require('./store.helpers');
+const { makeStore, saveNew, makeOld, AREA, DECISION, PLAN, at } = require('./store.helpers');
 const { save, move, tick } = require('../../store/ops');
 const { buildPage } = require('../../reader/build');
 const { wordsOf } = require('../../reader/words');
@@ -64,12 +64,12 @@ function full(dress) {
   save(home, 'contract', { id: 'books', title: t('The books'), from: 'server', to: 'page', words: t('What the page reads.'), messages: [{ name: t('The list'), when: t('at the start') }] });
   save(home, 'area', { ...AREA, name: t(AREA.name), words: t(AREA.words), elements: ['server'] });
   save(home, 'decision', { ...DECISION, title: t(DECISION.title), short: t(DECISION.short), more: t(DECISION.more), question: t(DECISION.question), choice: t(DECISION.choice), why: t(DECISION.why), rejected: [{ what: t('A month'), why: t('too long') }], important: true, stage: 'rules' });
-  save(home, 'decision', { ...DECISION, id: 'server-kind', type: 'architecture', about: 'server', title: t('Made with Node'), depends_on: ['loan-length'], stage: 'site' });
-  save(home, 'decision', { ...DECISION, id: 'book-shape', type: 'contract', about: 'books', title: t('A title and an author'), hard: true, by: 'user', rejected: [{ what: t('only the title') }] });
+  saveNew(home, { ...DECISION, id: 'server-kind', type: 'architecture', about: 'server', title: t('Made with Node'), depends_on: ['loan-length'], stage: 'site' });
+  saveNew(home, { ...DECISION, id: 'book-shape', type: 'contract', about: 'books', title: t('A title and an author'), hard: true, by: 'user', rejected: [{ what: t('only the title') }] });
   save(home, 'stage', { id: 'rules', topics: [{ name: 'Loans', questions: [{ id: 'how-long', question: t('How long?'), options: [{ name: t('Short'), words: t('a week'), pros: t('books come back'), cons: t('a hurry') }, { name: t('Long') }], recommended: t('Short'), why: t('they come back'), risks: t('some will be late') }] }] });
   save(home, 'plan', { stage: 'site', text: PLAN.replace('The list of books', t('The list of books')).replace('with its title.', t('with its title.')) });
   for (const to of ['open', 'plan', 'build']) move(home, { stage: 'site', to });
-  save(home, 'decision', { id: 'loan-length', choice: t('Four weeks'), because: t('three were few') });
+  save(home, 'change', { id: 'loan-length', choice: t('Four weeks'), because: t('three were few') });
   tick(home, { steps: ['A1.1'] });
   save(home, 'stage', { id: 'site', goal: t('A list'), outcome: t('It opens'), how: t('in one session'), branch: 'feat/site', pull_request: 'https://example.com/pull/1', start: [t('npm start')], tries: [t('open it')], changes: [{ title: t('A list'), text: t('of books') }], checks: [{ what: t('open it'), how: t('on a phone'), outcome: 'failed' }], files: [{ name: t('The page'), at: 'src/page.js', words: t('all of it') }], release: { version: '1.2.0', date: '2026-01-05', at: 'https://example.com/r' }, notes: [{ text: t('slow') }] });
   save(home, 'stage', { id: 'demo', audience: t('the staff'), format: t('live'), plan_b: t('a video'), pieces: [{ name: t('Slides'), words: t('ten'), state: 'doing' }], comments: [{ text: t('nice'), by: t('Ada'), then: 'done', answer: t('thanks') }] });
@@ -109,6 +109,8 @@ test('a decision tells what it is about, what was left out, and how it changed',
   const { draw } = pagesOf(full().dir);
   const html = draw('decision/loan-length');
   for (const piece of ['How long does a loan last?', 'Four weeks', 'Three weeks', 'three were few', 'A month', 'too long', '#/decisions/behaviour/loans', '#/stages/site']) assert.ok(html.includes(piece), piece);
+  // the change gave no other why: it is said once, for today
+  assert.equal(html.split('It is what readers are used to.').length, 2);
   assert.ok(draw('decisions?hard').includes('A title and an author'));
   assert.ok(!shown(draw('decisions?hard').split('<h1>')[1]).includes('Length of a loan'), 'the filter leaves out the others');
 });

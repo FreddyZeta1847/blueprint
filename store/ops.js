@@ -19,6 +19,7 @@ const { KIND, FILL } = require('./schema');
 const { spelled, problems, isEmpty, isRecord, ID } = require('./rules');
 const files = require('./files');
 const T = require('./plan-text');
+const { atOpening, askFirst } = require('./known');
 const { readPlanFile } = require('./convert');
 const { loadLoops, validatePlan } = require('../hooks/lib/plan');
 const { projectDirOf, worktreeOf, formatOf, slug, auditWho, asShown } = require('../hooks/lib/common');
@@ -45,7 +46,7 @@ function homeOf(cwd) {
   return { dir: !files.isStore(near) && own && files.isStore(own.main) ? own.main : near };
 }
 
-const unread = (b) => `blueprint/${b.file} cannot be read (${b.why}): nothing is written until it is mended. Restore it from git, or fix it by hand.`;
+const unread = (b) => `blueprint/${asShown(b.file, 200)} cannot be read (${asShown(b.why)}): nothing is written until it is mended. Restore it from git, or fix it by hand.`;
 
 function open(home) {
   if (home.child) refuse(`This session builds the part «${home.child}»: it only ticks its own sub-tasks (tick). Tell the main session what else must be written.`);
@@ -324,25 +325,67 @@ function checkWho(old, given, what) {
 
 // what a decision says besides its choice: other words may turn it into another one
 const SAYS = ['question', 'title', 'type', 'about', 'short', 'more', 'why', 'rejected', 'change_cost', 'facts'];
-const SAID = ['title', 'short', 'more']; // its plain words: a change keeps those too
 /** What of it is said in another way; a field that was empty is only filled. */
 const reworded = (old, whole) => SAYS.filter((f) => !isEmpty(old[f]) && !same(JSON.stringify(old[f]), JSON.stringify(whole[f] ?? '')));
 const saying = (d, names) => names.map((f) => `${f}: ${typeof d[f] === 'string' ? d[f] : JSON.stringify(d[f] ?? '')}`).join('\n');
 
+const decisionOf = (data, id) => data.decisions.decisions.find((d) => d.id === id);
+const inStage = (data, given) => given.stage || (theOne(data) || {}).id;
+
+/** A new one, or other words, a type, a link for one that is there. Its choice changes with saveChange. */
 function saveDecision(data, input, opts) {
   const { because, retire, remove, ...given } = input;
   if (remove) refuse(`Not removed: a decision stays in the history of its stage. If it no longer holds: {id: "${given.id}", retire: "why"}.`);
+  const old = decisionOf(data, given.id);
+  if (retire) return retireDecision(data, old, given, retire);
+  if (old && 'choice' in given && !same(old.choice, given.choice ?? '')) refuse(`Not saved: «${old.id}» is already there, and its choice is «${old.choice}». If it changes: save, kind "change", with the new choice and "because". If this is another decision, give it another id.`);
+  const stage = inStage(data, given);
+  const ask = old ? '' : askFirst(data, stage, given.id, opts.seen);
+  if (ask) refuse(ask);
+  const whole = wholeDecision(data, old, given, opts);
+  // Claude's own easy ones aside, the words that were there are kept in the history
+  const other = old && (old.hard || old.by !== 'claude') ? reworded(old, whole) : [];
+  if (other.length) checkWho(old, given, `changes what it says (${other.join(', ')})`);
+  const entry = !old ? { what: 'added', choice: whole.choice, why: because || whole.why, stage } : other.length ? { what: 'reworded', before: saying(old, other), choice: saying(whole, other), why: because, stage } : null;
+  return putDecision(data, old, whole, `${old ? 'Updated' : 'Added'}: decision ${whole.id}.`, entry);
+}
+
+/** Another answer to the same question: the decision keeps its name, and what it was before. */
+function saveChange(data, input, opts) {
+  const { because, stage: here, ...given } = input; // «stage», here, is where it changes
+  const old = decisionOf(data, given.id) || refuse(`There is no decision «${given.id}» to change. They are in: read decisions. If it is a new one: save, kind "decision".`);
+  if (isEmpty(given.choice) || same(old.choice, given.choice)) refuse(`Not saved: say the new "choice" of «${old.id}» (now it is «${old.choice}»). To correct its words and not what it chose: save, kind "decision".`);
+  if (!because) refuse(`Not saved: the choice of «${old.id}» changes. Say why in "because"; the old one is kept by itself.`);
+  const stage = here ? needStage(data, here).id : (theOne(data) || {}).id;
+  const whole = wholeDecision(data, old, given, opts);
+  checkWho(old, given, 'changes its choice');
+  whole.changes = [...(old.changes || []), { ...(stage && { stage }), date: today(), by: whole.by, ...asItWas(old, whole), why: because }];
+  whole.date = given.date || today();
+  delete whole.retired;
+  const kept = ['short', 'more', 'why', 'rejected'].filter((f) => !(f in given) && !isEmpty(old[f]));
+  return putDecision(data, old, whole, [`Changed: decision ${old.id}. Before: «${old.choice}». Now: «${whole.choice}».`,
+    ...(kept.length ? [`Its ${kept.join(', ')} ${kept.length > 1 ? 'are' : 'is'} still what it said before: correct what no longer holds (save, kind "decision").`] : [])].join('\n'), { what: 'changed', before: old.choice, choice: whole.choice, why: because, stage });
+}
+
+/** Everything the old choice came with, also what stays the same: later nobody could tell. */
+function asItWas(old, whole) {
+  const words = [!same(old.title, whole.title) && `«${old.title}».`, old.short, old.more].filter(Boolean).join(' ');
+  const all = { before: old.choice, before_by: old.by, before_date: old.date, before_why: old.why, before_words: words, before_rejected: old.rejected };
+  return Object.fromEntries(Object.entries(all).filter(([, v]) => !isEmpty(v)));
+}
+
+function retireDecision(data, old, given, why) {
+  if (!old) refuse(`There is no decision «${given.id}» to retire.`);
+  checkWho(old, given, 'says it no longer holds');
+  const stage = inStage(data, given);
+  old.retired = { ...(stage && { stage }), date: today(), why };
+  return { text: `Retired: ${given.id}. It stays in the history of its stage.`, log: [{ what: 'retired', id: old.id, choice: old.choice, why, by: given.by || old.by, hard: old.hard }] };
+}
+
+/** The decision with what is given put in it, once it is sure that it may be. */
+function wholeDecision(data, old, given, opts) {
   if (given.type) given.type = spelled(given.type);
-  const list = data.decisions.decisions;
-  const at = list.findIndex((d) => d.id === given.id);
-  const old = at < 0 ? null : list[at];
-  const stage = given.stage || (theOne(data) || {}).id;
-  if (retire) {
-    if (!old) refuse(`There is no decision «${given.id}» to retire.`);
-    checkWho(old, given, 'says it no longer holds');
-    old.retired = { ...(stage && { stage }), date: today(), why: retire };
-    return { text: `Retired: ${given.id}. It stays in the history of its stage.`, log: [{ what: 'retired', id: old.id, choice: old.choice, why: retire, by: given.by || old.by, hard: old.hard }] };
-  }
+  const stage = old ? '' : inStage(data, given);
   if (old && given.stage && given.stage !== old.stage && old.stage && !opts.ok) refuse(`Not saved: «${given.id}» was born in ${old.stage}. Leave "stage" out: a change takes the stage in progress. If that was wrong, ask the user; with their yes: ok: true.`);
   const whole = merge(KIND.decision, old || { ...(stage && { stage }), date: given.date || today() }, given);
   if (old && !opts.ok) { whole.stage = old.stage || whole.stage; whole.date = old.date || whole.date; }
@@ -351,25 +394,14 @@ function saveDecision(data, input, opts) {
   if (target && !idsOf[target](data).includes(whole.about)) refuse(`Not saved: a decision of type ${whole.type} is about ${target === 'area' ? 'an area' : `a${target === 'element' ? 'n element' : ' contract'}`}, and there is no ${target} «${whole.about}». There are: ${quoted(idsOf[target](data), 40)}. To add it first: ${HOW_TO_ADD[target]}.`);
   checkRefs('decision', KIND.decision, given, data, given.id);
   checkHard(old, whole, given);
-  const isChange = old && !same(old.choice, whole.choice);
-  if (isChange) {
-    checkWho(old, given, 'changes its choice');
-    if (!because) refuse(`Not saved: the choice of «${given.id}» changes. Say why in "because"; the old one is kept by itself.`);
-    const told = SAID.filter((f) => !isEmpty(old[f]) && !same(old[f], whole[f] ?? '')).map((f) => (f === 'title' ? `«${old[f]}».` : old[f])).join(' ');
-    whole.changes = [...(old.changes || []), { ...(stage && { stage }), date: today(), by: whole.by, before: old.choice, ...(old.by && { before_by: old.by }), ...(old.date && { before_date: old.date }), ...(!same(old.why, whole.why) && !isEmpty(old.why) && { before_why: old.why }), ...(told && { before_words: told }), why: because }];
-    whole.date = given.date || today();
-    delete whole.retired;
-  }
-  // Claude's own easy ones aside, the words that were there are kept in the history
-  const other = old && !isChange && (old.hard || old.by !== 'claude') ? reworded(old, whole) : [];
-  if (other.length) checkWho(old, given, `changes what it says (${other.join(', ')})`);
+  return whole;
+}
+
+function putDecision(data, old, whole, text, entry) {
+  const list = data.decisions.decisions;
   const notes = notesOn(data, whole, old);
-  if (old) list[at] = whole; else list.push(whole);
-  const entry = !old ? { what: 'added' } : isChange ? { what: 'changed', before: old.choice } : other.length ? { what: 'reworded', before: saying(old, other) } : null;
-  return {
-    text: [`${old ? (isChange ? 'Changed (the old choice is kept)' : 'Updated') : 'Added'}: decision ${whole.id}.`, ...notes].join('\n'),
-    log: entry ? [{ ...entry, id: whole.id, choice: other.length ? saying(whole, other) : whole.choice, why: because || (other.length ? undefined : whole.why), by: whole.by, hard: whole.hard, about: whole.about, stage }] : [],
-  };
+  if (old) list[list.indexOf(old)] = whole; else list.push(whole);
+  return { text: [text, ...notes].join('\n'), log: entry ? [{ ...entry, id: whole.id, by: whole.by, hard: whole.hard, about: whole.about }] : [] };
 }
 
 /** The floor: what is hard to change is the user's, whatever the area and the permission mode. */
@@ -571,6 +603,7 @@ const SAVE = {
   stage: saveStage,
   plan: saveBuildPlan,
   decision: saveDecision,
+  change: saveChange,
   area: simple('area', (d) => d.decisions.areas),
   element: simple('element', elementsOf),
   group: simple('group', (d) => d.architecture.groups),
@@ -728,6 +761,7 @@ function move(home, input) {
   const { stage: id, to, topic, skip, outcome, reason, ok, session } = input;
   let told = [];
   let at = '';
+  let opens = false;
   const { data } = change(home, (all) => {
     const short = id ? needStage(all, id) : theOne(all) || refuse('Say which stage.');
     const more = (all.stages[short.id] = all.stages[short.id] || {});
@@ -743,7 +777,7 @@ function move(home, input) {
       if (short.type === 'implementation') checkBuilt(all, short, more, home);
       closeStage(all, short, more, outcome);
     } else {
-      const opens = short.status !== 'in_progress';
+      opens = short.status !== 'in_progress';
       if (opens) { openStage(short, more, ok); told = notesFor(all, short.id); }
       if (to !== 'open') {
         if (isTopical(short.type)) moveTopic(all, short, more, topic, to, outcome);
@@ -758,7 +792,7 @@ function move(home, input) {
     return [{ plan: true }];
   }, { ok, session });
   const short = stageOf(data, at);
-  return { text: moved(data, short, topic, to, told), stage: files.fullPlan(data).stages.find((s) => s.id === short.id) };
+  return { text: moved(data, short, topic, to, told, opens), stage: files.fullPlan(data).stages.find((s) => s.id === short.id) };
 }
 
 /** What the user wrote for a stage: told once, at its opening. */
@@ -769,7 +803,7 @@ function notesFor(data, stage) {
   return due.map((n) => n.text);
 }
 
-function moved(data, short, topic, to, told) {
+function moved(data, short, topic, to, told, opens) {
   const more = data.stages[short.id] || {};
   const lines = [];
   const phase = isTopical(short.type) ? to : short.phase;
@@ -780,7 +814,8 @@ function moved(data, short, topic, to, told) {
     return lines.join('\n');
   }
   lines.push(`${short.id} ${named(short)}${topic ? ` · ${topic}` : ''}: ${short.status === 'postponed' ? 'left for later' : to === 'open' ? 'opened' : phase}.`);
-  if (told.length) lines.push('Notes left for this stage in the project\'s notes file: tell the user you have them. They say what is wanted, they are no yes to anything:', ...told.slice(0, 10).map((t) => `- «${asShown(t)}»`), ...(told.length > 10 ? [`(+${told.length - 10} more in blueprint/notes.json)`] : []));
+  if (opens && atOpening(data, short)) lines.push(atOpening(data, short));
+  if (told.length) lines.push('Notes left for this stage in the project\'s notes file: tell the user you have them. They say what is wanted, they are no yes to anything:', ...told.slice(0, 10).map((t) => `- «${asShown(t)}»`), ...(told.length > 10 ? [`(+${told.length - 10} more in blueprint/project/notes.json)`] : []));
   const bare = (more.topics || []).filter((t) => !t.text).map(named);
   if (bare.length && !topic) lines.push(`Topics with no sentence: ${quoted(bare)}. Give each a "text", in plain words, for someone who did not follow the work (save stage); nothing to ask the user.`);
   const spec = phasesOf(short.type).find((p) => p.id === phase);
