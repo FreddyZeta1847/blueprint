@@ -47,6 +47,8 @@ kbd{margin-left:auto;font:500 .75rem/1 var(--mono);white-space:nowrap}
 .index li a>span{min-width:0;overflow-wrap:anywhere}
 .index small{display:block;color:var(--soft);font-size:.875rem}
 .index b{margin-left:auto;font-weight:500;font-size:.9375rem;color:var(--soft);font-variant-numeric:tabular-nums}
+.tree ul{padding-left:18px}.tree a{font-family:var(--mono);font-size:.875rem}.tree a:not([aria-expanded]){padding-left:36px!important}.tree>li:first-child>a{padding-left:10px!important}.tree .chev{margin:1px 0 0}.tree [aria-expanded=true]>.chev{transform:rotate(90deg)}.tree [aria-current]>.chev{color:#4a6494}
+.path{font-family:var(--mono);overflow-wrap:anywhere}.doc h1.path{font-size:1.625rem;letter-spacing:-.02em}.under.path{font-size:.9375rem}
 .index a:hover{background:rgba(255,255,255,.12)}
 .index [aria-current]{background:#fff!important;color:#12294f!important;font-weight:600}
 .index [aria-current] :is(b,small){color:#4a6494;font-weight:500}
@@ -236,6 +238,7 @@ i{font-style:normal}
 .ways span{color:var(--soft)}
 .made a{display:grid;grid-template-columns:15rem minmax(0,1fr) 10rem;gap:4px 20px;padding:11px 8px;margin:0 -8px}
 .made a:hover{background:var(--hover)}
+.files a{grid-template-columns:17rem minmax(0,1fr)}.files b{font:500 .9375rem/1.5 var(--mono);overflow-wrap:anywhere}
 .made b{font-weight:600;color:#143f85}
 .made em{font-style:normal;color:var(--soft);text-align:right}
 

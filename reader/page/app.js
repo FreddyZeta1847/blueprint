@@ -30,7 +30,7 @@ function frame(p) {
   const side = p.side && p.side.length > 2 ? `<aside class="on-page"><h3>${esc(w('onPage'))}</h3><ul>${p.side.map((x) => `<li><a href="#${esc(x.id)}" data-to="${esc(x.id)}">${esc(x.title)}</a></li>`).join('')}</ul></aside>` : '';
   const paper = `<div class="paper${p.isWide ? ' wide' : ''}${side ? ' with-side' : ''}"><article class="doc">${p.html}</article>${side}</div>`;
   if (!p.index) return `<div class="page">${paper}</div>`;
-  return `<div class="page indexed${p.isIndex ? ' at-index' : ''}"><nav class="index" aria-label="${esc(p.indexTitle || '')}"><h1>${esc(p.indexTitle || '')}</h1>${p.index}</nav><div class="body"><a class="back" href="${p.back}">${ICON.back}${esc(p.indexTitle || w('goBack'))}</a>${paper}</div></div>`;
+  return `<div class="page indexed${p.isIndex ? ' at-index' : ''}"><nav class="index" aria-label="${esc(p.indexTitle || '')}"><h1>${esc(p.indexTitle || '')}</h1>${p.index}</nav><div class="body">${p.back ? `<a class="back" href="${p.back}">${ICON.back}${esc(p.backTitle || p.indexTitle || w('goBack'))}</a>` : ''}${paper}</div></div>`;
 }
 
 function drawMenu(page) {

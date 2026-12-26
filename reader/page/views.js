@@ -3,7 +3,7 @@
  * back { title, index, html, side, back }.
  *   index  the list on the left; on a narrow window it is a page of its own
  *   side   the sections of the page, for «On this page»
- *   back   where the index is, for the button of a narrow window
+ *   back   where the index is, for the button of a narrow window (`backTitle`: when it leads elsewhere)
  */
 
 // ---------------------------------------------------------------- the list on the left
@@ -303,12 +303,57 @@ function documents([id]) {
   return { title: d.title, html, side: parts.filter((p) => p.title).map((p) => ({ ...p, title: MD.plain(p.title) })), index, indexTitle: L('documents'), isIndex: !id, back: url('documents') };
 }
 
+// ---------------------------------------------------------------- the folder of the data
+
+const { tree: TREE, known: KNOWN } = DATA.files;
+const FITS = KNOWN.map((k) => new RegExp(`^${k.path.split('*').map((s) => s.replace(/[.]/g, '\\.')).join('[^/]+')}$`));
+/** What a file or a folder is; one Blueprint does not know has no words. */
+const knownOf = (rel) => KNOWN[FITS.findIndex((r) => r.test(rel))];
+const UNKNOWN = D.converted ? 'oldFile' : 'notOurs';
+const isFolder = (rel) => !rel || rel.endsWith('/');
+const lastName = (rel) => /[^/]*\/?$/.exec(rel)[0];
+const upFrom = (rel) => rel.slice(0, rel.length - /[^/]*\/?$/.exec(rel)[0].length);
+/** What a folder holds, its folders first. */
+function insideOf(rel) {
+  const names = new Set(TREE.filter((f) => f.startsWith(rel) && f !== rel).map((f) => /^[^/]+\/?/.exec(f.slice(rel.length))[0]));
+  return [...names].sort((a, b) => Number(isFolder(b)) - Number(isFolder(a)) || (a < b ? -1 : 1)).map((name) => rel + name);
+}
+const stageAt = (rel) => Object.keys(D.folders || {}).find((id) => rel.startsWith(`stages/${D.folders[id]}/`));
+const pageName = (key) => (PLACES[key] ? w(`kind_${key}`) : { plan: w('planTitle'), tests: w('testsTitle'), review: upper(w('ph_review')), history: w('history') }[key] || L(key));
+const fileUrl = (rel) => url('files', rel);
+
+/** The tree, open along the way to the piece shown; a click on the open one shuts it. */
+function filesTree(here) {
+  const branch = (rel) => insideOf(rel).map((x) => {
+    const isOpened = isFolder(x) && here.startsWith(x);
+    return `<li><a href="${fileUrl(x === here && isFolder(x) ? upFrom(x) : x)}"${x === here ? ' aria-current="page"' : ''}${isFolder(x) ? ` aria-expanded="${isOpened}"` : ''}>${isFolder(x) ? ICON.chev : ''}<span>${esc(lastName(x))}</span></a>${isOpened && insideOf(x).length ? `<ul>${branch(x)}</ul>` : ''}</li>`;
+  }).join('');
+  return `<ul class="tree"><li><a href="${url('files')}"${here ? '' : ' aria-current="page"'}><span>blueprint/</span></a></li>${branch('')}</ul>`;
+}
+
+/** The files of this project's folder: what each one is, who writes it, when it appears. */
+function files([at = '']) {
+  // a narrow window goes up one folder at a time: its lists say what each piece is, the tree does not
+  const up = upFrom(at);
+  const shell = { index: filesTree(at), indexTitle: w('files'), back: at && (up ? fileUrl(up) : url('files')), backTitle: lastName(up) || 'blueprint/' };
+  const inside = isFolder(at) ? insideOf(at) : [];
+  const known = knownOf(at) || {};
+  if (at && !inside.length && !TREE.includes(at)) return { ...lostPage(), ...shell, index: filesTree('') };
+  const id = stageAt(at);
+  const to = known.page && (id || !known.page.includes('{stage}')) && !(id && !by(STAGES, id)) ? url(...known.page.replace('{stage}', id).split('/')) : '';
+  const line = (x) => `<li><a href="${fileUrl(x)}"><b>${esc(lastName(x))}</b><span>${esc((knownOf(x) || {}).what || w(UNKNOWN))}</span></a></li>`;
+  const html = `<h1 class="path">${esc(at ? lastName(at) : 'blueprint/')}</h1><p class="under path">${esc(at ? `blueprint/${at}` : '')}</p><div class="lead">${text(at ? known.what || w(UNKNOWN) : w(D.converted ? 'filesIntroOld' : 'filesIntro'))}</div>
+    ${rows([[w('fileWho'), known.who && esc(known.who)], [w('fileWhen'), known.when && esc(known.when)], ['git', known.local && esc(w('fileLocal'))], [L('stage'), id && stageLink(id)], [w('fileRead'), to && link(to, esc(pageName(known.page.split('/').pop())))]])}
+    ${inside.length ? `<h2>${esc(w('fileInside'))}</h2><ul class="made files">${inside.map(line).join('')}</ul>` : ''}`;
+  return { title: at ? lastName(at) : w('files'), html, ...shell };
+}
+
 const lostPage = () => ({ title: w('lost'), html: `<h1>${esc(w('lost'))}</h1><p class="lead">${esc(w('lostWords'))}</p>` });
 
 /** With contracts the map takes this page over (drawContracts). */
 const contracts = () => ({ title: L('contracts'), html: `<h1>${esc(L('contracts'))}</h1>${empty('noContracts')}` });
 
-const VIEWS = { '': overview, stages, decisions, decision, history, architecture, contracts, paths: contracts, context, documents };
+const VIEWS = { '': overview, stages, decisions, decision, history, architecture, contracts, paths: contracts, context, documents, files };
 /** The entries of the bar at the top, and the pages that light each one. */
-const MENU = [['', 'overview'], ['stages', 'stages'], ['decisions', 'decisions'], ['architecture', 'architecture'], ['contracts', 'contracts'], ['context', 'context'], ['documents', 'documents']];
+const MENU = [['', 'overview'], ['stages', 'stages'], ['decisions', 'decisions'], ['architecture', 'architecture'], ['contracts', 'contracts'], ['context', 'context'], ['documents', 'documents'], ['files', 'files']];
 const UNDER = { decision: 'decisions', history: 'decisions', paths: 'contracts' };

@@ -1,0 +1,405 @@
+{
+ "_comment": "What each file and folder of blueprint/ is, who writes it and when it appears: the «File» page of the reader (reader/build.js) and the guide in skills/docs-management. `*` stands for one name; the first line that fits holds. `page`: where the reader shows it readable. `local`: git leaves it out.",
+ "files": [
+  {
+   "path": "project/",
+   "it": {
+    "what": "Quello che vale per tutto il progetto: il contesto, le decisioni, l’architettura, i contratti, le note e i documenti.",
+    "who": "Claude, con i suoi strumenti.",
+    "when": "Con il contesto, prima ancora del piano."
+   },
+   "en": {
+    "what": "What holds for the whole project: the context, the decisions, the architecture, the contracts, the notes and the documents.",
+    "who": "Claude, with its tools.",
+    "when": "With the context, before there is a plan."
+   }
+  },
+  {
+   "path": "stages/",
+   "page": "stages",
+   "it": {
+    "what": "Una cartella per ogni tappa del piano. Il numero davanti è il suo posto nell’ordine: se l’ordine cambia, cambia anche lui.",
+    "who": "Claude, con i suoi strumenti.",
+    "when": "Quando approvi il piano."
+   },
+   "en": {
+    "what": "One folder for each stage of the plan. The number in front is its place in the order: when the order changes, so does the number.",
+    "who": "Claude, with its tools.",
+    "when": "When you approve the plan."
+   }
+  },
+  {
+   "path": "stages/removed/",
+   "it": {
+    "what": "Le tappe tolte dal piano. Restano qui intere, con le decisioni prese dentro.",
+    "who": "Claude, con i suoi strumenti.",
+    "when": "La prima volta che una tappa esce dal piano."
+   },
+   "en": {
+    "what": "The stages taken out of the plan. They stay here whole, with the decisions taken in them.",
+    "who": "Claude, with its tools.",
+    "when": "The first time a stage leaves the plan."
+   }
+  },
+  {
+   "path": "stages/removed/*/",
+   "it": {
+    "what": "Una tappa tolta dal piano, con tutto quello che aveva.",
+    "who": "Claude, con i suoi strumenti.",
+    "when": "Quando la tappa esce dal piano."
+   },
+   "en": {
+    "what": "A stage taken out of the plan, with all it had.",
+    "who": "Claude, with its tools.",
+    "when": "When the stage leaves the plan."
+   }
+  },
+  {
+   "path": "stages/*/",
+   "it": {
+    "what": "Tutto quello che riguarda questa tappa: la sua scheda sempre, gli altri file solo quando servono al suo tipo.",
+    "who": "Claude, con i suoi strumenti.",
+    "when": "Quando la tappa entra nel piano."
+   },
+   "en": {
+    "what": "All there is about this stage: its record always, the other files only when its type needs them.",
+    "who": "Claude, with its tools.",
+    "when": "When the stage enters the plan."
+   }
+  },
+  {
+   "path": "sessions/",
+   "local": true,
+   "it": {
+    "what": "Lo stato delle sessioni che costruiscono parti diverse nello stesso momento: che cosa fanno, da quanto, se sono ferme.",
+    "who": "Il pannello, da solo, ogni pochi secondi.",
+    "when": "Quando una tappa si costruisce con più sessioni."
+   },
+   "en": {
+    "what": "The state of the sessions that build different parts at the same time: what they do, since when, whether they are stuck.",
+    "who": "The panel, by itself, every few seconds.",
+    "when": "When a stage is built by several sessions."
+   }
+  },
+  {
+   "path": "reader/",
+   "local": true,
+   "it": {
+    "what": "Questa pagina. È fatta da tutti gli altri file: se la cancelli, si rifà.",
+    "who": "Blueprint, da solo, a ogni cambiamento.",
+    "when": "La prima volta che apri il lettore."
+   },
+   "en": {
+    "what": "This page. It is made from all the other files: delete it, and it is made again.",
+    "who": "Blueprint, by itself, at every change.",
+    "when": "The first time you open the reader."
+   }
+  },
+  {
+   "path": "archive/",
+   "it": {
+    "what": "I file di prima, messi da parte interi. Blueprint non li legge più, ma non butta via niente.",
+    "who": "Blueprint, quando un progetto passa al formato nuovo.",
+    "when": "Con quel passaggio."
+   },
+   "en": {
+    "what": "The files of before, put aside whole. Blueprint no longer reads them, but it throws nothing away.",
+    "who": "Blueprint, when a project moves to the new format.",
+    "when": "With that move."
+   }
+  },
+  {
+   "path": "md/",
+   "it": {
+    "what": "Copie da leggere in Markdown, per chi non ha Blueprint. Cambiarle non cambia i dati.",
+    "who": "Il comando /blueprint:to-md.",
+    "when": "Quando lo chiedi."
+   },
+   "en": {
+    "what": "Copies to read in Markdown, for who has no Blueprint. Changing them changes no data.",
+    "who": "The command /blueprint:to-md.",
+    "when": "When you ask for it."
+   }
+  },
+  {
+   "path": ".gitignore",
+   "it": {
+    "what": "Dice a git quali file restano solo su questo computer.",
+    "who": "Blueprint.",
+    "when": "Con il primo salvataggio."
+   },
+   "en": {
+    "what": "Tells git which files stay on this computer only.",
+    "who": "Blueprint.",
+    "when": "With the first save."
+   }
+  },
+  {
+   "path": "plan.json",
+   "it": {
+    "what": "Il piano in breve: le tappe in ordine, ognuna con nome, tipo, stato e fase.",
+    "who": "Claude, con i suoi strumenti, dopo il tuo sì.",
+    "when": "Quando approvi il piano."
+   },
+   "en": {
+    "what": "The plan in short: the stages in order, each with its name, type, state and phase.",
+    "who": "Claude, with its tools, after your yes.",
+    "when": "When you approve the plan."
+   }
+  },
+  {
+   "path": "full-plan.json",
+   "page": "stages",
+   "local": true,
+   "it": {
+    "what": "Tutte le tappe una dopo l’altra, con dentro quello che c’è nelle loro cartelle. È fatto dagli altri file: non si scrive mai a mano.",
+    "who": "Blueprint, da solo, a ogni salvataggio.",
+    "when": "Quando approvi il piano."
+   },
+   "en": {
+    "what": "Every stage one after the other, with what their folders hold. It is made from the other files: never written by hand.",
+    "who": "Blueprint, by itself, at every save.",
+    "when": "When you approve the plan."
+   }
+  },
+  {
+   "path": "project/context.json",
+   "page": "context",
+   "it": {
+    "what": "Il contesto: obiettivo, per chi è, chi approva, vincoli, quanto è grande il lavoro.",
+    "who": "Claude, dopo aver parlato con te.",
+    "when": "Per primo: senza il contesto confermato non c’è un piano."
+   },
+   "en": {
+    "what": "The context: the goal, who it is for, who approves, the limits, how big the work is.",
+    "who": "Claude, after talking with you.",
+    "when": "First of all: with no confirmed context there is no plan."
+   }
+  },
+  {
+   "path": "project/behaviour.json",
+   "page": "decisions/behaviour",
+   "it": {
+    "what": "Le decisioni di funzionamento, cioè come si comporta il progetto per chi lo usa, e gli argomenti che le raccolgono. Ognuna è scritta una volta sola, con tutti i cambi che ha avuto.",
+    "who": "Claude, con i suoi strumenti.",
+    "when": "Con la prima decisione."
+   },
+   "en": {
+    "what": "The decisions about behaviour, how the project acts for who uses it, and the areas that hold them. Each one is written once, with every change it had.",
+    "who": "Claude, with its tools.",
+    "when": "With the first decision."
+   }
+  },
+  {
+   "path": "project/architecture.json",
+   "page": "architecture",
+   "it": {
+    "what": "Di che cosa è fatto il progetto: gli elementi, i loro gruppi e le decisioni che li riguardano.",
+    "who": "Claude, con i suoi strumenti.",
+    "when": "Con il primo elemento o la prima decisione di architettura."
+   },
+   "en": {
+    "what": "What the project is made of: the elements, their groups and the decisions about them.",
+    "who": "Claude, with its tools.",
+    "when": "With the first element, or the first decision about the architecture."
+   }
+  },
+  {
+   "path": "project/contracts.json",
+   "page": "contracts",
+   "it": {
+    "what": "Che cosa si dicono gli elementi tra loro: i contratti, i percorsi e le decisioni che li riguardano.",
+    "who": "Claude, con i suoi strumenti.",
+    "when": "Con il primo contratto."
+   },
+   "en": {
+    "what": "What the elements say to each other: the contracts, the paths and the decisions about them.",
+    "who": "Claude, with its tools.",
+    "when": "With the first contract."
+   }
+  },
+  {
+   "path": "project/notes.json",
+   "it": {
+    "what": "Le note che lasci alle tappe. Claude le legge quando apre la tappa.",
+    "who": "Tu, dal pannello.",
+    "when": "Con la tua prima nota."
+   },
+   "en": {
+    "what": "The notes you leave for the stages. Claude reads them when it opens the stage.",
+    "who": "You, from the panel.",
+    "when": "With your first note."
+   }
+  },
+  {
+   "path": "project/analysis.json",
+   "page": "documents",
+   "it": {
+    "what": "I documenti che riguardano tutto il progetto: ricerche, confronti, misure.",
+    "who": "Claude, con i suoi strumenti.",
+    "when": "Con il primo documento che non è di una tappa sola."
+   },
+   "en": {
+    "what": "The documents about the whole project: research, comparisons, measures.",
+    "who": "Claude, with its tools.",
+    "when": "With the first document that is not of one stage only."
+   }
+  },
+  {
+   "path": "project/decisions-history.jsonl",
+   "page": "history",
+   "it": {
+    "what": "Il registro delle scelte: una riga ogni volta che una decisione è aggiunta, cambiata o tolta. Si aggiunge soltanto.",
+    "who": "Blueprint, da solo, a ogni decisione.",
+    "when": "Con la prima decisione."
+   },
+   "en": {
+    "what": "The register of the choices: one line each time a decision is added, changed or taken away. It only grows.",
+    "who": "Blueprint, by itself, at every decision.",
+    "when": "With the first decision."
+   }
+  },
+  {
+   "path": "stages/*/stage.json",
+   "it": {
+    "what": "La scheda della tappa: obiettivo, argomenti, fasi, com’è finita. I campi cambiano con il tipo: una consegna ha il pubblico, un’attività breve il risultato.",
+    "who": "Claude, con i suoi strumenti.",
+    "when": "Quando la tappa entra nel piano: è l’unico file che c’è sempre."
+   },
+   "en": {
+    "what": "The record of the stage: its goal, topics, phases, how it ended. The fields change with its type: a delivery has an audience, a quick task a result.",
+    "who": "Claude, with its tools.",
+    "when": "When the stage enters the plan: it is the only file that is always there."
+   }
+  },
+  {
+   "path": "stages/*/behaviour.json",
+   "page": "stages/{stage}/decisions",
+   "it": {
+    "what": "Le decisioni di funzionamento prese o cambiate in questa tappa, com’erano quando la tappa le ha lasciate. È una copia: la versione di oggi sta in project/behaviour.json.",
+    "who": "Blueprint, da solo, a ogni salvataggio.",
+    "when": "Quando la tappa prende o cambia una decisione di funzionamento."
+   },
+   "en": {
+    "what": "The decisions about behaviour taken or changed in this stage, as the stage left them. It is a copy: today’s version is in project/behaviour.json.",
+    "who": "Blueprint, by itself, at every save.",
+    "when": "When the stage takes or changes a decision about behaviour."
+   }
+  },
+  {
+   "path": "stages/*/architecture.json",
+   "page": "stages/{stage}/decisions",
+   "it": {
+    "what": "Le decisioni di architettura prese o cambiate in questa tappa, com’erano quando la tappa le ha lasciate. È una copia: la versione di oggi sta in project/architecture.json.",
+    "who": "Blueprint, da solo, a ogni salvataggio.",
+    "when": "Quando la tappa prende o cambia una decisione di architettura."
+   },
+   "en": {
+    "what": "The decisions about the architecture taken or changed in this stage, as the stage left them. It is a copy: today’s version is in project/architecture.json.",
+    "who": "Blueprint, by itself, at every save.",
+    "when": "When the stage takes or changes a decision about the architecture."
+   }
+  },
+  {
+   "path": "stages/*/contracts.json",
+   "page": "stages/{stage}/decisions",
+   "it": {
+    "what": "Le decisioni sui contratti prese o cambiate in questa tappa, com’erano quando la tappa le ha lasciate. È una copia: la versione di oggi sta in project/contracts.json.",
+    "who": "Blueprint, da solo, a ogni salvataggio.",
+    "when": "Quando la tappa prende o cambia una decisione su un contratto."
+   },
+   "en": {
+    "what": "The decisions about contracts taken or changed in this stage, as the stage left them. It is a copy: today’s version is in project/contracts.json.",
+    "who": "Blueprint, by itself, at every save.",
+    "when": "When the stage takes or changes a decision about a contract."
+   }
+  },
+  {
+   "path": "stages/*/plan.json",
+   "page": "stages/{stage}/plan",
+   "it": {
+    "what": "Il piano di costruzione da leggere: le lettere (A, B, C…), i loro compiti e i passi, con quelli già fatti e i test di ogni lettera.",
+    "who": "Claude, con i suoi strumenti, dopo il tuo sì.",
+    "when": "Nella fase «piano» di un’implementazione."
+   },
+   "en": {
+    "what": "The build plan to read: the letters (A, B, C…), their tasks and steps, the ones already done and the tests of each letter.",
+    "who": "Claude, with its tools, after your yes.",
+    "when": "In the “plan” phase of an implementation."
+   }
+  },
+  {
+   "path": "stages/*/technical-plan.json",
+   "page": "stages/{stage}/plan",
+   "it": {
+    "what": "La metà tecnica dello stesso piano: file da toccare, interfacce, comandi. Le lettere e i compiti hanno gli stessi nomi.",
+    "who": "Claude, con i suoi strumenti, dopo il tuo sì.",
+    "when": "Insieme al piano di costruzione."
+   },
+   "en": {
+    "what": "The technical half of the same plan: files to touch, interfaces, commands. The letters and tasks have the same names.",
+    "who": "Claude, with its tools, after your yes.",
+    "when": "With the build plan."
+   }
+  },
+  {
+   "path": "stages/*/tests.json",
+   "page": "stages/{stage}/tests",
+   "local": true,
+   "it": {
+    "what": "Quanti test passano, lettera per lettera: l’ultimo risultato di ognuna.",
+    "who": "Il pannello, quando Claude lancia i test. Se non riesce a leggerli, Claude.",
+    "when": "Con i primi test della tappa."
+   },
+   "en": {
+    "what": "How many tests pass, letter by letter: the last result of each.",
+    "who": "The panel, when Claude runs the tests. Claude, when they cannot be read.",
+    "when": "With the first tests of the stage."
+   }
+  },
+  {
+   "path": "stages/*/tests--*.json",
+   "page": "stages/{stage}/tests",
+   "local": true,
+   "it": {
+    "what": "I test lanciati da una delle sessioni che costruiscono una parte: ognuna ha il suo file, così non si coprono a vicenda.",
+    "who": "Il pannello di quella sessione.",
+    "when": "Quando una tappa si costruisce con più sessioni."
+   },
+   "en": {
+    "what": "The tests run by one of the sessions that build a part: each has its own file, so they never overwrite each other.",
+    "who": "The panel of that session.",
+    "when": "When a stage is built by several sessions."
+   }
+  },
+  {
+   "path": "stages/*/review.json",
+   "page": "stages/{stage}/review",
+   "local": true,
+   "it": {
+    "what": "I problemi trovati dalla revisione, giro per giro, ognuno con la sua lettera e se è stato corretto.",
+    "who": "Claude, con i suoi strumenti; il pannello, quando premi «Correggi».",
+    "when": "Nella fase «revisione»."
+   },
+   "en": {
+    "what": "The problems found by the review, round by round, each with its letter and whether it was fixed.",
+    "who": "Claude, with its tools; the panel, when you press “Fix”.",
+    "when": "In the “review” phase."
+   }
+  },
+  {
+   "path": "stages/*/analysis.json",
+   "page": "documents",
+   "it": {
+    "what": "I documenti nati in questa tappa: ricerche, confronti, misure.",
+    "who": "Claude, con i suoi strumenti.",
+    "when": "Con il primo documento della tappa."
+   },
+   "en": {
+    "what": "The documents born in this stage: research, comparisons, measures.",
+    "who": "Claude, with its tools.",
+    "when": "With the first document of the stage."
+   }
+  }
+ ]
+}

@@ -58,6 +58,14 @@ function childPlans(root) {
   return entriesOf(root).filter((e) => e.isDirectory()).flatMap(below);
 }
 
+/** What the «File» page shows of the folder: the files of its data, and the folders the page is not made from by name only. */
+function treeOf(dir) {
+  const top = entriesOf(dir);
+  const aside = top.filter((e) => e.isDirectory() && LEFT_OUT.has(e.name)).map((e) => `${e.name}/`);
+  // the page's own folder is always told: on the first time it is about to be made
+  return [...new Set([...dataFiles(dir), ...(top.some((e) => e.isFile() && e.name === '.gitignore') ? ['.gitignore'] : []), 'reader/', ...aside])].sort();
+}
+
 /** The files the page is made from, nearest to the top first. */
 function dataFiles(dir) {
   const found = [];
@@ -72,4 +80,4 @@ function dataFiles(dir) {
   return found;
 }
 
-module.exports = { findProject, nearestProject, langOf, dataFiles, childPlans, SIGNS };
+module.exports = { findProject, nearestProject, langOf, dataFiles, treeOf, childPlans, SIGNS };

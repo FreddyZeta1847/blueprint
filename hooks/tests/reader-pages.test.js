@@ -9,34 +9,14 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const vm = require('vm');
 const { makeProject, write, read, cleanup } = require('./helpers');
 const { makeStore, saveNew, makeOld, AREA, DECISION, PLAN, at } = require('./store.helpers');
+const { pagesOf, source, PAGE } = require('./reader.helpers');
 const { save, move, tick } = require('../../store/ops');
-const { buildPage } = require('../../reader/build');
 const { wordsOf } = require('../../reader/words');
 const labels = require('../../store/labels');
 
 test.after(cleanup);
-
-const PAGE = path.join(__dirname, '..', '..', 'reader', 'page');
-const source = (...names) => names.map((n) => read(path.join(PAGE, n))).join('\n');
-
-/** The pages of a project: draw('stages/site') → the HTML of the page, its list on the left included. */
-function pagesOf(dir, lang = 'en') {
-  const data = /<script id="data" type="application\/json">([\s\S]*?)<\/script>/.exec(read(buildPage(dir, { lang }).file))[1];
-  const box = { self: {}, document: { getElementById: () => ({ textContent: data }) } };
-  vm.createContext(box);
-  vm.runInContext(source('inline.js', 'markdown.js', 'search.js'), box);
-  const { VIEWS, MENU } = vm.runInContext(`(() => {${source('core.js', 'pieces.js', 'views.js')}\nreturn { VIEWS, MENU }; })()`, box);
-  const views = (address) => {
-    const [where, asked = ''] = address.split('?');
-    const [page, ...parts] = where.split('/').map(decodeURIComponent);
-    return Object.hasOwn(VIEWS, page) ? VIEWS[page](parts, asked) : null;
-  };
-  const draw = (address) => { const p = views(address); return p && `${p.index || ''}${p.html}`; };
-  return { draw, menu: MENU.map(([to]) => to), data: JSON.parse(data) };
-}
 
 /** Follows every link from every page of the bar; the map (contracts, paths) is drawn in a browser only. */
 function walk({ draw, menu }) {

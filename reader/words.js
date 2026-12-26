@@ -60,6 +60,9 @@ const IT = {
   noPlan: 'Questo progetto non ha ancora un piano. Appare qui appena lo approvi in chat.', noElements: 'L’architettura non è ancora scritta. Appare qui appena si decide con che cosa è fatto il progetto.', noContracts: 'Nessun contratto ancora. Appaiono qui appena si decide che cosa si dicono due elementi.',
   noContext: 'Il contesto non è ancora scritto. È la prima cosa che Claude raccoglie con te.', noDocuments: 'Nessun documento. Qui stanno i testi che non sono tappe né decisioni.', lost: 'Questa pagina non c’è', lostWords: 'Forse il suo nome è cambiato. Cercala, o torna alla panoramica.',
 
+  files: 'File', filesIntro: 'Tutto quello che Blueprint sa di questo progetto sta in questa cartella, accanto al codice. Scegli un file per sapere che cos’è.', filesIntroOld: 'Questo progetto tiene ancora i dati nei file di prima della versione 4. Per passare a quelli nuovi c’è il comando `/blueprint:convert`: i file di prima restano in archivio.',
+  fileWho: 'Chi lo scrive', fileWhen: 'Quando compare', fileLocal: 'Resta fuori: sta solo su questo computer.', fileRead: 'Da leggere qui', fileInside: 'Che cosa contiene', notOurs: 'Non è un file che Blueprint conosce.', oldFile: 'Un file di prima della versione 4.',
+
   help: 'Uso: blueprint-reader [cartella] [--at=<pagina>] [--no-open]\n\nCrea la pagina che mostra i dati di un progetto Blueprint e la apre nel browser.\nSenza cartella parte da quella in cui sei e risale fino al progetto.\n\n  --at=…      apre a una pagina, per esempio stages/<tappa> o decision/<nome>\n  --no-open   crea la pagina senza aprirla\n  --help      questo aiuto',
   noProject: 'Nessun progetto Blueprint in {dir}: manca una cartella blueprint/ con il piano, il contesto o le decisioni.',
   noFolder: 'La cartella {dir} non esiste.', badOption: 'Opzione sconosciuta: {option}. Prova blueprint-reader --help.',
@@ -114,6 +117,9 @@ const EN = {
   hit_stage: 'Stage', hit_letter: 'Plan', hit_task: 'Plan', hit_decision: 'Decision', hit_area: 'Behaviour', hit_element: 'Element', hit_contract: 'Contract', hit_path: 'Path', hit_context: 'Context', hit_document: 'Document',
   noPlan: 'This project has no plan yet. It appears here as soon as you approve it in the chat.', noElements: 'The architecture is not written yet. It appears here as soon as you decide what the project is made with.', noContracts: 'No contract yet. They appear here as soon as you decide what two elements say to each other.',
   noContext: 'The context is not written yet. It is the first thing Claude gathers with you.', noDocuments: 'No document. Here go the texts that are neither stages nor decisions.', lost: 'This page is not here', lostWords: 'Its name may have changed. Search for it, or go back to the overview.',
+
+  files: 'Files', filesIntro: 'All Blueprint knows about this project is in this folder, next to the code. Choose a file to see what it is.', filesIntroOld: 'This project still keeps its data in the files of before version 4. The command `/blueprint:convert` moves it to the new ones: the files of before stay in the archive.',
+  fileWho: 'Who writes it', fileWhen: 'When it appears', fileLocal: 'Left out: it is on this computer only.', fileRead: 'Readable here', fileInside: 'What it holds', notOurs: 'Not a file Blueprint knows.', oldFile: 'A file of before version 4.',
 
   help: 'Usage: blueprint-reader [folder] [--at=<page>] [--no-open]\n\nMakes the page that shows a Blueprint project\'s data and opens it in the browser.\nWithout a folder it starts where you are and climbs up to the project.\n\n  --at=…      open at a page, for example stages/<stage> or decision/<name>\n  --no-open   make the page without opening it\n  --help      this help',
   noProject: 'No Blueprint project in {dir}: there is no blueprint/ folder with a plan, a context or decisions.',

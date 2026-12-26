@@ -24,10 +24,12 @@ const { readLog, sound } = require('../store/files');
 const { withChildTicks } = require('../store/ops');
 const { missing } = require('../store/missing');
 const labels = require('../store/labels');
-const { langOf } = require('./project');
+const { langOf, treeOf } = require('./project');
 const { MARK, foreign, saveMade, saveAsked, sourceMark, pageDir, isLinked, oddPlace, dropLinks, dropOldPage, writeWhole } = require('./state');
 const { esc } = require('./page/inline');
 const { wordsOf } = require('./words');
+
+const { files: FILES } = require('../data/files.json');
 
 const PAGE_DIR = path.join(__dirname, 'page');
 const FONTS = [
@@ -69,12 +71,15 @@ function phasesOfTypes() {
   return Object.fromEntries(Object.entries((loops && loops.types) || {}).map(([type, t]) => [type, t.phases.filter((p) => p.id !== 'clarify').map(({ id, user, optional }) => ({ id, user, optional }))]));
 }
 
+/** The folder as it is, and what each piece of it is, in one language. */
+const filesOf = (dir, lang) => ({ tree: treeOf(dir), known: FILES.map(({ path: at, page, local, [lang]: words }) => ({ path: at, page, local, ...words })) });
+
 function dataOf(projectDir, lang) {
   const { dir, projectDir: _, history, ...data } = withChildTicks(projectDir, sound(loadAny(projectDir)));
   return {
     lang, words: wordsOf(lang), labels: lang === 'it' ? labels.IT : labels.EN, loops: phasesOfTypes(),
     project: String((data.plan && data.plan.project) || (data.context && data.context.project) || path.basename(projectDir)),
-    data, missing: missing(data), history: history || readLog(projectDir),
+    data, missing: missing(data), history: history || readLog(projectDir), files: filesOf(path.join(projectDir, 'blueprint'), lang),
   };
 }
 
