@@ -1,0 +1,155 @@
+/*
+ * Tests of the move from Markdown to JSON (store/convert.js, the `convert` command), of the proof
+ * that nothing is lost (store/proof.js), of what Claude reads (store/read.js) and of the readable
+ * copies (store/to-md.js).
+ *
+ * Run: node --test hooks/tests/store-convert.test.js
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const { cleanup, write } = require('./helpers');
+const { makeStore, makeOld, refused, at, AREA, DECISION, PLAN } = require('./store.helpers');
+const { convert } = require('../../store/convert');
+const { lost } = require('../../store/proof');
+const { missing } = require('../../store/missing');
+const { read } = require('../../store/read');
+const { save, move, homeOf } = require('../../store/ops');
+const { toMarkdown } = require('../../store/to-md');
+const { FILES } = require('../../store/schema');
+const { problems } = require('../../store/rules');
+const files = require('../../store/files');
+
+test.after(cleanup);
+
+const CLI = path.join(__dirname, '..', '..', 'store', 'cli.js');
+const cli = (cwd, args, input = '') => spawnSync(process.execPath, [CLI, ...args], { cwd, input, encoding: 'utf8' });
+
+// ---------------------------------------------------------------- converting
+
+test('a decision in Markdown keeps every field', () => {
+  const data = convert(makeOld().dir);
+  const d = data.decisions.decisions.find((x) => x.id === 'loan-length');
+  assert.equal(d.title, 'Length of a loan');
+  assert.equal(d.short, 'A loan lasts three weeks.');
+  assert.equal(d.hard, true);
+  assert.equal(d.by, 'user');
+  assert.equal(d.date, '2026-01-03');
+  assert.equal(d.stage, 'rules');
+  assert.deepEqual(d.rejected, [{ what: 'two weeks', why: 'too short for a long book' }, { what: 'a month', why: 'books come back late' }]);
+  assert.equal(d.changes[0].before, 'two weeks');
+  assert.equal(d.changes[0].stage, 'site');
+  assert.deepEqual(d.notes, [{ title: 'Accepted risk', text: 'some books come back late.' }]);
+});
+
+test('the plans, the card, the stages and every other document come along', () => {
+  const data = convert(makeOld().dir);
+  assert.equal(data.context.confirmed, '2026-01-02');
+  assert.deepEqual(data.context.answers.map((a) => a.source), ['user', 'not_needed']);
+  assert.deepEqual(data.plan.stages.map((s) => s.id), ['rules', 'site']);
+  assert.equal(data.stages.site.how, 'one session');
+  const steps = data.plans.site.letters[0].tasks[0].steps;
+  assert.deepEqual(steps.map((s) => Boolean(s.done)), [true, false]);
+  assert.equal(data.documents.costs.title, 'What it costs');
+  assert.equal(data.contracts.contracts[0].id, 'books-api');
+  for (const [rel, value] of [['decisions.json', data.decisions], ['contracts.json', data.contracts], ['context.json', data.context], ['plan.json', data.plan]]) assert.deepEqual(problems(FILES[rel], value), [], rel);
+});
+
+test('the proof finds a line that went missing, and only that', () => {
+  const { dir } = makeOld();
+  const data = convert(dir);
+  assert.deepEqual(lost(dir, data), []);
+  delete data.documents.costs;
+  assert.deepEqual(lost(dir, data).map((l) => l.text), ['# What it costs', 'Ten euro a month.']);
+});
+
+test('the command converts, keeps the old files, and refuses a second time', () => {
+  const { dir } = makeOld();
+  const done = cli(dir, ['convert']);
+  assert.equal(done.status, 0, done.stderr);
+  assert.match(done.stdout, /2 stages, 1 plans, 2 decisions/);
+  assert.match(done.stdout, /Every line of the old files was found/);
+  assert.ok(files.isStore(dir));
+  assert.ok(fs.existsSync(at(dir, 'archive/before-json/decisions/sections/LOANS/LOANS.md')));
+  assert.ok(fs.existsSync(at(dir, 'archive/before-json/plan.json')));
+  assert.equal(fs.existsSync(at(dir, 'context.md')), false);
+  assert.match(cli(dir, ['convert']).stderr, /already keeps its data in JSON/);
+});
+
+test('a project still in Markdown is read by nobody by mistake: the tools say what to do', () => {
+  const { dir } = makeOld();
+  assert.match(refused(() => save(homeOf(dir), 'area', AREA)), /still keeps its data in Markdown/);
+});
+
+// ---------------------------------------------------------------- reading
+
+const full = () => {
+  const s = makeStore();
+  save(s.home, 'area', AREA);
+  save(s.home, 'decision', { ...DECISION, stage: 'rules', topic: 'Loans' });
+  save(s.home, 'plan', { stage: 'site', text: PLAN });
+  move(s.home, { stage: 'rules', to: 'open' });
+  return s;
+};
+
+test('read: where we are, a stage, a decision, a piece of the plan', () => {
+  const { home } = full();
+  assert.match(read(home), /Now: rules · «The rules» · discussion · topic 1 of 2 «Loans»/);
+  assert.match(read(home, { what: 'stage', id: 'rules' }), /1\. Loans — to do/);
+  assert.match(read(home, { what: 'decision', id: 'loan-length' }), /choice: Three weeks/);
+  assert.match(read(home, { what: 'plan', id: 'site', part: 'A' }), /A1\.1 The list/);
+  assert.doesNotMatch(read(home, { what: 'plan', id: 'site', part: 'A' }), /B1\.1/);
+  assert.match(read(home, { what: 'plan', id: 'site', part: 'open' }), /^A1\.1 The list\nA1\.2 The search\nB1\.1 The table$/);
+  assert.match(read(home, { what: 'decisions', stage: 'rules' }), /^loan-length · behaviour\/loans — Length of a loan: A loan lasts three weeks\.$/);
+  assert.match(read(home, { what: 'search', id: 'three weeks' }), /decision loan-length/);
+  assert.match(read(home, { what: 'fields', id: 'decision' }), /title \(line; needed; at most 40 characters\)/);
+  assert.match(refused(() => read(home, { what: 'decision', id: 'loan' })), /Near it: loan-length/);
+  assert.match(refused(() => read(home, { what: 'pippo' })), /You can read: now, stages/);
+});
+
+test('missing: a behaviour nobody makes, a contract with holes, a path with no end, a lost id', () => {
+  const { home, load } = full();
+  save(home, 'group', { id: 'app', name: 'The app' });
+  save(home, 'element', [{ id: 'page', name: 'Page', group: 'app', kind: 'ours', words: 'Shows.' }, { id: 'server', name: 'Server', group: 'app', kind: 'ours', words: 'Keeps.', to_choose: true }]);
+  save(home, 'contract', { id: 'books', title: 'Books', from: 'server', to: 'page', messages: [{ name: 'list', when: 'at the start' }] });
+  save(home, 'path', { id: 'open', name: 'Opens', steps: [{ kind: 'message', contract: 'books', message: 'list' }] });
+  const data = load();
+  data.decisions.decisions[0].depends_on = ['gone'];
+  assert.deepEqual(missing(data).map((m) => m.kind).sort(), ['choose', 'contract', 'lost', 'nobody', 'path']);
+});
+
+test('readable copies: every stage, decision and plan, and «do not edit» on top', () => {
+  const { load } = full();
+  const copies = toMarkdown(load(), 'en');
+  assert.deepEqual(Object.keys(copies).sort(), ['context.md', 'decisions.md', 'plan.md', 'plans/site.md', 'stages/demo.md', 'stages/prices.md', 'stages/rules.md', 'stages/site.md']);
+  for (const text of Object.values(copies)) assert.match(text, /^<!-- A copy to read/);
+  assert.match(copies['decisions.md'], /#### Length of a loan\n[^]*\*\*Choice:\*\* Three weeks/);
+});
+
+// ---------------------------------------------------------------- the command line
+
+test('the command line: save, read, move, tick; a refusal exits with 1 and says why', () => {
+  const { dir } = makeStore();
+  assert.match(cli(dir, ['save', 'area'], JSON.stringify(AREA)).stdout, /Added: area loans/);
+  assert.match(cli(dir, ['save', 'plan', 'site'], PLAN).stdout, /2 letters, 2 tasks, 3 sub-tasks/);
+  assert.match(cli(dir, ['move', 'open', '--stage', 'site']).stdout, /opened/);
+  assert.match(cli(dir, ['tick', 'A1.1', '--stage', 'site']).stdout, /1 of 3 done/);
+  assert.match(cli(dir, ['read', 'plan', 'site', '--part', 'open']).stdout, /^A1\.2/);
+  const no = cli(dir, ['save', 'decision'], '{ not json');
+  assert.equal(no.status, 1);
+  assert.match(no.stderr, /not valid JSON/);
+  assert.match(cli(dir, []).stdout, /Blueprint's data from the command line/);
+});
+
+test('the mod\'s way in answers JSON, for a refusal too', () => {
+  const { dir } = makeStore();
+  const call = (tool, input) => JSON.parse(cli(dir, ['call'], JSON.stringify({ tool, input, cwd: dir, session: 's1' })).stdout);
+  assert.equal(call('save', { kind: 'area', data: AREA }).ok, true);
+  assert.equal(call('save', { kind: 'area', data: JSON.stringify({ ...AREA, words: 'x' }) }).ok, true);
+  assert.deepEqual(Object.keys(call('save', { kind: 'area', data: { id: 'x' } })), ['ok', 'text']);
+  call('save', { kind: 'decision', data: DECISION });
+  assert.equal(files.readLog(dir)[0].session, 's1');
+  assert.match(call('read', {}).text, /0 of 4 stages done, 1 decisions/);
+});

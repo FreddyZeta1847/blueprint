@@ -1,0 +1,281 @@
+/*
+ * Tests of store/ops.js: what Claude can save, move and tick, and what is refused with which words.
+ *
+ * Run: node --test hooks/tests/store-ops.test.js
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const { cleanup, write } = require('./helpers');
+const { makeStore, refused, at, AREA, DECISION, PLAN, TECHNICAL } = require('./store.helpers');
+const { save, move, tick, homeOf } = require('../../store/ops');
+const files = require('../../store/files');
+
+test.after(cleanup);
+
+const withDecision = () => { const s = makeStore(); save(s.home, 'area', AREA); save(s.home, 'decision', DECISION); return s; };
+
+// ---------------------------------------------------------------- fields
+
+test('an unknown field is refused, with the list of the right ones, and nothing is written', () => {
+  const { home, load } = makeStore();
+  const said = refused(() => save(home, 'area', { ...AREA, colour: 'red' }));
+  assert.match(said, /no field called "colour"; the fields are id, name, words, elements, notes/);
+  assert.equal(load().decisions.areas.length, 0);
+});
+
+test('a missing field is told with what goes in it', () => {
+  const { home } = makeStore();
+  save(home, 'area', AREA);
+  const { title, more, ...rest } = DECISION;
+  const said = refused(() => save(home, 'decision', rest));
+  assert.match(said, /"title" is missing: what it is about/);
+  assert.match(said, /"more" is missing/);
+});
+
+test('a list of records is all or nothing', () => {
+  const { home, load } = makeStore();
+  refused(() => save(home, 'area', [AREA, { id: 'fines' }]));
+  assert.equal(load().decisions.areas.length, 0);
+});
+
+test('a change gives only some fields; null takes one away; keyed lists merge by key', () => {
+  const { home, load } = makeStore();
+  save(home, 'context', { answers: [{ id: 'timing', source: 'open', text: 'when?' }] });
+  assert.deepEqual(load().context.answers.map((a) => a.id), ['goal', 'timing']);
+  save(home, 'context', { pace: null, answers: [{ id: 'timing', source: 'user', text: 'June' }] });
+  assert.equal(load().context.pace, undefined);
+  assert.equal(load().context.answers[1].text, 'June');
+  save(home, 'context', { answers: [{ id: 'timing', remove: true }] });
+  assert.equal(load().context.answers.length, 1);
+});
+
+test('the card is confirmed only when nothing is open', () => {
+  const { home, load } = makeStore();
+  save(home, 'context', { answers: [{ id: 'timing', source: 'open', text: 'when?' }] });
+  assert.match(refused(() => save(home, 'context', { confirmed: '2026-01-02' })), /still open: timing/);
+  save(home, 'context', { confirmed: '2026-01-02', answers: [{ id: 'timing', source: 'not_needed', text: 'no date' }] });
+  assert.equal(load().context.confirmed, '2026-01-02');
+});
+
+// ---------------------------------------------------------------- decisions
+
+test('a decision takes the date, and the stage in progress, by itself', () => {
+  const { home, load } = makeStore();
+  save(home, 'area', AREA);
+  move(home, { stage: 'rules', to: 'open' });
+  save(home, 'decision', DECISION);
+  const [d] = load().decisions.decisions;
+  assert.equal(d.stage, 'rules');
+  assert.match(d.date, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(files.readLog(home.dir)[0].what, 'added');
+});
+
+test('what a decision is about must exist, and be of its type', () => {
+  const { home } = makeStore();
+  assert.match(refused(() => save(home, 'decision', DECISION)), /there is no area, element or contract «loans»/);
+  save(home, 'area', AREA);
+  assert.match(refused(() => save(home, 'decision', { ...DECISION, type: 'architecture' })), /there is no element «loans»/);
+});
+
+test('a hard decision is never Claude\'s: refused, and the refusal is kept', () => {
+  const { home, load } = makeStore();
+  save(home, 'area', AREA);
+  assert.match(refused(() => save(home, 'decision', { ...DECISION, hard: true })), /hard to change and decided by Claude/);
+  assert.equal(load().decisions.decisions.length, 0);
+  assert.equal(files.readLog(home.dir)[0].what, 'refused');
+  assert.match(refused(() => save(home, 'decision', { ...DECISION, hard: true, by: 'user' })), /"rejected" must hold the options it beat/);
+  save(home, 'decision', { ...DECISION, hard: true, by: 'user', rejected: [{ what: 'two weeks', why: 'short' }] });
+  assert.match(refused(() => save(home, 'decision', { id: DECISION.id, by: 'claude', hard: false, change_cost: 'none' })), /only the user changes it/);
+});
+
+test('a choice that changes keeps the old one, with its stage, its date and why', () => {
+  const { home, load } = withDecision();
+  move(home, { stage: 'rules', to: 'open' });
+  assert.match(refused(() => save(home, 'decision', { id: 'loan-length', choice: 'A month' })), /Say why in "because"/);
+  save(home, 'decision', { id: 'loan-length', choice: 'A month', because: 'readers asked' });
+  const [d] = load().decisions.decisions;
+  assert.equal(d.choice, 'A month');
+  assert.deepEqual({ ...d.changes[0], date: 'x' }, { stage: 'rules', date: 'x', by: 'claude', before: 'Three weeks', why: 'readers asked' });
+  save(home, 'decision', { id: 'loan-length', title: 'How long' });
+  assert.equal(load().decisions.decisions[0].changes.length, 1);
+});
+
+test('a decision is retired, never deleted', () => {
+  const { home, load } = withDecision();
+  save(home, 'decision', { id: 'loan-length', retire: 'loans are free now' });
+  assert.equal(load().decisions.decisions[0].retired.why, 'loans are free now');
+});
+
+test('the same question twice, and too many important ones, are told', () => {
+  const { home } = withDecision();
+  assert.match(save(home, 'decision', { ...DECISION, id: 'length' }).text, /already answered by «loan-length»/);
+  const four = ['a', 'b', 'c', 'd'].map((x) => ({ ...DECISION, id: `x-${x}`, question: `${x}?`, stage: 'rules', important: true }));
+  assert.match(save(home, 'decision', four).text, /4th important decision/);
+});
+
+test('an area in use is not taken out', () => {
+  const { home } = withDecision();
+  assert.match(refused(() => save(home, 'area', { id: 'loans', remove: true })), /used by decision loan-length/);
+});
+
+// ---------------------------------------------------------------- architecture, contracts, paths
+
+const PAIR = [{ id: 'page', name: 'The page', group: 'app', kind: 'ours', words: 'Shows the books.' }, { id: 'server', name: 'The server', group: 'app', kind: 'ours', words: 'Keeps the books.' }];
+
+test('an element needs its group, a contract its two ends, a path real messages', () => {
+  const { home, load } = makeStore();
+  assert.match(refused(() => save(home, 'element', PAIR)), /there is no group «app»/);
+  save(home, 'group', { id: 'app', name: 'The app' });
+  save(home, 'element', PAIR);
+  assert.match(refused(() => save(home, 'contract', { id: 'books', title: 'The books', from: 'server' })), /"to" is missing/);
+  save(home, 'contract', { id: 'books', title: 'The books', from: 'server', to: 'page', messages: [{ name: 'list' }] });
+  assert.match(refused(() => save(home, 'path', { id: 'open', name: 'The page opens', steps: [{ kind: 'message', contract: 'books', message: 'cover' }] })), /no message «cover»; it has list/);
+  const steps = [{ kind: 'message', contract: 'books', message: 'list' }];
+  assert.match(save(home, 'path', { id: 'open', name: 'The page opens', steps }).text, /last step should be an `end`/);
+  save(home, 'path', { id: 'open', steps: [...steps, { kind: 'end', at: 'page', words: 'the books are there' }] });
+  assert.equal(load().contracts.paths[0].steps.length, 2);
+});
+
+// ---------------------------------------------------------------- the plan, its phases
+
+test('a discussion: a topic crosses Claude\'s phases at once, never the user\'s', () => {
+  const { home, load } = makeStore();
+  move(home, { stage: 'rules', to: 'open' });
+  move(home, { stage: 'rules', topic: 'Loans', to: 'proposal' });
+  assert.match(refused(() => move(home, { stage: 'rules', topic: 'Loans', to: 'decision' })), /"convergence" comes first/);
+  move(home, { stage: 'rules', topic: '1', to: 'convergence' });
+  assert.match(move(home, { stage: 'rules', topic: 'Loans', to: 'done' }).text, /Next topic: «Fines»/);
+  assert.match(refused(() => move(home, { stage: 'rules', to: 'done', outcome: 'ok' })), /neither done nor postponed/);
+  move(home, { stage: 'rules', topic: 'Fines', to: 'postponed', reason: 'later' });
+  assert.match(refused(() => move(home, { stage: 'rules', to: 'done' })), /say in "outcome"/i);
+  assert.match(move(home, { stage: 'rules', to: 'done', outcome: 'Three weeks.' }).text, /Next: site/);
+  const { rules } = load().stages;
+  assert.equal(rules.outcome, 'Three weeks.');
+  assert.ok(rules.opened && rules.closed);
+  assert.deepEqual(rules.topics[0].phases.map((p) => p.id), ['proposal', 'convergence', 'recap']);
+});
+
+test('opening a stage tells what the user wrote for it, once', () => {
+  const { home, dir } = makeStore();
+  write(at(dir, 'notes.json'), JSON.stringify({ notes: [{ stage: 'prices', text: 'ask Anna first' }] }));
+  assert.match(move(home, { stage: 'prices', to: 'open' }).text, /ask Anna first/);
+  assert.doesNotMatch(move(home, { stage: 'prices', to: 'do' }).text, /ask Anna/);
+});
+
+test('an optional phase is left out only with a reason, a mandatory one never', () => {
+  const { home } = makeStore();
+  move(home, { stage: 'demo', to: 'open' });
+  move(home, { stage: 'demo', to: 'prepare' });
+  assert.match(refused(() => move(home, { stage: 'demo', to: 'deliver' })), /skipped without a reason/);
+  move(home, { stage: 'demo', to: 'deliver', skip: { id: 'rehearse', reason: 'nobody else sees it' } });
+  assert.match(refused(() => move(home, { stage: 'demo', to: 'done', outcome: 'shown' })), /done before the phase "feedback"/);
+});
+
+test('what is finished changes only with the user\'s yes', () => {
+  const { home } = makeStore();
+  for (const to of ['open', 'do', 'check', 'report']) move(home, { stage: 'prices', to });
+  move(home, { stage: 'prices', to: 'done', outcome: 'Ten euro.' });
+  assert.match(refused(() => save(home, 'stage', { id: 'prices', name: 'Costs' })), /user's yes/);
+  save(home, 'stage', { id: 'prices', name: 'Costs' }, { ok: true });
+  assert.match(refused(() => save(home, 'stage', { id: 'prices', remove: true })), /Ask the user/);
+});
+
+test('a new stage goes where it is said', () => {
+  const { home, load } = makeStore();
+  save(home, 'stage', { id: 'mockup', name: 'Mockup', type: 'delivery', before: 'site' });
+  assert.deepEqual(load().plan.stages.map((s) => s.id), ['rules', 'mockup', 'site', 'demo', 'prices']);
+});
+
+// ---------------------------------------------------------------- the build
+
+const building = () => {
+  const s = withDecision();
+  save(s.home, 'plan', { stage: 'site', text: PLAN });
+  save(s.home, 'plan', { stage: 'site', text: TECHNICAL });
+  for (const to of ['open', 'plan', 'build']) move(s.home, { stage: 'site', to });
+  return s;
+};
+
+test('the two texts make one plan: letters, sessions, sub-tasks and how they are built', () => {
+  const { load } = building();
+  const { site } = load().plans;
+  assert.deepEqual(site.letters.map((l) => [l.id, l.session, l.tasks.length]), [['A', 'Pages', 1], ['B', 'Server', 1]]);
+  assert.equal(site.letters[0].tasks[0].gives, '`render(books)`');
+  assert.equal(site.letters[0].tasks[0].work.length, 2);
+  assert.deepEqual(site.decisions, ['loan-length']);
+  assert.deepEqual(site.rules, ['Node 18']);
+});
+
+test('a plan written again keeps the ticks and the letters it does not name', () => {
+  const { home, load } = building();
+  tick(home, { steps: ['A1.1'] });
+  save(home, 'plan', { stage: 'site', text: '### A. The list of books\nEvery book, with its cover.\n' });
+  const { letters } = load().plans.site;
+  assert.equal(letters.length, 2);
+  assert.equal(letters[0].words, 'Every book, with its cover.');
+  assert.equal(letters[0].tasks[0].steps[0].done, true);
+});
+
+test('the build is left only when every sub-task is ticked', () => {
+  const { home, dir } = building();
+  assert.match(tick(home, { steps: ['A1'] }).text, /2 of 3 done\. Next: B1\.1 The table/);
+  assert.match(refused(() => tick(home, { steps: ['C9'] })), /no sub-task «C9»\. Still open: B1\.1/);
+  assert.match(refused(() => move(home, { stage: 'site', to: 'test' })), /not ticked: B1\.1/);
+  // a session building one part ticks its own copy, and the main one carries it over
+  const copy = path.join(dir, '.claude', 'worktrees', 'server');
+  fs.mkdirSync(path.join(copy, 'blueprint'), { recursive: true });
+  write(path.join(copy, '.git'), 'gitdir: ../../../.git/worktrees/server\n');
+  const child = homeOf(copy);
+  assert.equal(child.child, 'server');
+  assert.match(tick(child, { steps: ['B1.1'] }).text, /1 of 1 done/);
+  assert.match(refused(() => tick(child, { steps: ['A1.1'] })), /no sub-task «A1\.1»/);
+  assert.match(refused(() => save(child, 'area', AREA)), /only ticks its own sub-tasks/);
+  assert.match(refused(() => move(home, { stage: 'site', to: 'test' })), /from: "Server"/);
+  assert.match(tick(home, { from: 'Server' }).text, /Carried from «Server»: 1/);
+  assert.match(move(home, { stage: 'site', to: 'test' }).text, /test/);
+});
+
+test('a review: a new round keeps the one before', () => {
+  const { home, load } = building();
+  const finding = { id: 'f1', tool: 'code-review', severity: 'high', text: 'it breaks', status: 'open' };
+  assert.match(save(home, 'review', { stage: 'site', tools: ['code-review'], findings: [finding] }).text, /round 1: 1 open/);
+  save(home, 'review', { stage: 'site', findings: [{ id: 'f1', status: 'fixed', fix: 'a check' }] });
+  save(home, 'review', { stage: 'site', new_round: true, tools: ['code-review'], findings: [] });
+  const { site } = load().reviews;
+  assert.equal(site.round, 2);
+  assert.equal(site.history[0].findings[0].status, 'fixed');
+});
+
+// ---------------------------------------------------------------- files
+
+test('a broken file is never written over', () => {
+  const { home, dir } = withDecision();
+  write(at(dir, 'decisions.json'), '{ "areas": [');
+  assert.match(refused(() => save(home, 'area', AREA)), /not valid JSON/);
+  assert.equal(fs.readFileSync(at(dir, 'decisions.json'), 'utf8'), '{ "areas": [');
+});
+
+test('what a newer version wrote is kept', () => {
+  const { home, dir, load } = withDecision();
+  const all = load().decisions;
+  all.decisions[0].colour = 'red';
+  write(at(dir, 'decisions.json'), JSON.stringify(all));
+  save(home, 'decision', { id: 'loan-length', title: 'How long' });
+  assert.equal(load().decisions.decisions[0].colour, 'red');
+});
+
+test('no id becomes a path outside the folder', () => {
+  const { dir } = makeStore();
+  for (const rel of ['../x.json', 'stages/../../x.json', 'stages/A b.json', 'x.json']) assert.throws(() => files.write(dir, rel, {}));
+});
+
+test('a lock left by a crash goes after a while; a fresh one is waited for', () => {
+  const { home, dir } = makeStore();
+  fs.mkdirSync(at(dir, '.lock'));
+  const old = new Date(Date.now() - 60000);
+  fs.utimesSync(at(dir, '.lock'), old, old);
+  save(home, 'area', AREA);
+  assert.equal(fs.existsSync(at(dir, '.lock')), false);
+});

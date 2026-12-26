@@ -18,7 +18,7 @@ const path = require('path');
 const { parseDecisionBlocks, unitOf } = require('../hooks/lib/decisions');
 const { findVaultRoot, slug } = require('../hooks/lib/common');
 const T = require('./plan-text');
-const { isRecord } = require('./rules');
+const { isRecord, ID } = require('./rules');
 const files = require('./files');
 
 const read = (file) => { try { return fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n'); } catch { return ''; } };
@@ -108,7 +108,8 @@ function readStages(plan) {
   const stages = {};
   for (const s of plan && Array.isArray(plan.stages) ? plan.stages : []) {
     if (!isRecord(s)) continue;
-    short.push(some(Object.fromEntries(SHORT.map((k) => [k, s[k]]))));
+    const id = ID.test(s.id || '') ? s.id : idOf(s.id || s.name); // an id becomes a file's name
+    short.push(some({ ...Object.fromEntries(SHORT.map((k) => [k, s[k]])), id }));
     const more = {};
     for (const [from, to] of Object.entries(LONG)) if (s[from] !== undefined) more[to] = s[from];
     if (more.topics) more.topics = more.topics.filter(isRecord).map((t) => ({ ...t, done: t.done === true }));
@@ -116,7 +117,7 @@ function readStages(plan) {
     // a field somebody added by hand is not lost
     const other = Object.keys(s).filter((k) => !SHORT.includes(k) && !LONG[k]);
     if (other.length) more.notes = other.map((k) => ({ title: k, text: typeof s[k] === 'string' ? s[k] : JSON.stringify(s[k]) }));
-    if (s.id && Object.keys(more).length) stages[s.id] = more;
+    if (Object.keys(more).length) stages[id] = more;
   }
   return { short, stages };
 }
@@ -189,6 +190,35 @@ function readNotes(text) {
   return rest ? [...notes, { text: rest }] : notes;
 }
 
+const KEY_LINE = /^[-*+]\s+\**[^*:]{1,80}\**\s*:/;
+const LABELLED = /\*\*([^*]{2,80}?):\*\*\s*/g;
+
+/** What a decision says after its keys, id → notes: «**Accepted risk:** …», a paragraph, a table. */
+function asides(text) {
+  const out = new Map();
+  let id = '';
+  let last = false; // a key is open: the indented lines are its own
+  for (const line of text.split('\n')) {
+    const h = /^ {0,3}(#{1,6})\s+(\S+)/.exec(line);
+    if (h) { id = h[1].length === 3 ? h[2] : h[1].length > 3 ? id : ''; last = false; if (h[1].length <= 3) continue; }
+    if (!id) continue;
+    if (KEY_LINE.test(line)) { last = true; continue; }
+    if (last && /^\s+\S/.test(line)) continue;
+    if (line.trim()) last = false;
+    out.set(id, [...(out.get(id) || []), line]);
+  }
+  return new Map([...out].map(([k, lines]) => [k, notesOf(lines.join('\n').trim())]).filter(([, n]) => n.length));
+}
+
+/** A paragraph cut at its labels: one note for «Accepted risk», one for «Doubts». */
+function notesOf(text) {
+  return text.split(/\n{2,}/).filter((p) => p.trim()).flatMap((part) => {
+    const at = [...part.matchAll(LABELLED)];
+    if (!at.length || at[0].index > 0) return [{ text: part.trim() }];
+    return at.map((m, i) => ({ title: m[1].trim(), text: part.slice(m.index + m[0].length, at[i + 1] ? at[i + 1].index : undefined).trim() || '—' }));
+  });
+}
+
 const withoutBlocks = (text) => {
   const { atoms } = parseDecisionBlocks(text);
   const ids = new Set(atoms.map((a) => a.id));
@@ -213,7 +243,8 @@ function readUnit(vault, rel, data) {
   const id = idOf(name);
   let home = place.find((p) => p.id === id);
   if (!home) { home = isContract ? { id, title: name, notes: [] } : { id, name, notes: [] }; place.push(home); }
-  if (!/--details\.md$/i.test(rel) && f.title) home[isContract ? 'title' : 'name'] = f.title;
+  const heading = f.name.replace(/^[A-Z0-9_-]+\s+[—–-]\s+/, ''); // «LOANS — how a book is lent»
+  if (!/--details\.md$/i.test(rel) && (f.title || heading)) home[isContract ? 'title' : 'name'] = f.title || heading;
   if (f.tags.includes('needs-review')) home.notes.push({ title: 'needs-review', text: 'Segnato come da confermare nel file di prima.' });
   const extra = (title, body) => { if (body) home.notes.push(some({ title, text: body })); };
   extra('', withoutBlocks(f.intro));
@@ -225,8 +256,9 @@ function readUnit(vault, rel, data) {
     else if (SHAPE.test(part.title)) extra(part.title, body);
     else if (!LISTS.test(part.title) || !/^(?:[-*]\s*)?(?:\[\[[^\]]+\]\][\s·,.-]*)+$/.test(body)) extra(part.title, body);
   }
+  const more = asides(text);
   for (const atom of parseDecisionBlocks(text, { source: rel, words: true }).atoms) {
-    data.decisions.decisions.push({ ...fromAtom(atom), ...(isContract && { type: 'contract' }), about: id });
+    data.decisions.decisions.push({ ...fromAtom(atom), ...(more.has(atom.id) && { notes: more.get(atom.id) }), ...(isContract && { type: 'contract' }), about: id });
   }
 }
 
@@ -247,10 +279,10 @@ function readBullets(text, stages, about) {
     const title = plain(part.title);
     if (part.level && part.level <= 2) { stage = title; topic = ''; } else if (part.level) topic = title;
     for (const line of part.body) {
-      const m = /^\s*[-*+]\s+\*\*([^]+?)\*\*\s*([^]*)$/.exec(line);
+      const m = /^\s*[-*+]\s+(\*\([^]+?\)\*\s+)?\*\*([^]+?)\*\*\s*([^]*)$/.exec(line);
       if (!m) { if (line.trim() && last) last.why = `${last.why}\n${line.trim()}`.trim(); last = line.trim() ? last : null; continue; }
-      const choice = plain(m[1]).replace(/[.:]$/, '');
-      const words = m[2].replace(/^[\s:—–-]+/, '').trim();
+      const choice = plain(m[2]).replace(/[.:]$/, '');
+      const words = [m[3].replace(/^[\s:—–-]+/, '').trim(), (m[1] || '').trim()].filter(Boolean).join('\n');
       const gone = CHANGED_IN.exec(words);
       const born = BORN_IN.exec(words);
       const dates = words.match(/\d{4}-\d{2}-\d{2}/g) || [];

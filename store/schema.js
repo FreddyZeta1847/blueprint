@@ -48,7 +48,7 @@ const NOTES = many({
   by: line('who wrote it'),
   date: date('when'),
   stage: ref('stage', 'the stage it comes from'),
-}, 'facts worth keeping that are not decisions: a limit found, something still to verify');
+}, 'facts worth keeping that are not decisions: a limit found, a risk accepted, a doubt answered, something still to verify');
 
 const LINKS = many({
   label: line('what it is', need),
@@ -288,6 +288,7 @@ const decision = {
   affects: list(ref('about', 'an area, an element or a contract'), 'what else it touches'),
   facts: text('numbers and properties useful later'),
   links: LINKS,
+  notes: NOTES,
   retired: { type: 'record', auto: true, words: 'it no longer holds, and nothing took its place', fields: { stage: ref('stage', 'where'), date: date('when'), why: text('why') } },
 };
 

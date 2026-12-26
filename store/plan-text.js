@@ -248,6 +248,13 @@ function matching(plan, id, byOrder) {
   return letter && letter.tasks.length === 1 ? { letter, task: letter.tasks[0] } : null;
 }
 
+function freeLetter(taken) {
+  let n = 1;
+  while (taken.includes(letterName(n))) n++;
+  taken.push(letterName(n));
+  return letterName(n);
+}
+
 function newLetter(plan, id, title) {
   const letter = { id, title, tests: [], done_when: [], tasks: [] };
   plan.letters.push(letter);
@@ -274,7 +281,7 @@ function merge(plain, technical) {
       const wanted = letterOf(id);
       if (wanted ? !letter || letter.id !== wanted : !letter || chapter.first !== letter) {
         letter = (wanted && plan.letters.find((l) => l.id === wanted))
-          || newLetter(plan, wanted || taken[taken.push(ALPHABET.find((l) => !taken.includes(l)) || 'Z') - 1], chapter.name || chapter.title || tech.title);
+          || newLetter(plan, wanted || freeLetter(taken), chapter.name || chapter.title || tech.title);
         chapter.first = letter;
       }
       letter.tasks.push({ steps: [], ...tech });
@@ -294,12 +301,19 @@ function merge(plain, technical) {
   return plan;
 }
 
+const MOST = 26 + 26 * 26;
+/** 1 → A, 26 → Z, 27 → AA… up to ZZ, the longest name a letter may have. */
+function letterName(n) {
+  if (n > MOST) throw new Error(`a plan has at most ${MOST} letters`);
+  return n <= 26 ? ALPHABET[n - 1] : ALPHABET[Math.floor((n - 27) / 26)] + ALPHABET[(n - 27) % 26];
+}
+
 /** Every letter, task and sub-task gets its name, A · A1 · A1.1: what already has a right one keeps it. */
 function number(plan) {
   const next = (used, make) => { for (let n = 1; ; n++) if (!used.has(make(n))) { used.add(make(n)); return make(n); } };
   const letters = new Set(plan.letters.map((l) => l.id).filter(Boolean));
   for (const letter of plan.letters) {
-    if (!letter.id) letter.id = next(letters, (n) => ALPHABET[n - 1] || `A${ALPHABET[n - 27]}`);
+    if (!letter.id) letter.id = next(letters, letterName);
     const tasks = new Set(letter.tasks.map((t) => t.id).filter((id) => letterOf(id) === letter.id));
     for (const task of letter.tasks) {
       if (!tasks.has(task.id)) {

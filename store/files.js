@@ -15,7 +15,7 @@
 const fs = require('fs');
 const path = require('path');
 const { FILES } = require('./schema');
-const { ordered, isRecord } = require('./rules');
+const { ordered, isRecord, ID } = require('./rules');
 
 const VERSION = 4;
 const FOLDERS = { stages: 'stages', plans: 'plans', documents: 'documents', reviews: 'reviews', checks: 'checks' };
@@ -86,7 +86,15 @@ function writeWhole(file, text) {
   }
 }
 
+/** Only the files of the folder: a stage id read from a project never becomes a path elsewhere. */
+function isOurs(rel) {
+  const [folder, name, ...more] = rel.split('/');
+  if (name === undefined) return Object.values(SINGLE).includes(folder);
+  return !more.length && Object.hasOwn(FOLDERS, folder) && name.endsWith('.json') && ID.test(name.slice(0, -5));
+}
+
 function write(projectDir, rel, value) {
+  if (!isOurs(rel)) throw new Error(`${rel} is no file of blueprint/: an id is made of lowercase words with dashes`);
   const file = path.join(root(projectDir), rel);
   const broken = readFile(file).broken;
   if (broken) throw new Error(`blueprint/${rel} is not valid JSON (${broken}): it is not written over. Fix it or restore it from git first.`);
@@ -107,12 +115,10 @@ function locked(projectDir, work) {
   for (let tries = 0; ; tries++) {
     try { fs.mkdirSync(lock); break; } catch (e) {
       if (e.code !== 'EEXIST') throw e;
-      let age = 0;
-      try { age = Date.now() - fs.statSync(lock).mtimeMs; } catch { continue; }
-      if (age > 15000) { try { fs.rmdirSync(lock); } catch { /* someone else did */ } continue; }
-      if (tries > 100) throw new Error('another session is writing in blueprint/: try again in a moment');
-      wait(50);
     }
+    if (tries > 100) throw new Error(`another session is writing in blueprint/: try again in a moment (if none is, remove ${lock})`);
+    wait(50);
+    try { if (Date.now() - fs.statSync(lock).mtimeMs > 15000) fs.rmdirSync(lock); } catch { /* someone else took it away */ }
   }
   try { return work(); } finally { try { fs.rmdirSync(lock); } catch { /* already gone */ } }
 }
