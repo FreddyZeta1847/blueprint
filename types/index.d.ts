@@ -15,6 +15,8 @@ declare module 'claude-code' {
       phaseLens: Shaped<Record<string, { at: number; live: number }>>
       /** the note shown as a field, `<stage id>:<index in notes.json>`, or null */
       noteEdit: Shaped<string | null>
+      /** the decision shown as fields: the row it was opened from, and what each field said then */
+      decisionEdit: Shaped<{ key: string; id: string; was: Record<'title' | 'short' | 'choice' | 'more' | 'why', string> } | null>
       waiting: Shaped<boolean>
       /** a discussion's questions answered from the panel: `<stage id>:<question id>` → the option, '' for «Ne parliamo» */
       asked: Shaped<Record<string, string>>

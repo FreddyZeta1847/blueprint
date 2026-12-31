@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 /*
  * The `blueprint-reader` command: makes the page that reads a project's blueprint/ folder and opens
- * it in the browser. No Claude, no tokens, no dependencies.
+ * it in the browser. No Claude, no tokens, no dependencies. The browser gets it from this computer
+ * (reader/serve.js), so that decisions can be corrected on it; when that cannot start, or the project
+ * is still in Markdown, it opens the file, to read only.
  *
  *   blueprint-reader [folder] [--at=<page>] [--no-open] [--help]
  *
@@ -18,6 +20,7 @@ const { configDir } = require('../hooks/lib/common');
 const { findProject, langOf } = require('./project');
 const { buildPage, writeJump } = require('./build');
 const { openPage } = require('./open');
+const { serveProject } = require('./serve');
 const { word } = require('./words');
 
 const oneLine = (e) => String((e && e.message) || e).split('\n')[0];
@@ -35,7 +38,7 @@ function readArgs(argv, cwd) {
   return { folder, help, noOpen: options.includes('--no-open'), at: (options.find((o) => o.startsWith('--at=')) || '').slice(5) };
 }
 
-async function main(argv, { cwd = process.cwd(), open = openPage, out = console.log, err = console.error } = {}) {
+async function main(argv, { cwd = process.cwd(), open = openPage, serve = serveProject, out = console.log, err = console.error } = {}) {
   const args = readArgs(argv, cwd);
   const projectDir = findProject(args.folder || cwd);
   const lang = langOf(projectDir || cwd);
@@ -46,6 +49,8 @@ async function main(argv, { cwd = process.cwd(), open = openPage, out = console.
   let file;
   try {
     ({ file } = buildPage(projectDir, { lang }));
+    const live = args.noOpen ? '' : await serve(projectDir);
+    if (live && await open(`${live}#/${args.at.split('/').map(encodeURIComponent).join('/')}`)) { out(file); return 0; }
     if (args.at) file = writeJump(projectDir, args.at);
   } catch (e) { err(say('failed', { why: oneLine(e) })); return 1; }
   out(file);

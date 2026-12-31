@@ -97,6 +97,8 @@ export type World = {
   sessionId?: string
   /** how reader/cli.js ends ('missing': node cannot start); it succeeds when not said */
   reader?: { exitCode: number; stderr: string } | 'missing'
+  /** what store/cli.js answers to a decision corrected in the panel, one for each press; the last one stays */
+  edits?: { ok: boolean; text: string; now?: Record<string, string | null> }[]
   /** what store/cli.js prints for a call of the tools ('missing': node cannot start) */
   store?: string
   /** stdout of a Bash / PowerShell command, by the command as typed */
@@ -217,6 +219,11 @@ export function engine(on: any, world: World = {}): Seen {
       if (argv[2] === 'panel') return { value: printed(files['blueprint/plan.json']) }
       if (world.store === 'missing') throw new Error('spawn node ENOENT')
       seen.calls.push(JSON.parse(e.init?.stdin ?? e.stdin))
+      if (argv[2] === 'edit') {
+        const answers = world.edits ?? [{ ok: true, text: 'fatto' }]
+        const answer = answers[Math.min(seen.calls.length, answers.length) - 1]
+        return { value: { exitCode: 0, stdout: JSON.stringify(answer), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+      }
       return { value: { exitCode: 0, stdout: world.store ?? '{"ok":true,"text":"fatto"}', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     }
     if (String(argv[1] ?? '').endsWith('cli.js')) {

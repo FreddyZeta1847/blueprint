@@ -13,7 +13,7 @@ const { makeProject, write, read, cleanup } = require('./helpers');
 const { makeStore, saveNew, makeOld, AREA, DECISION, PLAN, at } = require('./store.helpers');
 const { pagesOf, source, PAGE } = require('./reader.helpers');
 const { save, move, tick } = require('../../store/ops');
-const { wordsOf } = require('../../reader/words');
+const { wordsOf, editWordsOf } = require('../../reader/words');
 const labels = require('../../store/labels');
 
 test.after(cleanup);
@@ -216,16 +216,16 @@ test('an address that is not there says so, whatever it is made of', () => {
 
 test('the longer texts have one name for who reads, the one of their file: analysis, never document', () => {
   const said = (value) => (typeof value === 'string' ? [value] : Object.values(value || {}).flatMap(said));
-  const texts = said([wordsOf('it'), wordsOf('en'), labels.IT, labels.EN, require('../../data/files.json').files.map(({ it, en }) => [it, en])]);
+  const texts = said([wordsOf('it'), wordsOf('en'), editWordsOf('it'), editWordsOf('en'), labels.IT, labels.EN, require('../../data/files.json').files.map(({ it, en }) => [it, en])]);
   assert.deepEqual(texts.filter((t) => /\bdocument(?:s|o|i)?\b/i.test(t)), []);
   assert.deepEqual([labels.IT.documents, labels.EN.documents], ['Analisi', 'Analysis']);
 });
 
 test('the two languages have the same words, and the pages ask for no other', () => {
-  const [it, en] = [wordsOf('it'), wordsOf('en')];
+  const [it, en] = ['it', 'en'].map((lang) => ({ ...wordsOf(lang), ...editWordsOf(lang) }));
   assert.deepEqual(Object.keys(it).sort(), Object.keys(en).sort());
   assert.deepEqual(Object.keys(labels.EN).filter((k) => !Object.hasOwn(labels.IT, k)), [], 'English says what the name of the field does not');
-  const code = fs.readdirSync(PAGE).filter((n) => ['core.js', 'pieces.js', 'views.js', 'map.js', 'app.js'].includes(n)).map((n) => source(n)).join('\n');
+  const code = fs.readdirSync(PAGE).filter((n) => ['core.js', 'pieces.js', 'views.js', 'map.js', 'app.js', 'edit.js'].includes(n)).map((n) => source(n)).join('\n');
   const asked = [...code.matchAll(/\bw\('([\w]+)'/g), ...code.matchAll(/\b(?:empty|many)\((?:[^()'`]*|[^()]*\([^()]*\)[^()']*)'(\w+)'\)/g)].map((m) => m[1]);
   assert.ok(asked.length > 80, String(asked.length));
   for (const key of asked) assert.ok(Object.hasOwn(it, key), key);

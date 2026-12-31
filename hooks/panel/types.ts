@@ -68,6 +68,8 @@ export type ViewCtx = {
   data: Project
   /** What the user opened or shut by hand (folds.tsx). */
   folds: string[]
+  /** Reads the project again now, without waiting for the next look: after the panel wrote in it. */
+  refresh: () => Promise<void>
   /** The plugin options the views show (the notification switch). */
   options: { notifyWhenWaiting: boolean }
 }

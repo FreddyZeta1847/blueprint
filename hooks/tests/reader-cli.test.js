@@ -29,9 +29,9 @@ function project(name = '') {
 }
 
 /** Runs main() with a browser that only remembers: { code, out, err, opened }. */
-async function run(argv, cwd, { opens = true } = {}) {
+async function run(argv, cwd, { opens = true, serve } = {}) {
   const r = { out: '', err: '', opened: [] };
-  r.code = await main(argv, { cwd, open: async (f) => { r.opened.push(f); return opens; }, out: (s) => { r.out += `${s}\n`; }, err: (s) => { r.err += `${s}\n`; } });
+  r.code = await main(argv, { cwd, serve, open: async (f) => { r.opened.push(f); return opens; }, out: (s) => { r.out += `${s}\n`; }, err: (s) => { r.err += `${s}\n`; } });
   return r;
 }
 
@@ -55,6 +55,18 @@ test('with a folder, relative or not, with spaces and accents', async () => {
   const dir = project('Città & prova');
   assert.deepEqual((await run([dir], ROOT)).opened, [pageOf(dir)]);
   assert.deepEqual((await run(['Città & prova'], path.dirname(dir))).opened, [pageOf(dir)]);
+});
+
+test('served by this computer when it can be, at the page asked for; the path said is still the file', async () => {
+  const dir = project();
+  const serve = async () => 'http://127.0.0.1:1/k/';
+  const r = await run([dir, '--at=decision/a b'], ROOT, { serve });
+  assert.deepEqual(r.opened, ['http://127.0.0.1:1/k/#/decision/a%20b']);
+  assert.equal(r.out, `${pageOf(dir)}\n`);
+  assert.deepEqual((await run([dir], ROOT, { serve: async () => '' })).opened, [pageOf(dir)], 'no server: the file');
+  let asked = 0;
+  await run([dir, '--no-open'], ROOT, { serve: async () => { asked += 1; return ''; } });
+  assert.equal(asked, 0, 'nothing to open, nothing to serve');
 });
 
 test('--at opens one of the pages, through a page that only goes there', async () => {

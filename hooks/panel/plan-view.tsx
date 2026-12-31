@@ -20,6 +20,7 @@ import { TestResults } from './test-view'
 import { ReviewResults } from './review-view'
 import { Ahead, DeliveryPhase, QuickTaskPhase } from './work-view'
 import { DiscussionPhase } from './discussion-view'
+import { readEditing } from './decision-edit'
 import { DecisionList, DecisionsAside } from './decisions-view'
 import { Signals } from './signals'
 
@@ -47,9 +48,10 @@ async function PhaseContent($: any, ctx: ViewCtx, stage: StageModel, at: number,
   // a type with no known loop has no phases
   const own = !id || (isWaiting && !isChosen) ? Ahead(ctx, stage) : why ? Dim(ctx, tr(ctx.lang, 'skippedWhy', { why })) : await OwnPhase($, ctx, stage, id, stage.status === 'in_progress' && at === liveIndex(stage))
   const groups = stageDecisions(ctx.data, stage)
-  if (stage.type !== 'discussion') return [own, DecisionsAside($, ctx, stage, groups)]
+  const editing = await readEditing($)
+  if (stage.type !== 'discussion') return [own, DecisionsAside($, ctx, stage, groups, editing)]
   if (id !== 'decision' && id !== 'recap') return own
-  return [own, groups.length > 0 ? DecisionList($, ctx, stage, groups) : stage.status === 'done' ? null : Section(ctx, tr(ctx.lang, 'decisions'), '', [Dim(ctx, tr(ctx.lang, 'decisionsNone'))])]
+  return [own, groups.length > 0 ? DecisionList($, ctx, stage, groups, editing) : stage.status === 'done' ? null : Section(ctx, tr(ctx.lang, 'decisions'), '', [Dim(ctx, tr(ctx.lang, 'decisionsNone'))])]
 }
 
 /** Svg and Text take no `key`: the key goes on a Box around them, which tests and presses find. */

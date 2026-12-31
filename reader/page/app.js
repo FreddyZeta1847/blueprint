@@ -215,19 +215,27 @@ document.addEventListener('keydown', (e) => {
   if ((e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('.hit')) { e.preventDefault(); onMap(e.target.closest('.hit')); }
 });
 let later = 0;
-addEventListener('resize', () => { clearTimeout(later); later = setTimeout(() => { if (isMap(place().page)) redraw(); }, 150); });
+addEventListener('resize', () => { clearTimeout(later); later = setTimeout(() => { if (isMap(place().page) && !isHeld()) redraw(); }, 150); });
 
 // ---------------------------------------------------------------- staying up to date
 
-function newStamp(stamp) {
-  if (stamp === DATA.stamp.join() || store.get('tried') === stamp) return;
-  store.set('tried', stamp);
-  if (store.get('tried') !== stamp) return; // nothing is remembered here: reloading could go on forever
+/** The page again, with its place, what was open and the search. */
+function reloadHere() {
   store.set('place', { at: location.hash, top: scrollY, q: dialog.open ? box.value : null, map: { open: [...map.open], el: map.el, pair: map.pair, step: map.step, of: map.of, message: map.message, story: map.story, isAuto: map.isAuto } });
   location.reload();
 }
+let isHeld = () => false; // a decision being written (edit.js): the page waits
+function newStamp(stamp) {
+  if (isHeld() || stamp === DATA.stamp.join() || store.get('tried') === stamp) return;
+  store.set('tried', stamp);
+  if (store.get('tried') !== stamp) return; // nothing is remembered here: reloading could go on forever
+  reloadHere();
+}
+let looked = 0;
 setInterval(() => {
-  if (document.hidden) return;
+  // served by this computer, a page out of sight says now and then that it is still open (reader/serve.js ends without)
+  if (document.hidden && !(DATA.edit && Date.now() - looked > 60_000)) return;
+  looked = Date.now();
   const img = new Image();
   img.onload = () => newStamp([img.naturalWidth, img.naturalHeight].join());
   img.src = `stamp.svg?${Date.now()}`;

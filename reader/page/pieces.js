@@ -13,6 +13,9 @@ const tagsOf = (d) => [
   changedOf(d) && `<span class="tag was">${esc(w('changed'))}</span>`,
 ].filter(Boolean).join('');
 
+/** The name of a field of a decision where it is told with one: some are read without. */
+const fieldName = (f) => (f === 'choice' ? w('chosen') : Object.hasOwn(DATA.words, `f_${f}`) ? w(`f_${f}`) : f === 'question' ? w('question') : L(f));
+
 /** What was chosen before, change by change, down to what holds now. */
 function changesHtml(d) {
   if (!changedOf(d)) return '';
@@ -61,8 +64,12 @@ function decisionBody(d) {
   ], 'small')}`;
 }
 
+/** The pencil, only where the page can write (reader/page/edit.js); what it turns into a form is the `data-dec` around it. */
+const pencil = (d) => (DATA.edit ? `<button type="button" class="pencil" data-edit="${esc(d.id)}">${ICON.pen}${esc(w('edit'))}</button>` : '');
+const editable = (d, html) => (DATA.edit ? `<div data-dec="${esc(d.id)}">${html}</div>` : html);
+
 /** `side`: what the row says on the right (where it belongs, or when it was taken). */
-const decisionRow = (d, side = '', open = false) => fold(`d:${d.id}`, `<span class="say"><b>${esc(d.title || d.question || d.id)}</b><span>${inline(d.short || d.choice)}</span>${tagsOf(d) ? `<span class="tags">${tagsOf(d)}</span>` : ''}</span>${side ? `<em>${esc(side)}</em>` : ''}`, decisionBody(d), { cls: `dec${d.retired ? ' gone' : ''}`, id: `d-${d.id}`, open });
+const decisionRow = (d, side = '', open = false) => fold(`d:${d.id}`, `<span class="say"><b>${esc(d.title || d.question || d.id)}</b><span>${inline(d.short || d.choice)}</span>${tagsOf(d) ? `<span class="tags">${tagsOf(d)}</span>` : ''}</span>${side ? `<em>${esc(side)}</em>` : ''}`, editable(d, `${pencil(d)}${decisionBody(d)}`), { cls: `dec${d.retired ? ' gone' : ''}`, id: `d-${d.id}`, open });
 const decisionList = (list, side = () => '') => (list.length ? `<div class="folds">${list.map((d) => decisionRow(d, side(d))).join('')}</div>` : '');
 
 // ---------------------------------------------------------------- the tests

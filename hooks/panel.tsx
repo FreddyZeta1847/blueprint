@@ -201,6 +201,7 @@ async function drawPane($: any, surface: string, el: any, columns: number, optio
   }
   const ctx: ViewCtx = {
     el, lang, main, surface, columns, data: lastPlan.data, folds: await readFolds($),
+    refresh: () => refresh($, options),
     options: { notifyWhenWaiting: options?.notifyWhenWaiting === true },
   }
   const choose = (v: PanelView) => () => void update($, view, () => v)

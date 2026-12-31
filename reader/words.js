@@ -44,7 +44,8 @@ const IT = {
   decisionsIntro: 'Ogni scelta presa, divisa per quello che riguarda. Dentro ognuna: perché, che cosa è stato scartato e com’è cambiata.', allOfThem: 'Tutte', noKind: 'Senza tipo', noGroup: 'Senza gruppo', noDrawing: 'La mappa non si riesce a disegnare. I contratti sono tutti nell’elenco di fianco.', noDecisions: 'Qui non c’è ancora nessuna decisione.',
   only_important: 'Importanti', only_hard: 'Difficili da cambiare', only_changed: 'Cambiate', important: 'importante', changed: 'cambiata', retired: 'non vale più',
   question: 'La domanda', story: 'Com’è cambiata', chBefore: 'Prima', chBeforeWhy: 'Perché allora', chAfter: 'Dopo', chWhy: 'Perché è cambiata', usedBy: 'Ci si appoggiano', idOf: 'Nome nei dati', chosen: 'Che cosa abbiamo scelto', firstWords: 'Com’erano scritti all’inizio', madeBy: 'La realizzano',
-  sameSubject: 'Le altre su «{p}»', history: 'Registro delle scelte', historyIntro: 'Ogni volta che una decisione è stata aggiunta, cambiata o tolta, dalla più recente.', nEntries: 'cambio|cambi', dismissed: 'Segnalazioni lasciate cadere',
+  sameSubject: 'Le altre su «{p}»', history: 'Registro delle scelte', historyIntro: 'Ogni volta che una decisione è stata aggiunta, cambiata, corretta o tolta, dalla più recente.', nEntries: 'cambio|cambi', dismissed: 'Segnalazioni lasciate cadere',
+  f_title: 'Titolo', f_short: 'In breve', f_more: 'Come funziona',
 
   // architecture and contracts
   allElements: 'Tutti', makes: 'Realizza', talksWith: 'Con chi parla', sendsTo: 'manda a {e}', getsFrom: 'riceve da {e}', nDecisions: 'decisione|decisioni', nContracts: 'contratto|contratti', nElements: 'elemento|elementi',
@@ -104,7 +105,8 @@ const EN = {
   decisionsIntro: 'Every choice made, by what it is about. Inside each one: why, what was left out and how it changed.', allOfThem: 'All', noKind: 'With no kind', noGroup: 'With no group', noDrawing: 'The map cannot be drawn. Every contract is in the list beside it.', noDecisions: 'No decision here yet.',
   only_important: 'Important', only_hard: 'Hard to change', only_changed: 'Changed', important: 'important', changed: 'changed', retired: 'no longer holds',
   question: 'The question', story: 'How it changed', chBefore: 'Before', chBeforeWhy: 'Why then', chAfter: 'After', chWhy: 'Why it changed', usedBy: 'Resting on it', idOf: 'Name in the data', chosen: 'What was chosen', firstWords: 'How they were first written', madeBy: 'Made real by',
-  sameSubject: 'The others about “{p}”', history: 'Register of choices', historyIntro: 'Every time a decision was added, changed or taken away, newest first.', nEntries: 'change|changes', dismissed: 'Findings let go',
+  sameSubject: 'The others about “{p}”', history: 'Register of choices', historyIntro: 'Every time a decision was added, changed, corrected or taken away, newest first.', nEntries: 'change|changes', dismissed: 'Findings let go',
+  f_title: 'Title', f_short: 'In short', f_more: 'How it works',
 
   allElements: 'All', makes: 'Makes real', talksWith: 'Who it talks with', sendsTo: 'sends to {e}', getsFrom: 'receives from {e}', nDecisions: 'decision|decisions', nContracts: 'contract|contracts', nElements: 'element|elements',
   map: 'Map', asStory: 'Path', chooseStory: 'Choose the path', shutGroups: 'Close the groups', openGroups: 'Open the groups', openGroup: 'Open the group {g}', mapLabel: 'Map of who talks with whom',
@@ -127,11 +129,28 @@ const EN = {
   notOpened: 'The browser could not be opened. Open the page by hand.', failed: 'The page was not made: {why}',
 };
 
+// correcting a decision: only the page this computer serves has these (reader/page/edit.js)
+const EDIT_IT = {
+  edit: 'Modifica', editing: 'Modifica la decisione', editSave: 'Salva', editCancel: 'Annulla', editSaved: 'Decisione modificata', editHow: 'Prende il posto di quello che c’è scritto. Ctrl+Invio per salvare.',
+  editResumed: 'Hai ripreso quello che stavi scrivendo.', editRefused: 'Non salvata.', editLost: 'Non salvata: la pagina non è più collegata.', editLostHow: 'Riaprila con «Leggi i file» nel pannello, o con blueprint-reader, poi salva di nuovo da qui. Quello che hai scritto resta in questa scheda.',
+  editMeanwhile: 'Intanto è stata cambiata. Adesso dice:', editMeanwhileHow: 'Salva di nuovo per tenere la tua, oppure annulla.', editKeepMine: 'Tieni la mia', nothingThere: 'niente',
+  hint_title: 'L’argomento, non la risposta.', hint_short: 'Che cosa è stato deciso, in una frase.', hint_choice: 'Se ha più parti, una per riga con «- » davanti.',
+  leftWhat: 'Alternativa', leftWhy: 'Perché no', leftAdd: 'Aggiungi un’alternativa', leftRemove: 'Togli questa alternativa', wrongEmpty: 'Questo non può restare vuoto.', wrongLong: 'Troppo lungo di {n} caratteri.', wrongLeft: 'Scrivi qual era l’alternativa, o toglila.',
+};
+const EDIT_EN = {
+  edit: 'Edit', editing: 'Edit the decision', editSave: 'Save', editCancel: 'Cancel', editSaved: 'Decision edited', editHow: 'It takes the place of what is written. Ctrl+Enter to save.',
+  editResumed: 'This is what you were writing.', editRefused: 'Not saved.', editLost: 'Not saved: the page is no longer connected.', editLostHow: 'Open it again with “Read the files” in the panel, or with blueprint-reader, then save again from here. What you wrote stays in this tab.',
+  editMeanwhile: 'It was changed meanwhile. Now it says:', editMeanwhileHow: 'Save again to keep yours, or cancel.', editKeepMine: 'Keep mine', nothingThere: 'nothing',
+  hint_title: 'The subject, not the answer.', hint_short: 'What was decided, in one sentence.', hint_choice: 'If it has many parts, one per line starting with “- ”.',
+  leftWhat: 'Alternative', leftWhy: 'Why not', leftAdd: 'Add an alternative', leftRemove: 'Remove this alternative', wrongEmpty: 'This cannot be left empty.', wrongLong: 'Too long by {n} characters.', wrongLeft: 'Write what the alternative was, or remove it.',
+};
+
 const wordsOf = (lang) => (lang === 'it' ? IT : EN);
+const editWordsOf = (lang) => (lang === 'it' ? EDIT_IT : EDIT_EN);
 
 function word(lang, key, vars = {}) {
   const raw = Object.hasOwn(wordsOf(lang), key) ? wordsOf(lang)[key] : key;
   return raw.replace(/\{(\w+)\}/g, (hole, name) => (Object.hasOwn(vars, name) ? String(vars[name]) : hole));
 }
 
-module.exports = { word, wordsOf };
+module.exports = { word, wordsOf, editWordsOf };

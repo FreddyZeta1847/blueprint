@@ -226,15 +226,18 @@ function decision([id]) {
   const d = by(DECISIONS, id);
   if (!d) return { ...lostPage(), index: decisionsIndex(), back: url('decisions') };
   const near = placeOf(d) ? about(d.type, d.about).filter((x) => x !== d) : [];
-  const html = `<h1>${esc(d.title || d.question)}</h1>${tagsOf(d) ? `<p class="tags">${tagsOf(d)}</p>` : ''}<div class="lead strong">${text(d.short || '')}</div>${decisionBody(d)}${near.length ? `<div class="folds others">${fold(`o:${d.id}`, `<span class="say"><b>${esc(w('sameSubject', { p: nameOf(placeOf(d)) }))}</b></span><em>${near.length}</em>`, decisionList(near, (x) => day(x.date, { day: 'numeric', month: 'short' })))}</div>` : ''}`;
+  const own = `${pencil(d)}<h1>${esc(d.title || d.question)}</h1>${tagsOf(d) ? `<p class="tags">${tagsOf(d)}</p>` : ''}<div class="lead strong">${text(d.short || '')}</div>${decisionBody(d)}`;
+  const html = `${editable(d, own)}${near.length ? `<div class="folds others">${fold(`o:${d.id}`, `<span class="say"><b>${esc(w('sameSubject', { p: nameOf(placeOf(d)) }))}</b></span><em>${near.length}</em>`, decisionList(near, (x) => day(x.date, { day: 'numeric', month: 'short' })))}</div>` : ''}`;
   return { title: d.title || d.id, html, index: decisionsIndex(d.type, d.about), indexTitle: L('decisions'), back: placeOf(d) ? url('decisions', d.type, d.about) : url('decisions', 'none') };
 }
 
 /** The register: every time a choice was added, changed or taken away, newest first. */
 function history() {
+  // of words written again each field is told with its name, one under the other
+  const words = (e, said) => (['reworded', 'edited'].includes(e.what) ? text(said.replace(/^(title|short|choice|more|question|why|rejected|change_cost|facts|important|hard|type|about):(?: (true|false)$)?/gm, (_, f, is) => `\n**${fieldName(f)}:**${is ? ` ${L(is === 'true' ? 'yes' : 'no')}` : ''}`)) : `<p>${inline(said)}</p>`);
   const one = (e) => {
     const d = by(DECISIONS, e.id);
-    return `<li><small>${esc(L(e.what))}</small><b>${d ? decisionLink(e.id) : esc(e.id)}</b>${e.before ? `<p><del>${inline(e.before)}</del></p>` : ''}${e.choice ? `<p>${inline(e.choice)}</p>` : ''}${e.why ? `<p class="under">${inline(e.why)}</p>` : ''}</li>`;
+    return `<li><small>${esc(L(e.what))}</small><b>${d ? decisionLink(e.id) : esc(e.id)}</b>${e.before ? `<del>${words(e, e.before)}</del>` : ''}${e.choice ? words(e, e.choice) : ''}${e.why ? `<p class="under">${inline(e.why)}</p>` : ''}</li>`;
   };
   const gone = D.decisions.dismissed || [];
   const dayOf = (e) => String(e.at).slice(0, 10);

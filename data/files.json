@@ -181,12 +181,12 @@
    "page": "decisions/behaviour",
    "it": {
     "what": "Le decisioni di funzionamento, cioè come si comporta il progetto per chi lo usa, e gli argomenti che le raccolgono. Ognuna è scritta una volta sola, con tutti i cambi che ha avuto.",
-    "who": "Claude, con i suoi strumenti.",
+    "who": "Claude, con i suoi strumenti; e tu, quando correggi una decisione a mano.",
     "when": "Con la prima decisione."
    },
    "en": {
     "what": "The decisions about behaviour, how the project acts for who uses it, and the areas that hold them. Each one is written once, with every change it had.",
-    "who": "Claude, with its tools.",
+    "who": "Claude, with its tools; and you, when you correct a decision by hand.",
     "when": "With the first decision."
    }
   },
@@ -195,12 +195,12 @@
    "page": "architecture",
    "it": {
     "what": "Di che cosa è fatto il progetto: gli elementi, i loro gruppi e le decisioni che li riguardano.",
-    "who": "Claude, con i suoi strumenti.",
+    "who": "Claude, con i suoi strumenti; e tu, quando correggi una decisione a mano.",
     "when": "Con il primo elemento o la prima decisione di architettura."
    },
    "en": {
     "what": "What the project is made of: the elements, their groups and the decisions about them.",
-    "who": "Claude, with its tools.",
+    "who": "Claude, with its tools; and you, when you correct a decision by hand.",
     "when": "With the first element, or the first decision about the architecture."
    }
   },
@@ -209,12 +209,12 @@
    "page": "contracts",
    "it": {
     "what": "Che cosa si dicono gli elementi tra loro: i contratti, i percorsi e le decisioni che li riguardano.",
-    "who": "Claude, con i suoi strumenti.",
+    "who": "Claude, con i suoi strumenti; e tu, quando correggi una decisione a mano.",
     "when": "Con il primo contratto."
    },
    "en": {
     "what": "What the elements say to each other: the contracts, the paths and the decisions about them.",
-    "who": "Claude, with its tools.",
+    "who": "Claude, with its tools; and you, when you correct a decision by hand.",
     "when": "With the first contract."
    }
   },
@@ -249,12 +249,12 @@
    "path": "project/decisions-history.jsonl",
    "page": "history",
    "it": {
-    "what": "Il registro delle scelte: una riga ogni volta che una decisione è aggiunta, cambiata o tolta. Si aggiunge soltanto.",
+    "what": "Il registro delle scelte: una riga ogni volta che una decisione è aggiunta, cambiata, corretta a mano o tolta. Si aggiunge soltanto.",
     "who": "Blueprint, da solo, a ogni decisione.",
     "when": "Con la prima decisione."
    },
    "en": {
-    "what": "The register of the choices: one line each time a decision is added, changed or taken away. It only grows.",
+    "what": "The register of the choices: one line each time a decision is added, changed, corrected by hand or taken away. It only grows.",
     "who": "Blueprint, by itself, at every decision.",
     "when": "With the first decision."
    }

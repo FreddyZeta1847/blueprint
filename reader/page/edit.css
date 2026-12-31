@@ -1,0 +1,39 @@
+/* a decision being corrected: the rows it is read in, with fields for words */
+.pencil,.edit-add{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:4px 12px;border:1px solid #a9c0e6;color:var(--link);font-weight:500}
+:is(.pencil,.edit-add):hover{background:var(--hover);border-color:var(--link)}
+.pencil{float:right;margin:8px 0 8px 16px}
+.edit{padding-top:10px}
+.edit-field{display:grid;grid-template-columns:9.5rem minmax(0,1fr);gap:4px 20px;padding:10px 0;border-top:1px solid var(--line)}
+.edit-field:first-of-type{border-top:0}
+.edit-field>:is(label,span){color:var(--soft);padding-top:7px}
+.edit textarea{display:block;width:100%;min-height:40px;padding:7px 10px;font:inherit;color:var(--ink);line-height:1.5;background:#fff;border:1px solid #8aa0c6;border-radius:0;resize:none;overflow:hidden}
+.edit textarea::placeholder{color:var(--soft);opacity:1}
+.edit textarea:hover{border-color:var(--link)}
+.edit textarea:focus{outline:2px solid var(--focus);outline-offset:-1px;border-color:var(--focus)}
+.edit textarea[aria-invalid]{border-color:#b3261e}
+.edit-foot{display:flex;gap:16px;margin-top:4px;font-size:.9375rem;color:var(--soft)}
+.edit-foot:empty{display:none}
+.edit-foot output{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+.edit-foot .over,.edit-wrong{color:#b3261e;font-weight:500}
+.edit-wrong{margin-top:4px;font-size:.9375rem}
+.edit-left li{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr) 40px;gap:8px;margin-bottom:8px}
+.edit-flags{display:flex;flex-wrap:wrap;gap:4px 28px}
+.edit-flag{display:flex;align-items:center;gap:10px;min-height:36px;cursor:pointer}
+.edit-flag input{width:18px;height:18px;margin:0;accent-color:#174a9c}
+.edit-note{padding:6px 12px;background:var(--code);color:var(--soft)}
+.edit-said{flex:0 0 100%;max-height:40vh;overflow:auto;padding:10px 16px;background:#fff1d1;border:1px solid #e2b04a}
+.edit-said>p{margin-top:6px}
+.edit-bar{position:sticky;bottom:0;z-index:1;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px 0;background:#fff;border-top:1px solid var(--line)}
+.edit-bar small{color:var(--soft);font-size:.9375rem}
+.edit-bar button{min-height:40px;padding:6px 20px;font-weight:600;border:1px solid #174a9c}
+.edit-save{background:#174a9c;color:#fff}.edit-save:hover{background:#12397c}.edit-save:disabled{opacity:.6;cursor:default}
+.edit-cancel{color:var(--link)}.edit-cancel:hover{background:var(--hover)}
+.sheet :is(.edit-field,.edit-left li){grid-template-columns:minmax(0,1fr)}
+.sheet .edit-field>:is(label,span){padding-top:0}
+.sheet .edit-left li{grid-template-columns:minmax(0,1fr) 40px}.sheet .edit-left [data-left=why]{grid-row:2}
+.said{position:fixed;left:50%;top:calc(var(--bar) + 12px);z-index:30;transform:translateX(-50%);padding:10px 20px;background:#12294f;color:#fff;font-weight:500;box-shadow:0 10px 36px rgba(6,24,66,.38)}
+.said:empty{display:none}
+
+@media (max-width:640px){
+.edit-field{grid-template-columns:minmax(0,1fr)}.edit-field>:is(label,span){padding-top:0}.edit-left li{grid-template-columns:minmax(0,1fr) 40px}.edit-left [data-left=why]{grid-row:2}
+}

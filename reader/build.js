@@ -8,6 +8,8 @@
  *   consent is theirs from now on; the hook never asks. Nothing is rewritten when nothing
  *   changed. The page is written before the stamp, each through a temporary file: an open page
  *   never reloads a half-written one.
+ * - livePage(projectDir, lang) → the same page as reader/serve.js gives it to the browser: its decisions
+ *   can be corrected, and it speaks to that address and nobody else. It is never written.
  * - writeJump(projectDir, at) → go.html, a page that only goes to one of the pages of index.html: Windows drops
  *   what follows the «#» of a file it is asked to open.
  * - The texts travel as JSON with «<» escaped: they can never close their script or become code;
@@ -21,13 +23,14 @@ const crypto = require('crypto');
 const { loadLoops } = require('../hooks/lib/plan');
 const { loadAny } = require('../store/convert');
 const { readLog, sound } = require('../store/files');
-const { withChildTicks } = require('../store/ops');
+const { withChildTicks, BY_HAND } = require('../store/ops');
+const { KIND } = require('../store/schema');
 const { missing } = require('../store/missing');
 const labels = require('../store/labels');
 const { langOf, treeOf } = require('./project');
 const { MARK, foreign, saveMade, saveAsked, sourceMark, pageDir, isLinked, oddPlace, dropLinks, dropOldPage, writeWhole } = require('./state');
 const { esc } = require('./page/inline');
-const { wordsOf } = require('./words');
+const { wordsOf, editWordsOf } = require('./words');
 
 const { files: FILES } = require('../data/files.json');
 
@@ -37,6 +40,7 @@ const FONTS = [
   ['Barlow Semi Condensed', '600', 'barlow-600'], ['JetBrains Mono', '400', 'jetbrains-mono-400'],
 ];
 const SCRIPTS = ['inline.js', 'markdown.js', 'search.js', 'core.js', 'pieces.js', 'views.js', 'map.js', 'app.js'];
+const EDIT = ['edit.css', 'edit.js']; // only in the page this computer serves: a file cannot write
 const LAYOUT = 'vendor/elk.bundled.js'; // 1.6 MB that only the map of the contracts needs
 // one kind of line ending, whatever git made of the files: the browser hashes what it reads
 const partOf = (name) => fs.readFileSync(path.join(PAGE_DIR, name), 'utf8').replace(/\r\n/g, '\n');
@@ -50,19 +54,21 @@ function fontCss() {
   }).join('\n');
 }
 
-/** Our own scripts share their names, inside one function; the others speak through `self`. */
-function scriptOf(hasMap) {
+/** Our own scripts share their names, inside one function, and the one that corrects sees theirs but keeps its own; the others speak through `self`. */
+function scriptOf(hasMap, isLive) {
   const [shared, own] = [SCRIPTS.slice(0, 3), SCRIPTS.slice(3)];
-  return [...shared.map(partOf), ...(hasMap ? [partOf(LAYOUT)] : []), `(() => {\n${own.map(partOf).join('\n')}\n})();`].join('\n');
+  return [...shared.map(partOf), ...(hasMap ? [partOf(LAYOUT)] : []), `(() => {\n${own.map(partOf).join('\n')}\n${isLive ? `{\n${partOf(EDIT[1])}\n}\n` : ''}})();`].join('\n');
 }
-const parts = (hasMap) => ({ html: partOf('page.html'), css: fontCss() + partOf('page.css'), js: scriptOf(hasMap) });
+const parts = (hasMap, isLive = false) => ({ html: partOf('page.html'), css: fontCss() + partOf('page.css') + (isLive ? partOf(EDIT[0]) : ''), js: scriptOf(hasMap, isLive) });
 
 const jsonForHtml = (data) => JSON.stringify(data).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 
+const REACH = { file: 'img-src file:', live: "img-src 'self'; connect-src 'self'" }; // where the page may ask for anything
+
 function composeHtml(data, { html, css, js }) {
   const hash = crypto.createHash('sha256').update(js).digest('base64');
-  const holes = { title: esc(data.project), lang: data.lang, css, js, hash, data: jsonForHtml(data) };
-  return html.replace(/\{\{(title|lang|css|js|hash|data)\}\}/g, (_, name) => holes[name]);
+  const holes = { title: esc(data.project), lang: data.lang, css, js, hash, reach: data.edit ? REACH.live : REACH.file, data: jsonForHtml(data) };
+  return html.replace(/\{\{(title|lang|css|js|hash|reach|data)\}\}/g, (_, name) => holes[name]);
 }
 
 /** Every phase a person hears of: the first one of each loop is Claude's own check. */
@@ -91,6 +97,17 @@ const isSame = (file, text) => { try { return fs.readFileSync(file, 'utf8') === 
 function stampOf(data, source) {
   const hash = crypto.createHash('sha1').update(JSON.stringify([data, source])).digest();
   return [1 + hash.readUInt16BE(0), 1 + hash.readUInt16BE(2)];
+}
+
+/** The longest each field may be and whether it may be empty: the page says it before the store does. */
+const EDITABLE = Object.fromEntries(BY_HAND.map((name) => [name, { type: KIND.decision[name].type, max: KIND.decision[name].max, need: Boolean(KIND.decision[name].need) }]));
+
+function livePage(projectDir, lang = langOf(projectDir)) {
+  if (isLinked(projectDir)) throw new Error('blueprint/ is a link');
+  const data = dataOf(projectDir, lang);
+  const hasMap = data.data.contracts.contracts.length > 0;
+  // the stamp is the one of the file: it says which data, and stamp.svg is made with it
+  return composeHtml({ ...data, stamp: stampOf(data, parts(hasMap)), words: { ...data.words, ...editWordsOf(lang) }, edit: EDITABLE }, parts(hasMap, true));
 }
 
 function buildPage(projectDir, { lang = langOf(projectDir), asked = true } = {}) {
@@ -128,6 +145,6 @@ function writeJump(projectDir, at) {
   return file;
 }
 
-module.exports = { buildPage, writeJump, fontCss };
+module.exports = { buildPage, livePage, writeJump, fontCss };
 
 if (require.main === module) buildPage(process.argv[2], { asked: false });

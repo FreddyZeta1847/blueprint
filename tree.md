@@ -59,6 +59,7 @@
 │   │   ├── activity.ts
 │   │   ├── build-view.tsx
 │   │   ├── checks.ts
+│   │   ├── decision-edit.tsx
 │   │   ├── decisions-view.tsx
 │   │   ├── discussion-view.tsx
 │   │   ├── folds.tsx
@@ -107,11 +108,13 @@
 │   │   ├── reader-markdown.test.js
 │   │   ├── reader-pages.test.js
 │   │   ├── reader-search.test.js
+│   │   ├── reader-serve.test.js
 │   │   ├── reader.helpers.js
 │   │   ├── skills-agree.test.js
 │   │   ├── step-close.test.js
 │   │   ├── store-convert.test.js
 │   │   ├── store-decisions.test.js
+│   │   ├── store-edit.test.js
 │   │   ├── store-layout.test.js
 │   │   ├── store-ops.test.js
 │   │   ├── store-tests.test.js
@@ -139,6 +142,8 @@
 │   │   │   └── LICENSE-elkjs.md
 │   │   ├── app.js
 │   │   ├── core.js
+│   │   ├── edit.css
+│   │   ├── edit.js
 │   │   ├── inline.js
 │   │   ├── map.js
 │   │   ├── markdown.js
@@ -151,6 +156,7 @@
 │   ├── cli.js
 │   ├── open.js
 │   ├── project.js
+│   ├── serve.js
 │   ├── state.js
 │   └── words.js
 ├── skills/

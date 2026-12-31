@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-4.1.0-1F4E8C?style=for-the-badge" />
+  <img src="https://img.shields.io/badge/version-4.2.0-1F4E8C?style=for-the-badge" />
   <img src="https://img.shields.io/badge/Claude_Code-Plugin-D97757?style=for-the-badge&logo=anthropic&logoColor=white" />
   <img src="https://img.shields.io/badge/Node.js-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" />
   <img src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white" />
@@ -91,14 +91,14 @@ In a project with a plan, a pane opens beside the chat and follows the work:
 
 - **The stage in progress** at the top: where it stands or what you have to do. Amber when it is your turn, blue while Claude works.
 - **Every phase has its own view**: the options side by side while you choose, the plan by letters and sessions, the steps one by one, the tests, the problems found round by round, the checks of the trial run, how to try it and how to publish.
-- **The decisions** of every stage, grouped by kind; open one for the rest, or go to it in the page.
+- **The decisions** of every stage, grouped by kind; open one for the rest, press «✎ Edit» to correct it there, or go to it in the page.
 - **Notes** on a stage, read by Claude at the next session; **Sessions** for work in parallel; a **Legend**.
 
 `/blueprint-panel` opens or closes it. The panel follows Claude Code's language (Italian or English).
 
 ## The page
 
-One offline page to read the whole project: the plan, every stage with its phases, the decisions by kind and by stage, a map of what the project is made of, the contracts with their fields and examples, the path of a request step by step, and what each file of `blueprint/` is. With search, light and dark. No server, no tokens.
+One page to read the whole project, and to correct its decisions: the plan, every stage with its phases, the decisions by kind and by stage, a map of what the project is made of, the contracts with their fields and examples, the path of a request step by step, and what each file of `blueprint/` is. With search, light and dark. It works offline, nothing leaves your computer, and it costs no tokens.
 
 **From the panel:** press «Read the files». Nothing to install.
 
@@ -120,6 +120,19 @@ blueprint-reader
 
 The page is `blueprint/reader/index.html`, in the project and out of git. It is made only where you asked for it, and that consent is kept in `~/.claude/blueprint/reader/`, so a downloaded project cannot give it to itself. While Claude works it is kept up to date, and an open page reloads by itself. If the command is «not recognized», open a new terminal; if it still fails, the folder printed by `npm prefix -g` is missing from your PATH.
 
+### Correct a decision
+
+Press «Edit» on a decision, on the page or in the panel, and write over it. What you save takes the place of what was there, in the JSON, at once: no reason is asked, nothing is marked as changed, and Claude reads your words from then on.
+
+- **On the page** you can rewrite every text of the decision, the options left out, and whether it is important or hard to change; **in the panel**, the main texts.
+- **A choice you rewrite is yours**: it reads «decided by the user», so Claude does not change it by itself.
+- **Nothing is lost**: the words of before stay in one line of the «Register of choices».
+- **If Claude rewrote it while you were writing**, nothing is overwritten: you see both, and choose.
+
+This is for correcting. When a choice really changes and the reason matters, tell Claude: the old one then stays in the decision, with why.
+
+To save, the page is served by your own computer: a small Node process on `127.0.0.1`, at an address with a secret key, that ends by itself ten minutes after the last page is closed. A project still in Markdown, or `blueprint/reader/index.html` opened by hand, is there to read only.
+
 **Prefer Markdown?** `/blueprint:to-md` writes readable copies of everything in `blueprint/md/`.
 
 ## The data
@@ -136,7 +149,7 @@ blueprint/
 │   ├── contracts.json          what the parts tell each other: messages, paths, decisions
 │   ├── analysis.json           the longer texts
 │   ├── notes.json              your notes, stage by stage
-│   └── decisions-history.jsonl what changed, when, and who changed it
+│   └── decisions-history.jsonl what changed, when, by whom, and what it said before
 ├── stages/
 │   └── 04-the-booking-page/    one folder per stage: its place in the plan, and its name
 │       ├── stage.json          the stage itself, whatever its type
@@ -730,7 +743,7 @@ claude plugin validate .
 | `skills/`, `commands/`, `data/` | what Claude reads: skills, commands, the context points and the loops |
 | `store/` | the data: its fields (`schema.js`), the tools, the conversion |
 | `hooks/` | the Node hooks with `lib/` and `tests/`; `panel.tsx` and `panel/` for the panel |
-| `reader/` | the `blueprint-reader` command and its page |
+| `reader/` | the `blueprint-reader` command, its page, and the small server that lets it save (`serve.js`) |
 | `assets/` | logo and the «How it works» picture (`how-it-works.js` draws it) |
 
 The technical plan's method is adapted from the `writing-plans` skill of [superpowers](https://github.com/obra/superpowers) by Jesse Vincent (MIT, [licence](skills/implementation-planning/LICENSE-superpowers.txt)). The map of the page is laid out by [elkjs](https://github.com/kieler/elkjs) (EPL-2.0, [licence](reader/page/vendor/LICENSE-elkjs.md)).
