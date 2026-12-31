@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-4.0.0-1F4E8C?style=for-the-badge" />
+  <img src="https://img.shields.io/badge/version-4.1.0-1F4E8C?style=for-the-badge" />
   <img src="https://img.shields.io/badge/Claude_Code-Plugin-D97757?style=for-the-badge&logo=anthropic&logoColor=white" />
   <img src="https://img.shields.io/badge/Node.js-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" />
   <img src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white" />
@@ -42,7 +42,7 @@ The first time Claude saves something, Claude Code asks whether it may use Bluep
 
 **Update:** `claude plugin marketplace update blueprint`, then `claude plugin update blueprint@blueprint`, and restart Claude Code.
 
-**A project begun before version 4** kept everything in Markdown. It still works; `/blueprint:convert` moves it to the [new data](#the-data) and keeps the old files.
+**A project begun before version 4** kept everything in Markdown. It still works; `/blueprint:update` moves it to the [new data](#the-data), divides what it holds and keeps the old files.
 
 ## How it works
 
@@ -83,7 +83,7 @@ No other plugin is needed for any of this: the review uses `/code-review`, which
 | **Architecture** | what is it made of, where does it run? | an element: the site, the server, the database |
 | **Contracts** | what do two parts tell each other? | a contract, with its messages, fields and examples |
 
-Each decision has a title, one clear sentence, the choice, why it won and what was left out. The few that matter most are marked **important**; a hard-to-change one is never decided by Claude alone. When one changes, the old choice stays with it ([an example](#what-is-inside-file-by-file)). Claude is shown what is already decided, at the opening of a discussion or when it adds a decision elsewhere, and says whether the one of now is new or changes another.
+Each decision has a title, one clear sentence, the choice in full, why it won and what was left out. The few that matter most are marked **important**; a hard-to-change one is never decided by Claude alone. When one changes, the old choice stays with it ([an example](#what-is-inside-file-by-file)). Claude is shown what is already decided, at the opening of a discussion or when it adds a decision elsewhere, and says whether the one of now is new or changes another.
 
 ## The panel
 
@@ -693,7 +693,7 @@ What is always refused: a phase skipped, a stage that leaves build with a step s
 | Type | Name | What it does |
 |---|---|---|
 | Command | `/blueprint:blueprint` | Starts Blueprint in a repo |
-| Command | `/blueprint:convert` | Moves a project from the old Markdown files to the new data |
+| Command | `/blueprint:update` | Brings the project to today's data: from the old Markdown files, or finishing one already in JSON. `/blueprint:convert` is its old name |
 | Command | `/blueprint:to-md` | Writes readable Markdown copies in `blueprint/md/` |
 | Command | `/blueprint:deep-review` | Optional, costs tokens: agents re-read the decisions for contradictions of meaning |
 | Command | `/blueprint-panel` | Opens or closes the panel (`piano`, `sessioni`, `legenda` pick a screen) |

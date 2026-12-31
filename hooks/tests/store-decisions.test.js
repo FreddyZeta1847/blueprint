@@ -248,3 +248,20 @@ test('put in order, a dash between the words and the bold marks are no words', (
   save(home, 'decision', { ...DECISION, id: 'web', question: 'What answers?', title: 'Web server', choice: 'Express', why: 'small and known', rejected: [{ what: 'Koa', why: 'newer' }], hard: true, by: 'user' });
   assert.equal(load().decisions.decisions[0].choice, 'Express');
 });
+
+test('a choice with many parts becomes a list with the same words, also when it is hard and the user\'s; another word does not pass', () => {
+  const { home, load } = makeStore();
+  save(home, 'area', AREA);
+  const mine = { ...DECISION, by: 'user', hard: true, rejected: REJECTED, stage: 'rules' };
+  save(home, 'decision', { ...mine, id: 'trials', question: 'Which trials?', choice: 'On a phone; with no network; a payment that fails' });
+  save(home, 'decision', { ...mine, id: 'counted', question: 'In which order?', choice: '1) phone, 2) network' });
+  const list = '- On a phone\n- With no network\n- A payment that fails';
+  save(home, 'decision', { id: 'trials', choice: list });
+  save(home, 'decision', { id: 'counted', choice: '1. phone\n2. network' });
+  const [trials, counted] = ['trials', 'counted'].map((id) => load().decisions.decisions.find((d) => d.id === id));
+  assert.equal(trials.choice, list);
+  assert.equal(counted.choice, '1. phone\n2. network');
+  assert.ok(trials.by === 'user' && !trials.changes, 'nobody chose it again');
+  assert.match(refused(() => save(home, 'decision', { id: 'trials', choice: `${list}\n- By night` })), /already there, and its choice is/);
+  assert.match(refused(() => save(home, 'decision', { id: 'trials', short: 'Three trials.' })), /hard to change/);
+});

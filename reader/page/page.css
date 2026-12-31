@@ -153,6 +153,8 @@ q{font-family:var(--read)}
 .inside>.rows:first-child>div:first-child{border-top:0}
 .rows.small+.rows.small,.inside>.rows+.rows.small{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
 .gone .say>b{text-decoration:line-through}
+.chosen{margin-top:14px;padding:10px 14px 12px;background:var(--code)}
+.chosen>h4{margin:0 0 4px;font-size:.9375rem;font-weight:600;color:var(--soft)}
 .tech{border:1px solid var(--line);margin-top:10px}
 .tech>summary{margin:0;padding:7px 12px;color:var(--link);font-weight:500}
 .tech>summary .chev{color:var(--link)}

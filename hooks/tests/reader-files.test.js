@@ -87,7 +87,7 @@ test('a name is only text, and a project still in Markdown says how to move', ()
   write(at(dir, 'a & b.json'), '{}');
   assert.match(pagesOf(dir).draw('files'), /a &amp; b\.json/);
   const old = pagesOf(makeOld().dir).draw('files');
-  assert.match(old, /blueprint:convert/);
+  assert.match(old, /blueprint:update/);
   assert.doesNotMatch(old, /Not a file Blueprint knows/);
 });
 

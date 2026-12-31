@@ -23,7 +23,7 @@ this command when nothing else has that name.
 - **A card but no plan** → show the card briefly. Confirmed → `blueprint:create-plan`; not yet → go on with
   `blueprint:get-context` to finish it.
 - **It still keeps its data in Markdown** (Blueprint before version 4, or a `vault-<project>/` folder) → propose, in one
-  line, to move it to the new data: `/blueprint:convert`. Nothing is lost, the old files are kept. If they say
+  line, to move it to the new data: `/blueprint:update`. Nothing is lost, the old files are kept. If they say
   no, go on with the files as they are.
 
 ## 2. The `blueprint/` folder

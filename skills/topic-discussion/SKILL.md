@@ -158,8 +158,10 @@ Never show the recap before the decisions are saved. In the user's language, all
 ```
 
 - **Title:** what it is about, never the answer, at most 40 characters: it has to stay right when the choice changes.
-- **In short:** what was decided, one sentence, at most 140 characters.
-- **More:** how it works in practice and what it costs. All three for someone who did not follow the work.
+- **In short:** what was decided, one sentence, at most 140 characters. The thing itself: of six trials, say that they
+  are six and what they try, not that «we use more trials».
+- **Choice:** exact and whole; the page shows it too. Many parts are a list, one per line («- …»).
+- **More:** how it works in practice and what it costs. Title, In short and More are for someone who did not follow the work.
 - **Important:** only when it changes what the user sees or does, or others rest on it; at most three per stage.
 - **A refusal** says why. A hard decision marked as yours: ask the user in plain words ("This one is hard to
   change later, so I need your clear OK: …"), then save it as theirs; never relabel it to get past. A clash

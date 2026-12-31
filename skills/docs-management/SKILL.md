@@ -94,7 +94,7 @@ people; no file names, fields, commands, versions, nor words nobody explained. S
 Not «The stage of origin is not touched: the change writes where and when», but «When a decision changes,
 you still see what was chosen before».
 
-`choice` and `why` are for whoever works on it later: exact, with names and values. `important` only
+`choice` and `why`: exact, with names and values. `choice` is shown: **many parts, a list**. `important` only
 when it changes what the user sees or does, or others rest on it: **at most three per stage**.
 
 **The title is the subject, never the answer**: «Database», not «Everything in SQL». It stays right when the
@@ -113,7 +113,7 @@ in one plain line and let the user decide. A form fix (a missing sentence, a wro
 ## 7. A project still in Markdown
 
 Before version 4 the same things were Markdown files; a hook says so at the start. `read` works, the
-other tools don't. **Propose once, in one line, to convert it** (`/blueprint:convert`: nothing is lost, the old files
-are kept). If the user says no, go on with Write and Edit in the old formats, which the hooks still check:
+other tools don't. **Propose once, in one line, to convert it** (`/blueprint:update`: nothing is lost, the old files
+are kept). If they say no, go on with Write and Edit in the old formats, which the hooks still check:
 decisions `formats/old/decisions-folder.md`, new files `formats/old/templates.md`; plans `formats/old/plain-plan.md`;
 card and plan `formats/old/context-and-plan.md`; `formats/old/checks.md`, `formats/old/reviews.md`.

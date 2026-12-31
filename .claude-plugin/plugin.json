@@ -1,6 +1,6 @@
 {
   "name": "blueprint",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "description": "From the first message to a staged plan: a context derived before it is asked, a plan built on written best practices, a fixed loop for every stage, and decisions filed by how it works, architecture and contracts, kept as data Claude reads a piece at a time.",
   "author": {
     "name": "FreddyZeta1847"
