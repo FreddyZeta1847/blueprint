@@ -97,7 +97,7 @@ Exceptions, because the panel and the hooks rely on them:
 | **Discuss & decide** | `blueprint:topic-discussion` | Every topic of a discussion stage. |
 | **Plan an implementation** | `blueprint:implementation-planning` | The `plan` phase of an implementation stage; its `parallel.md` when the build has parts. |
 | **The data** | `blueprint:docs-management` | Before writing a decision, an element, a contract or a plan. |
-| **Convert, copy** | `/blueprint:convert`, `/blueprint:to-md` (commands) | An old project to the new data; readable Markdown copies. |
+| **Update, copy** | `/blueprint:update`, `/blueprint:to-md` (commands) | A project to today's data and division, from Markdown too; readable Markdown copies. |
 | **Semantic review** | `/deep-review` (command) | Opt-in, expensive check of the decisions' meaning. Explicit only. |
 
 Messages signed `[Blueprint]` come from the hooks and the tools. When one refuses something, read its

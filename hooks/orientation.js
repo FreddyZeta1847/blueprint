@@ -46,7 +46,7 @@ const { ID } = require('../store/rules');
 const BUDGET = 1500;
 const LOAD_SKILL = 'Load `blueprint:using-blueprint` before any Blueprint step.';
 const TOOLS = `Its data is JSON in blueprint/: never open or write those files, use the tools \`read\`, \`save\`, \`move\`, \`tick\` (or ${storeCommand()} help).`;
-const TO_CONVERT = '[Blueprint] This project still keeps its data in Markdown; Blueprint now writes JSON. Before working on it propose to the user, in one line, to convert it (`/blueprint:convert`: nothing is lost, the old files stay in blueprint/archive/). If they say no, go on with the files as they are.';
+const TO_CONVERT = '[Blueprint] This project still keeps its data in Markdown; Blueprint now writes JSON. Before working on it propose to the user, in one line, to convert it (`/blueprint:update`: nothing is lost, the old files stay in blueprint/archive/). If they say no, go on with the files as they are.';
 const NOT_OPENED = 'Not opened yet: when the user goes on with the plan, say its name and topics (if any) and start; wait only if you need something from them (missing context, a real choice). Never list its phases or explain how you will work.';
 
 // ---------------------------------------------------------------- the plan

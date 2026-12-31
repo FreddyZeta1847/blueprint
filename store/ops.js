@@ -57,7 +57,7 @@ function open(home) {
   // with one file unread its content is not in memory: nothing at all is written until it is mended
   const bad = data.broken.find((b) => !b.local);
   if (formatOf(home.dir) !== 'markdown') return bad ? refuse(unread(bad)) : data;
-  return refuse(bad ? unread(bad) : 'This project still keeps its data in Markdown. Propose to the user to move it to the new format (command `convert`): nothing is lost, the old files are kept in blueprint/archive/.');
+  return refuse(bad ? unread(bad) : 'This project still keeps its data in Markdown. Propose to the user to move it to the new format (`/blueprint:update`): nothing is lost, the old files are kept in blueprint/archive/.');
 }
 
 // ---------------------------------------------------------------- merging
@@ -316,8 +316,8 @@ function saveStages(data, input, opts) {
 
 // ---- decisions
 
-/** The same words, whatever the spaces, the capitals and the punctuation; a sign («<», «€», «-») is a word. */
-const bareWords = (s) => String(s || '').toLowerCase().replace(/[\s.,;:!?"'’«»“”`()]+/g, ' ').trim();
+/** The same words, whatever the spaces, the capitals and the punctuation; a sign («<», «€», «-») is a word, the mark of a list is not. */
+const bareWords = (s) => String(s || '').toLowerCase().replace(/^[ \t]*[-*+][ \t]+(?=\S)/gm, '').replace(/[\s.,;:!?"'’«»“”`()]+/g, ' ').trim();
 const same = (a, b) => bareWords(a) === bareWords(b);
 
 /** Who changes a decision is written down; when it is hard to change, only the user does. */
@@ -329,7 +329,10 @@ function checkWho(old, given, what) {
 // what a decision says besides its choice: other words may turn it into another one
 const SAYS = ['choice', 'question', 'title', 'type', 'about', 'short', 'more', 'why', 'rejected', 'change_cost', 'facts'];
 /** What of it is said in another way; a field that was empty is only filled. */
-const reworded = (old, whole) => SAYS.filter((f) => !isEmpty(old[f]) && !same(JSON.stringify(old[f]), JSON.stringify(whole[f] ?? '')));
+const reworded = (old, whole) => {
+  const said = (v) => (typeof v === 'string' ? v : JSON.stringify(v ?? ''));
+  return SAYS.filter((f) => !isEmpty(old[f]) && !same(said(old[f]), said(whole[f])));
+};
 const saying = (d, names) => names.map((f) => `${f}: ${typeof d[f] === 'string' ? d[f] : JSON.stringify(d[f] ?? '')}`).join('\n');
 
 /** One from the old files gets its type, once: in that call its words go to their own fields, and nobody decides anything again. */

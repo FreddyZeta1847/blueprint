@@ -135,7 +135,7 @@ test('counts, findings and rounds spoiled by hand never stop a page', () => {
   }
 });
 
-test('rounds from the last, tests by letter, one note for them all; the exact words of a decision apart', () => {
+test('rounds from the last, tests by letter, one note for them all', () => {
   const { dir } = full();
   const old = (round) => ({ round, findings: [] });
   write(at(dir, 'stages/02-the-site/review.json'), JSON.stringify({ v: 1, round: 3, findings: [{ id: 'a', text: 'It leaks', status: 'open' }], history: [old(1), old(2)] }));
@@ -148,7 +148,18 @@ test('rounds from the last, tests by letter, one note for them all; the exact wo
   assert.ok(inOrder('>A. The list of books<', '>B. The books<'), 'tests, by the name the plan gives');
   assert.equal(stage.split('Numeri detti da Claude').length, 2);
   assert.ok(stage.includes('1 aperto') && !stage.includes('1 aperti'));
-  assert.match(draw('decision/loan-length'), /Com’è scritta per Claude[^]*Four weeks/);
+});
+
+test('what was chosen is in sight, whole and as a list, right under the short sentence', () => {
+  const { dir, home } = full();
+  saveNew(home, { ...DECISION, id: 'trials', title: 'The trials', short: 'Two trials.', more: 'By hand.', choice: '- On a phone\n- With no network', question: 'Which trials?', stage: 'rules' });
+  saveNew(home, { ...DECISION, id: 'again', title: 'Said twice', short: 'A loan lasts a week.', choice: 'a loan lasts a week', question: 'And this?', stage: 'rules' });
+  const { draw } = pagesOf(dir, 'it');
+  const page = draw('decision/trials');
+  assert.match(page, /Two trials\.[^]*Che cosa abbiamo scelto<\/h4>[^]*<li[^>]*>[^<]*On a phone[^]*<li[^>]*>[^<]*With no network[^]*By hand\./);
+  assert.ok(!/<details[^]*On a phone/.test(page.slice(page.indexOf('<h1>'))), 'nothing to open to read it');
+  assert.match(page, /Nome nei dati[^]*trials/);
+  assert.ok(!draw('decision/again').split('folds others')[0].includes('Che cosa abbiamo scelto'), 'not said twice');
 });
 
 test('decisions with no subject have a page of their own, and no «others about it»', () => {

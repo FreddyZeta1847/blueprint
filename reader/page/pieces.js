@@ -30,13 +30,17 @@ function changesHtml(d) {
 const usedBy = (id) => DECISIONS.filter((d) => (d.depends_on || []).includes(id));
 const listOf = (items) => (items.length ? items.join(', ') : '');
 
+/** What was chosen, whole: the short sentence often says only that a choice was made. Not when it is that sentence again. */
+function chosenHtml(d) {
+  const bare = (s) => String(s || '').toLowerCase().replace(/[\s.]+/g, ' ').trim();
+  return d.choice && bare(d.choice) !== bare(d.short) ? `<div class="chosen"><h4>${esc(w('chosen'))}</h4>${text(d.choice)}</div>` : '';
+}
+
 function decisionBody(d) {
   const rejected = (d.rejected || []).map((r) => `<li><strong>${inline(upper(r.what))}</strong>${r.why ? `<br>${inline(r.why)}` : ''}</li>`).join('');
   const touches = (d.affects || []).map((id) => { const p = anyPlace(id); return p ? placeLink(p.type, id) : esc(id); });
-  const exact = [[L('choice'), d.choice && text(d.choice)], [w('idOf'), `<code>${esc(d.id)}</code>`]]; // the plain words above say the same
-  return `${d.more ? `<div class="lead">${text(d.more)}</div>` : ''}${rows([
+  return `${chosenHtml(d)}${d.more ? `<div class="lead">${text(d.more)}</div>` : ''}${rows([
     [w('question'), d.question && inline(d.question)],
-    [L('choice'), !d.short && d.choice && text(d.choice)],
     [L('why'), d.why && text(d.why)],
     [L('rejected'), rejected && `<ul class="plain">${rejected}</ul>`],
     [w('story'), changesHtml(d)],
@@ -53,7 +57,8 @@ function decisionBody(d) {
     [L('depends_on'), listOf((d.depends_on || []).map(decisionLink))],
     [w('usedBy'), listOf(usedBy(d.id).map((x) => decisionLink(x.id)))],
     [L('affects'), listOf(touches)],
-  ], 'small')}${fold(`x:${d.id}`, esc(w('exactWords')), rows(d.short ? exact : exact.slice(1), 'small'), { cls: 'tech' })}`;
+    [w('idOf'), `<code>${esc(d.id)}</code>`],
+  ], 'small')}`;
 }
 
 /** `side`: what the row says on the right (where it belongs, or when it was taken). */

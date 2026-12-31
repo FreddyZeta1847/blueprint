@@ -204,7 +204,7 @@ test('a stage closed with the tool and the next only announced: Claude is sent o
 
 test('an old project is told to propose the conversion; a new one and a converted one are not', () => {
   const { dir } = makeOld();
-  assert.match(start(dir), /still keeps its data in Markdown.*\/blueprint:convert/);
+  assert.match(start(dir), /still keeps its data in Markdown.*\/blueprint:update/);
   assert.doesNotMatch(start(makeProject({ vault: null }).dir), /Markdown/);
   assert.doesNotMatch(start(makeStore().dir), /Markdown/);
 });
