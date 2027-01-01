@@ -1,5 +1,5 @@
 /*
- * Gives the reader's page to the browser from this computer, so that a decision can be corrected on it:
+ * Gives the reader's page to the browser from this computer, so that what it shows can be corrected on it:
  * a page opened as a file cannot write. No dependencies, nothing leaves the computer.
  *
  * - serveProject(projectDir) → the address of the page, or '' when there is none to give (a project
@@ -12,7 +12,7 @@
  *   GET  /stamp.svg   which version of the page is the last (page/app.js reloads by it); when the data
  *                     changed the page of blueprint/reader/ is made again first
  *   GET  /alive       the version of Blueprint that is answering
- *   POST /edit        a decision corrected: { id, fields, was } (`edit` of store/ops.js)
+ *   POST /edit        what the person writes by hand: { do, … } (store/hand.js)
  *
  * Who may ask: it listens on 127.0.0.1 only, the key is a secret of the person's folder, the name asked
  * for must be this one (a site that makes its own name lead here is refused) and a write must come from
@@ -25,7 +25,8 @@ const http = require('http');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 const files = require('../store/files');
-const { edit, homeOf } = require('../store/ops');
+const { homeOf } = require('../store/ops');
+const { byHand } = require('../store/hand');
 const { livePage, buildPage } = require('./build');
 const { isStale, pageDir, readerDir, writeWhole } = require('./state');
 const { langOf } = require('./project');
@@ -57,8 +58,8 @@ function stampNow(projectDir) {
 
 function saveEdit(projectDir, text) {
   try {
-    const { text: said, now } = edit(homeOf(projectDir), JSON.parse(text));
-    return { ok: !now, text: said, ...(now && { now }) };
+    const { text: said, id, now } = byHand(homeOf(projectDir), JSON.parse(text));
+    return { ok: !now, text: said, ...(id && { id }), ...(now && { now }) };
   } catch (e) {
     return { ok: false, text: e.message };
   }

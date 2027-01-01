@@ -1,22 +1,38 @@
-/* a decision being corrected: the rows it is read in, with fields for words */
-.pencil,.edit-add{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:4px 12px;border:1px solid #a9c0e6;color:var(--link);font-weight:500}
-:is(.pencil,.edit-add):hover{background:var(--hover);border-color:var(--link)}
-.pencil{float:right;margin:8px 0 8px 16px}
+/* what is written by hand: the rows it is read in, with fields for words */
+:is(.hand button,.edit-add){display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:4px 12px;border:1px solid #a9c0e6;color:var(--link);font-weight:500}
+:is(.hand button,.edit-add):hover{background:var(--hover);border-color:var(--link)}
+.hand{float:right;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin:8px 0 8px 16px}
+.hand [data-ask]{border-color:transparent}.log .hand{margin-top:0}
+.sheet .hand{float:none;justify-content:flex-start;margin:0 0 8px}
+.adder{margin-top:18px}
 .edit{padding-top:10px}
 .edit-field{display:grid;grid-template-columns:9.5rem minmax(0,1fr);gap:4px 20px;padding:10px 0;border-top:1px solid var(--line)}
 .edit-field:first-of-type{border-top:0}
 .edit-field>:is(label,span){color:var(--soft);padding-top:7px}
-.edit textarea{display:block;width:100%;min-height:40px;padding:7px 10px;font:inherit;color:var(--ink);line-height:1.5;background:#fff;border:1px solid #8aa0c6;border-radius:0;resize:none;overflow:hidden}
+:is(.edit,.ask) textarea{display:block;width:100%;min-height:40px;padding:7px 10px;font:inherit;color:var(--ink);line-height:1.5;background:#fff;border:1px solid #8aa0c6;border-radius:0;resize:none;overflow:hidden}
 .edit textarea::placeholder{color:var(--soft);opacity:1}
-.edit textarea:hover{border-color:var(--link)}
-.edit textarea:focus{outline:2px solid var(--focus);outline-offset:-1px;border-color:var(--focus)}
+:is(.edit,.ask) textarea:hover{border-color:var(--link)}
+:is(.edit,.ask) textarea:focus{outline:2px solid var(--focus);outline-offset:-1px;border-color:var(--focus)}
 .edit textarea[aria-invalid]{border-color:#b3261e}
 .edit-foot{display:flex;gap:16px;margin-top:4px;font-size:.9375rem;color:var(--soft)}
 .edit-foot:empty{display:none}
 .edit-foot output{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
 .edit-foot .over,.edit-wrong{color:#b3261e;font-weight:500}
 .edit-wrong{margin-top:4px;font-size:.9375rem}
-.edit-left li{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr) 40px;gap:8px;margin-bottom:8px}
+.edit select{min-height:40px;max-width:100%;padding:6px 10px;font:inherit;color:var(--ink);background:#fff;border:1px solid #8aa0c6;border-radius:0}
+.edit select:focus-visible{outline:2px solid var(--focus);outline-offset:-1px}
+.edit-two{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr) 40px;gap:8px;margin-bottom:8px}
+.edit-two.one{grid-template-columns:minmax(0,1fr) 40px}
+.edit-two>[data-part=words]{grid-column:1/3}
+.edit-rows [data-row=field]{padding-bottom:10px}
+.edit-message{margin-bottom:16px;padding:12px 14px;background:var(--code)}
+.edit-message .edit-two.one textarea{font-weight:600}
+.edit-part{display:grid;grid-template-columns:8rem minmax(0,1fr);gap:4px 14px;margin-bottom:8px}
+.edit-part>span{color:var(--soft);padding-top:7px}
+.edit-rests{flex:0 0 100%;color:var(--soft)}.edit-rests b{font-weight:500;margin-right:4px}.edit-rests small{font-size:inherit}
+.ask{clear:both;margin:0 0 16px;padding:14px 16px;background:var(--code);border-left:3px solid #174a9c}
+.ask p{margin-top:4px;max-width:70ch}.ask .edit-part{margin:12px 0 0}.ask .edit-said{margin-top:12px}
+.ask-foot{display:flex;flex-wrap:wrap;gap:8px 12px;margin-top:12px}
 .edit-flags{display:flex;flex-wrap:wrap;gap:4px 28px}
 .edit-flag{display:flex;align-items:center;gap:10px;min-height:36px;cursor:pointer}
 .edit-flag input{width:18px;height:18px;margin:0;accent-color:#174a9c}
@@ -25,15 +41,19 @@
 .edit-said>p{margin-top:6px}
 .edit-bar{position:sticky;bottom:0;z-index:1;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px 0;background:#fff;border-top:1px solid var(--line)}
 .edit-bar small{color:var(--soft);font-size:.9375rem}
-.edit-bar button{min-height:40px;padding:6px 20px;font-weight:600;border:1px solid #174a9c}
+:is(.edit-bar,.ask-foot) button{min-height:40px;padding:6px 20px;font-weight:600;border:1px solid #174a9c}
 .edit-save{background:#174a9c;color:#fff}.edit-save:hover{background:#12397c}.edit-save:disabled{opacity:.6;cursor:default}
 .edit-cancel{color:var(--link)}.edit-cancel:hover{background:var(--hover)}
-.sheet :is(.edit-field,.edit-left li){grid-template-columns:minmax(0,1fr)}
-.sheet .edit-field>:is(label,span){padding-top:0}
-.sheet .edit-left li{grid-template-columns:minmax(0,1fr) 40px}.sheet .edit-left [data-left=why]{grid-row:2}
+.sheet .edit-field,.sheet .edit-part{grid-template-columns:minmax(0,1fr)}.sheet :is(.edit-field,.edit-part)>:is(label,span){padding-top:0}.sheet .edit-two{grid-template-columns:minmax(0,1fr) 40px}.sheet .edit-two>:nth-child(2):not(button){grid-area:2/1}.sheet .edit-two>button{grid-area:1/2}.sheet .edit-two>[data-part=words]{grid-area:3/1}
+.sheet .edit-bar{bottom:-26px;padding-bottom:22px}
+.edit-more{border-top:1px solid var(--line)}
+.edit-more summary{display:flex;align-items:center;gap:8px;min-height:44px;color:var(--link);font-weight:500;cursor:pointer;list-style:none}
+.edit-more summary::-webkit-details-marker{display:none}
+.edit-more summary .i{margin:0}.edit-more[open] summary .i{transform:rotate(90deg)}
 .said{position:fixed;left:50%;top:calc(var(--bar) + 12px);z-index:30;transform:translateX(-50%);padding:10px 20px;background:#12294f;color:#fff;font-weight:500;box-shadow:0 10px 36px rgba(6,24,66,.38)}
 .said:empty{display:none}
 
 @media (max-width:640px){
-.edit-field{grid-template-columns:minmax(0,1fr)}.edit-field>:is(label,span){padding-top:0}.edit-left li{grid-template-columns:minmax(0,1fr) 40px}.edit-left [data-left=why]{grid-row:2}
+.edit-field,.edit-part{grid-template-columns:minmax(0,1fr)}:is(.edit-field,.edit-part)>:is(label,span){padding-top:0}.edit-two{grid-template-columns:minmax(0,1fr) 40px}.edit-two>:nth-child(2):not(button){grid-area:2/1}.edit-two>button{grid-area:1/2}.edit-two>[data-part=words]{grid-area:3/1}
+.hand{margin-left:10px}
 }

@@ -5,7 +5,6 @@
  *   save(home, kind, input, opts)   adds or changes one thing, or a list of the same kind
  *   move(home, input)               a stage or a topic goes on, back, is opened or closed
  *   tick(home, input)               sub-tasks done, by the main session or by one that builds a part
- *   edit(home, input)               the person rewrites a decision, on the page or in the panel: never Claude
  *   homeOf(cwd)                     which project a session works on: { dir, child, copy }
  *   withOwnTicks(home, data)        the data as a session that builds a part sees it
  *
@@ -17,7 +16,7 @@
  */
 const path = require('path');
 const { KIND, FILL } = require('./schema');
-const { spelled, problems, oneLine, ordered, isEmpty, isRecord, ID } = require('./rules');
+const { spelled, problems, isEmpty, isRecord, ID } = require('./rules');
 const files = require('./files');
 const T = require('./plan-text');
 const { atOpening, askFirst } = require('./known');
@@ -334,6 +333,10 @@ const reworded = (old, whole) => {
   const said = (v) => (typeof v === 'string' ? v : JSON.stringify(v ?? ''));
   return SAYS.filter((f) => !isEmpty(old[f]) && !same(said(old[f]), said(whole[f])));
 };
+/** What a decision says: what the person may rewrite by hand, and what the history gives back (store/hand.js). */
+const WORDS = ['title', 'short', 'choice', 'more', 'question', 'why', 'rejected', 'change_cost', 'facts', 'important', 'hard'];
+/** What it said, of the words that are others now: so that the person can put them back. */
+const wasWords = (old, whole) => Object.fromEntries(WORDS.filter((f) => JSON.stringify(old[f] || '') !== JSON.stringify(whole[f] || '')).map((f) => [f, old[f] === undefined ? null : old[f]]));
 /** Those fields as text, each after its name; what has many lines, a list too, starts under it. */
 const saying = (d, names) => names.map((f) => {
   const v = f === 'rejected' ? (d[f] || []).map((r) => `- ${r.what}${r.why ? `: ${r.why}` : ''}`).join('\n') : typeof d[f] === 'string' ? d[f] : String(d[f] ?? (KIND.decision[f].type === 'bool' ? false : ''));
@@ -375,7 +378,7 @@ function saveDecision(data, input, opts) {
   // Claude's own easy ones aside, the words that were there are kept in the history
   const other = old && (old.hard || old.by !== 'claude') ? reworded(old, whole) : [];
   if (other.length && !sorting) checkWho(old, given, `changes what it says (${other.join(', ')})`);
-  const entry = !old ? { what: 'added', choice: whole.choice, why: because || whole.why, stage } : other.length ? { what: 'reworded', before: saying(old, other), choice: saying(whole, other), why: because, stage } : null;
+  const entry = !old ? { what: 'added', choice: whole.choice, why: because || whole.why, stage } : other.length ? { what: 'reworded', before: saying(old, other), choice: saying(whole, other), why: because, stage, was: wasWords(old, whole) } : null;
   return putDecision(data, old, whole, `${old ? 'Updated' : 'Added'}: decision ${whole.id}.`, entry);
 }
 
@@ -395,7 +398,7 @@ function saveChange(data, input, opts) {
   delete whole.retired;
   const kept = ['short', 'more', 'why', 'rejected'].filter((f) => !(f in given) && !isEmpty(old[f]));
   return putDecision(data, old, whole, [`Changed: decision ${old.id}. Before: ${shown(old.choice)}. Now: ${shown(whole.choice)}.`,
-    ...(kept.length ? [`Its ${kept.join(', ')} ${kept.length > 1 ? 'are' : 'is'} still what it said before: correct what no longer holds (save, kind "decision").`] : [])].join('\n'), { what: 'changed', before: old.choice, choice: whole.choice, why: because, stage });
+    ...(kept.length ? [`Its ${kept.join(', ')} ${kept.length > 1 ? 'are' : 'is'} still what it said before: correct what no longer holds (save, kind "decision").`] : [])].join('\n'), { what: 'changed', before: old.choice, choice: whole.choice, why: because, stage, was: wasWords(old, whole) });
 }
 
 /** Everything the old choice came with, also what stays the same: later nobody could tell. */
@@ -413,46 +416,6 @@ function retireDecision(data, old, given, why) {
   const stage = inStage(data, given);
   old.retired = { ...(stage && { stage }), date: today(), why };
   return { text: `Retired: ${given.id}${stage ? `, in ${stage}` : ''}. It is kept, with why.${stage ? '' : ' To have it in the folder of a stage too, say its "stage".'}`, log: [{ what: 'retired', id: old.id, choice: old.choice, why, by: given.by || old.by, hard: old.hard }] };
-}
-
-/** What the person may rewrite with their own hand. What it is about, where it was born and its past are not words. */
-const BY_HAND = ['title', 'short', 'choice', 'more', 'question', 'why', 'rejected', 'change_cost', 'facts', 'important', 'hard'];
-/** One value as it is compared: the page and the panel show it with its spaces in order, and no `false`. */
-const plainValue = (name, value) => (isEmpty(value) || value === false ? '' : JSON.stringify(ordered({ [name]: KIND.decision[name] }, { [name]: value })[name]).replace(/(?:\\[nrt]|\s)+/g, ' '));
-/** Its breaks of line count too: a choice put in a list is another text. */
-const isRewritten = (name, a, b) => plainValue(name, a) !== plainValue(name, b) || (typeof b === 'string' && b.replace(/\r\n?/g, '\n').trim() !== String(a || '').trim());
-
-/**
- * The person corrects a decision with their own hand: { id, fields, was }. The words given take the place
- * of the ones there, at once: no change is told in it, no reason is asked, and nobody but them is needed.
- * One line of the history keeps what it said, as for every rewording.
- * `was`: what those fields said when they were opened. If one says something else by now nothing is
- * written, and `now` gives back what it says: { text, now }.
- */
-function edit(home, input) {
-  const { id, fields, was } = isRecord(input) ? input : {};
-  if (!isRecord(fields) || !Object.keys(fields).length) refuse('Not saved: nothing was given to rewrite.');
-  const odd = Object.keys(fields).filter((f) => !BY_HAND.includes(f));
-  if (odd.length) refuse(`Not saved: ${quoted(odd)} cannot be rewritten by hand. What can: ${BY_HAND.join(', ')}.`);
-  let now = null;
-  const { results } = change(home, (data) => {
-    const old = decisionOf(data, id);
-    if (!old) refuse(`There is no decision «${asShown(id || '', 80)}».`);
-    const given = Object.fromEntries(Object.entries(oneLine(KIND.decision, fields)).map(([f, v]) => [f, typeof v === 'string' ? v.trim() : v])); // only spaces is empty
-    const moved = Object.keys(given).filter((f) => isRecord(was) && f in was && plainValue(f, was[f]) !== plainValue(f, old[f]) && isRewritten(f, old[f], given[f]));
-    if (moved.length) { now = Object.fromEntries(moved.map((f) => [f, old[f] === undefined ? null : old[f]])); return [{ text: `Not saved: ${moved.join(', ')} changed meanwhile.` }]; }
-    const names = Object.keys(given).filter((f) => isRewritten(f, old[f], given[f]));
-    if (!names.length) return [{ text: 'Nothing to save: it already says so.' }];
-    const whole = { ...old, ...Object.fromEntries(names.map((f) => [f, given[f]])) };
-    names.filter((f) => isEmpty(whole[f])).forEach((f) => { delete whole[f]; });
-    check('decision', KIND.decision, Object.fromEntries(names.map((f) => [f, given[f]])), whole, false);
-    // a choice they rewrote is theirs from now on: Claude does not change it again by itself
-    const isTheirs = names.includes('choice') && !same(old.choice, whole.choice);
-    if (isTheirs) whole.date = today();
-    if (isTheirs || (whole.hard && whole.by === 'claude')) whole.by = 'user';
-    return [putDecision(data, old, whole, `Rewritten: decision ${id} (${names.join(', ')}).`, { what: 'edited', before: saying(old, names), choice: saying(whole, names) })];
-  });
-  return { text: results.map((r) => r.text).join('\n'), ...(now && { now }) };
 }
 
 /** The decision with what is given put in it, once it is sure that it may be. */
@@ -1100,4 +1063,4 @@ function tickOwn(home, id, steps, undo) {
   });
 }
 
-module.exports = { TARGET, BY_HAND, save, edit, move, tick, homeOf, withOwnTicks, withChildTicks, Refusal, SAVE, quoted, refsIn, lostMessages, idsOf, usesOf, stepsOf, currentOf, childDir, ticksIn, phasesOf, isTopical, STAGE_FIELDS };
+module.exports = { TARGET, WORDS, change, check, checkRefs, decisionOf, putDecision, saying, same, today, refuse, runningOf, save, move, tick, homeOf, withOwnTicks, withChildTicks, Refusal, SAVE, quoted, refsIn, lostMessages, idsOf, usesOf, stepsOf, currentOf, childDir, ticksIn, phasesOf, isTopical, STAGE_FIELDS };

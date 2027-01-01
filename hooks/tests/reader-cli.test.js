@@ -236,7 +236,7 @@ test('a plugin\'s copy that breaks while loading: its own', () => {
 test('npm ships the reader and nothing else', () => {
   const [pack] = JSON.parse(execSync('npm pack --dry-run --json --ignore-scripts', { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
   const files = pack.files.map((f) => f.path);
-  for (const f of files) assert.match(f, /^(reader\/|store\/|hooks\/lib\/|data\/|package\.json$|README\.md$)/);
+  for (const f of files) assert.match(f, /^(reader\/|store\/|hooks\/lib\/|data\/|package\.json$|README\.md$|LICENSE$)/);
   assert.ok(files.includes('reader/cli.js') && files.includes('reader/page/fonts/literata.woff2') && files.includes('data/loops.json'));
 });
 

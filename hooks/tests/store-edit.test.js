@@ -12,7 +12,8 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { cleanup, read } = require('./helpers');
 const { makeStore, makeOld, refused, at, AREA, DECISION } = require('./store.helpers');
-const { save, edit, BY_HAND } = require('../../store/ops');
+const { save } = require('../../store/ops');
+const { byHand: edit, HAND } = require('../../store/hand');
 const { problems } = require('../../store/rules');
 const { HISTORY, KIND } = require('../../store/schema');
 const files = require('../../store/files');
@@ -94,7 +95,7 @@ test('refused, and nothing is written: too long, empty, not theirs to rewrite, n
   assert.match(no({ id: 'nothing', fields: { title: 'x' } }), /no decision «nothing»/);
   for (const odd of [null, {}, { id }, { id, fields: {} }, { id, fields: [] }]) assert.match(no(odd), /nothing was given/);
   assert.equal(read(at(dir, 'project/behaviour.json')), was);
-  assert.ok(BY_HAND.every((f) => KIND.decision[f]));
+  assert.ok(HAND.decision.every((f) => KIND.decision[f]));
 });
 
 test('rewritten by somebody else meanwhile: nothing is written and what it says now comes back; asked again, the person\'s stays', () => {

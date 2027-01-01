@@ -15,7 +15,7 @@
  *   node store/cli.js data                                        everything as JSON;
  *                                                                 a project in Markdown is converted in memory
  *   node store/cli.js panel                                       what the panel draws from, as JSON
- *   node store/cli.js edit < {"id","fields","was"}               the person's own correction, from the panel: never yours
+ *   node store/cli.js edit < {"do","kind","id","fields","was"}   the person's own hand, from the panel: never yours
  *   node store/cli.js call < {"tool","input","cwd","session"}     the mod's way in; answers JSON
  *
  * A choice that changes is `save change`, never `save decision`; `--seen <code>` goes with a new decision
@@ -26,7 +26,8 @@
 const fs = require('fs');
 const path = require('path');
 const files = require('./files');
-const { save, edit, move, tick, homeOf, Refusal } = require('./ops');
+const { save, move, tick, homeOf, Refusal } = require('./ops');
+const { byHand } = require('./hand');
 const { read } = require('./read');
 const { langOf } = require('./labels');
 const { asShown, visible, findVaultRoot } = require('../hooks/lib/common');
@@ -208,7 +209,7 @@ function fromArgs(argv) {
 function editByHand(project) {
   try {
     const home = homeOf(project || process.cwd());
-    const { text, now } = edit(home, parse(stdin(), 'What was given'));
+    const { text, now } = byHand(home, parse(stdin(), 'What was given'));
     require('../hooks/lib/reader-refresh').refreshReader(home.dir);
     return { ok: !now, text: visible(text), ...(now && { now }) };
   } catch (e) { return { ok: false, text: visible(e.message) }; }

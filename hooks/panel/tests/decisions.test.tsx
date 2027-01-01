@@ -94,10 +94,16 @@ test('«Modifica» shows the words of a decision in their fields; «Annulla» wr
   const { seen, ui, has } = await writing($, on)
   expect((await ui.find(fieldOf('title')))?.props?.value).toBe('Copia ogni notte')
   expect((await ui.find(fieldOf('short')))?.props?.value).toBe('Restano sette giorni.')
-  expect(await has(/^Che cosa abbiamo scelto$/, /^Perché$/)).toEqual([true, true])
+  expect(await has(/^Che cosa abbiamo scelto$/, /^Perché$/, /^Ci si appoggiano/)).toEqual([true, true, false])
   await ui.press({ key: 'deccancel:dec:db:salvataggi' })
   expect(await ui.find(fieldOf('title'))).toBeUndefined()
   expect([seen.calls, seen.writes, seen.toasts]).toEqual([[], [], []])
+  await ui.unmount()
+})
+
+test('under the fields, what rests on the decision: four names, and how many more', async ($, on) => {
+  const { ui, has } = await writing($, on, holding(JSON.stringify({ ...data(), impact: { salvataggi: ['Ripristino', 'Spazio', 'Costi', 'Chiavi', 'Cloud', 'Prova'] } })))
+  expect(await has(/^Ci si appoggiano: Ripristino, Spazio, Costi, Chiavi \(\+2\)$/)).toEqual([true])
   await ui.unmount()
 })
 

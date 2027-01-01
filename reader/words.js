@@ -45,7 +45,7 @@ const IT = {
   only_important: 'Importanti', only_hard: 'Difficili da cambiare', only_changed: 'Cambiate', important: 'importante', changed: 'cambiata', retired: 'non vale più',
   question: 'La domanda', story: 'Com’è cambiata', chBefore: 'Prima', chBeforeWhy: 'Perché allora', chAfter: 'Dopo', chWhy: 'Perché è cambiata', usedBy: 'Ci si appoggiano', idOf: 'Nome nei dati', chosen: 'Che cosa abbiamo scelto', firstWords: 'Com’erano scritti all’inizio', madeBy: 'La realizzano',
   sameSubject: 'Le altre su «{p}»', history: 'Registro delle scelte', historyIntro: 'Ogni volta che una decisione è stata aggiunta, cambiata, corretta o tolta, dalla più recente.', nEntries: 'cambio|cambi', dismissed: 'Segnalazioni lasciate cadere',
-  f_title: 'Titolo', f_short: 'In breve', f_more: 'Come funziona',
+  f_title: 'Titolo', f_name: 'Nome', f_short: 'In breve', f_more: 'Come funziona',
 
   // architecture and contracts
   allElements: 'Tutti', makes: 'Realizza', talksWith: 'Con chi parla', sendsTo: 'manda a {e}', getsFrom: 'riceve da {e}', nDecisions: 'decisione|decisioni', nContracts: 'contratto|contratti', nElements: 'elemento|elementi',
@@ -106,7 +106,7 @@ const EN = {
   only_important: 'Important', only_hard: 'Hard to change', only_changed: 'Changed', important: 'important', changed: 'changed', retired: 'no longer holds',
   question: 'The question', story: 'How it changed', chBefore: 'Before', chBeforeWhy: 'Why then', chAfter: 'After', chWhy: 'Why it changed', usedBy: 'Resting on it', idOf: 'Name in the data', chosen: 'What was chosen', firstWords: 'How they were first written', madeBy: 'Made real by',
   sameSubject: 'The others about “{p}”', history: 'Register of choices', historyIntro: 'Every time a decision was added, changed, corrected or taken away, newest first.', nEntries: 'change|changes', dismissed: 'Findings let go',
-  f_title: 'Title', f_short: 'In short', f_more: 'How it works',
+  f_title: 'Title', f_name: 'Name', f_short: 'In short', f_more: 'How it works',
 
   allElements: 'All', makes: 'Makes real', talksWith: 'Who it talks with', sendsTo: 'sends to {e}', getsFrom: 'receives from {e}', nDecisions: 'decision|decisions', nContracts: 'contract|contracts', nElements: 'element|elements',
   map: 'Map', asStory: 'Path', chooseStory: 'Choose the path', shutGroups: 'Close the groups', openGroups: 'Open the groups', openGroup: 'Open the group {g}', mapLabel: 'Map of who talks with whom',
@@ -131,18 +131,30 @@ const EN = {
 
 // correcting a decision: only the page this computer serves has these (reader/page/edit.js)
 const EDIT_IT = {
-  edit: 'Modifica', editing: 'Modifica la decisione', editSave: 'Salva', editCancel: 'Annulla', editSaved: 'Decisione modificata', editHow: 'Prende il posto di quello che c’è scritto. Ctrl+Invio per salvare.',
+  edit: 'Modifica', editing: 'Modifica', editSave: 'Salva', editCancel: 'Annulla', editSaved: 'Decisione modificata', editHow: 'Prende il posto di quello che c’è scritto. Ctrl+Invio per salvare.',
   editResumed: 'Hai ripreso quello che stavi scrivendo.', editRefused: 'Non salvata.', editLost: 'Non salvata: la pagina non è più collegata.', editLostHow: 'Riaprila con «Leggi i file» nel pannello, o con blueprint-reader, poi salva di nuovo da qui. Quello che hai scritto resta in questa scheda.',
   editMeanwhile: 'Intanto è stata cambiata. Adesso dice:', editMeanwhileHow: 'Salva di nuovo per tenere la tua, oppure annulla.', editKeepMine: 'Tieni la mia', nothingThere: 'niente',
   hint_title: 'L’argomento, non la risposta.', hint_short: 'Che cosa è stato deciso, in una frase.', hint_choice: 'Se ha più parti, una per riga con «- » davanti.',
   leftWhat: 'Alternativa', leftWhy: 'Perché no', leftAdd: 'Aggiungi un’alternativa', leftRemove: 'Togli questa alternativa', wrongEmpty: 'Questo non può restare vuoto.', wrongLong: 'Troppo lungo di {n} caratteri.', wrongLeft: 'Scrivi qual era l’alternativa, o toglila.',
+  editSavedOther: 'Modifica salvata', hintLines: 'Uno per riga.', notSaid: 'non detto', andMore: 'e altre {n}', one_stage: 'tappa', one_area: 'argomento', one_element: 'elemento', one_contract: 'contratto', one_path: 'percorso',
+  addDecision: 'Aggiungi una decisione', addHow: 'Bastano titolo e «In breve»: il resto puoi scriverlo dopo. Ctrl+Invio per salvare.', addSaved: 'Decisione aggiunta', addMore: 'Il resto, se vuoi', chooseAbout: 'Scegli che cosa riguarda',
+  retire: 'Non vale più', retireAsk: 'Questa decisione non vale più?', retireHow: 'Resta qui e nel registro, barrata. Puoi rimetterla in vigore quando vuoi.', retireWhy: 'Perché (se vuoi)', retireYes: 'Non vale più', retireDone: 'Decisione ritirata', revive: 'Rimetti in vigore', reviveDone: 'Decisione di nuovo in vigore',
+  putBack: 'Rimetti com’era', putAsk: 'Da allora è cambiata ancora. Andrebbe via quello che dice adesso:', putDone: 'Rimessa com’era', putMeanwhile: 'Intanto è stata cambiata: ricarica la pagina e guarda di nuovo.', tryAgain: 'Riprova',
+  messageName: 'Nome del messaggio', messageAdd: 'Aggiungi un messaggio', messageRemove: 'Togli questo messaggio', fieldName: 'Campo', fieldExample: 'Esempio', fieldWords: 'Che cos’è', fieldAdd: 'Aggiungi un campo', fieldRemove: 'Togli questo campo',
+  wrongName: 'Ogni messaggio e ogni campo ha bisogno di un nome.', wrongTwice: 'Due messaggi hanno lo stesso nome.', wrongAnswer: 'Una risposta non può restare vuota.',
 };
 const EDIT_EN = {
-  edit: 'Edit', editing: 'Edit the decision', editSave: 'Save', editCancel: 'Cancel', editSaved: 'Decision edited', editHow: 'It takes the place of what is written. Ctrl+Enter to save.',
+  edit: 'Edit', editing: 'Edit', editSave: 'Save', editCancel: 'Cancel', editSaved: 'Decision edited', editHow: 'It takes the place of what is written. Ctrl+Enter to save.',
   editResumed: 'This is what you were writing.', editRefused: 'Not saved.', editLost: 'Not saved: the page is no longer connected.', editLostHow: 'Open it again with “Read the files” in the panel, or with blueprint-reader, then save again from here. What you wrote stays in this tab.',
   editMeanwhile: 'It was changed meanwhile. Now it says:', editMeanwhileHow: 'Save again to keep yours, or cancel.', editKeepMine: 'Keep mine', nothingThere: 'nothing',
   hint_title: 'The subject, not the answer.', hint_short: 'What was decided, in one sentence.', hint_choice: 'If it has many parts, one per line starting with “- ”.',
   leftWhat: 'Alternative', leftWhy: 'Why not', leftAdd: 'Add an alternative', leftRemove: 'Remove this alternative', wrongEmpty: 'This cannot be left empty.', wrongLong: 'Too long by {n} characters.', wrongLeft: 'Write what the alternative was, or remove it.',
+  editSavedOther: 'Saved', hintLines: 'One per line.', notSaid: 'not said', andMore: 'and {n} more', one_stage: 'stage', one_area: 'subject', one_element: 'element', one_contract: 'contract', one_path: 'path',
+  addDecision: 'Add a decision', addHow: 'A title and “In short” are enough: the rest can be written later. Ctrl+Enter to save.', addSaved: 'Decision added', addMore: 'The rest, if you want', chooseAbout: 'Choose what it is about',
+  retire: 'No longer holds', retireAsk: 'Does this decision no longer hold?', retireHow: 'It stays here and in the register, struck out. You can put it back in force whenever you want.', retireWhy: 'Why (if you want)', retireYes: 'No longer holds', retireDone: 'Decision retired', revive: 'Put back in force', reviveDone: 'The decision holds again',
+  putBack: 'Put it back', putAsk: 'It was changed again since then. What it says now would go:', putDone: 'Put back as it was', putMeanwhile: 'It was changed meanwhile: reload the page and look again.', tryAgain: 'Try again',
+  messageName: 'Name of the message', messageAdd: 'Add a message', messageRemove: 'Remove this message', fieldName: 'Field', fieldExample: 'Example', fieldWords: 'What it is', fieldAdd: 'Add a field', fieldRemove: 'Remove this field',
+  wrongName: 'Every message and every field needs a name.', wrongTwice: 'Two messages have the same name.', wrongAnswer: 'An answer cannot be left empty.',
 };
 
 const wordsOf = (lang) => (lang === 'it' ? IT : EN);

@@ -1,5 +1,5 @@
 {
-  "description": "Blueprint v4: short session orientation (plan stage, phase, deadline), the guard on blueprint/ (its JSON is written only by the tools of store/), the file-watcher and the one-way floor for projects still in Markdown, and the end-of-step question; plus the panel mod (hooks/panel.tsx): the plan and the parallel sessions beside the chat, and Blueprint's tools for the model.",
+  "description": "Blueprint v4: short session orientation (plan stage, phase, deadline), the guard on blueprint/ (its JSON is written only by the tools of store/), the file-watcher and the one-way floor for projects still in Markdown, the end-of-step question, and what the user corrected by hand, told with their next message; plus the panel mod (hooks/panel.tsx): the plan and the parallel sessions beside the chat, and Blueprint's tools for the model.",
   "hooks": {
     "SessionStart": [
       {
@@ -7,6 +7,16 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/orientation.js\""
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/hand-notes.js\""
           }
         ]
       }

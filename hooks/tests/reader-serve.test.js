@@ -82,6 +82,24 @@ test('a correction is written in the JSON and the page of the file follows; one 
   assert.equal(one().short, 'Of Claude.');
 });
 
+test('added, retired and put back from the page: the new one comes back with its name', async (t) => {
+  const { dir, load } = library();
+  const { correct } = await serving(t, dir);
+  const added = await correct({ do: 'add', type: 'behaviour', about: AREA.id, fields: { title: 'Fines', short: 'No fines.' } });
+  assert.deepEqual([added.ok, added.id], [true, 'fines']);
+  const fines = () => load().decisions.decisions.find((d) => d.id === 'fines');
+  assert.equal((await correct({ do: 'retire', id: 'fines' })).ok, true);
+  assert.ok(fines().retired);
+  assert.equal((await correct({ do: 'revive', id: 'fines' })).ok, true);
+  assert.equal((await correct({ id: 'fines', fields: { short: 'Some fines.' } })).ok, true);
+  const data = JSON.parse(/<script id="data" type="application\/json">([\s\S]*?)<\/script>/.exec(livePage(dir, 'en'))[1]);
+  const line = data.history.length - 1;
+  assert.deepEqual(data.history[line].was, { short: 'No fines.' });
+  assert.equal((await correct({ do: 'restore', line, at: data.history[line].at, was: { short: 'Some fines.' } })).ok, true);
+  assert.equal(fines().short, 'No fines.');
+  assert.equal((await correct({ do: 'burn' })).ok, false);
+});
+
 test('only the page itself writes: another site, no origin, a plain form, no key', async (t) => {
   const { dir, one } = library();
   const { ask, correct } = await serving(t, dir);
@@ -120,9 +138,9 @@ test('the page served can write and only there; the one of the file has no penci
   const file = read(buildPage(dir, { lang: 'en' }).file);
   assert.match(live, /connect-src 'self'/);
   assert.match(live, /fetch\('edit'/);
-  for (const own of ['connect-src', 'fetch(', '.edit-bar', 'Keep mine', '"edit":']) assert.ok(!file.includes(own), own);
+  for (const own of ['connect-src', 'fetch(', '.edit-bar', 'Keep mine', 'data-ask', 'data-own', '"edit":', '"impact":']) assert.ok(!file.includes(own), own);
   const data = JSON.parse(/<script id="data" type="application\/json">([\s\S]*?)<\/script>/.exec(live)[1]);
-  assert.deepEqual([data.edit.title.need, data.edit.title.max > 0, data.edit.hard.type], [true, true, 'bool']);
+  assert.deepEqual([data.edit.decision.title.need, data.edit.decision.title.max > 0, data.edit.decision.hard.type, data.edit.new.choice.need, data.edit.element.kind.values.length], [true, true, 'bool', false, 4]);
   const scripts = [...live.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
   assert.ok(scripts.length);
   for (const code of scripts) assert.doesNotThrow(() => new vm.Script(code));

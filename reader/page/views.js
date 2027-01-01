@@ -216,7 +216,8 @@ function decisions([type, id], asked) {
   }).join('');
   const words = place ? place.words : PLACES[type] ? w(`kindWords_${type}`) : w('decisionsIntro');
   const madeBy = place && type === 'behaviour' ? rows([[w('madeBy'), listOf((place.elements || []).map((e) => placeLink('architecture', e)))]]) : '';
-  const html = `<h1>${esc(place ? nameOf(place) : PLACES[type] ? w(`kind_${type}`) : type === 'none' ? w('noKind') : L('decisions'))}</h1>${words ? `<div class="lead">${text(words)}</div>` : ''}${madeBy}${filterBar(inside, on, url('decisions', type, id))}
+  const head = `<h1>${esc(place ? nameOf(place) : PLACES[type] ? w(`kind_${type}`) : type === 'none' ? w('noKind') : L('decisions'))}</h1>${words ? `<div class="lead">${text(words)}</div>` : ''}${madeBy}`;
+  const html = `${place && type === 'behaviour' ? editable('area', id, pencil() + head) : head}${type === 'none' ? '' : adder(type, place && id)}${filterBar(inside, on, url('decisions', type, id))}
     ${shown.length ? groups : empty('noDecisions')}${loose.length ? `${type === 'none' ? '' : `<h2>${esc(w('noKind'))}</h2>`}${decisionList(loose, when)}` : ''}${place && place.notes ? `<h2>${esc(L('notes'))}</h2>${notesHtml(place.notes)}` : ''}`;
   return { title: place ? nameOf(place) : L('decisions'), html, index: decisionsIndex(type, id), indexTitle: L('decisions'), isIndex: !type, back: url('decisions') };
 }
@@ -227,18 +228,19 @@ function decision([id]) {
   if (!d) return { ...lostPage(), index: decisionsIndex(), back: url('decisions') };
   const near = placeOf(d) ? about(d.type, d.about).filter((x) => x !== d) : [];
   const own = `${pencil(d)}<h1>${esc(d.title || d.question)}</h1>${tagsOf(d) ? `<p class="tags">${tagsOf(d)}</p>` : ''}<div class="lead strong">${text(d.short || '')}</div>${decisionBody(d)}`;
-  const html = `${editable(d, own)}${near.length ? `<div class="folds others">${fold(`o:${d.id}`, `<span class="say"><b>${esc(w('sameSubject', { p: nameOf(placeOf(d)) }))}</b></span><em>${near.length}</em>`, decisionList(near, (x) => day(x.date, { day: 'numeric', month: 'short' })))}</div>` : ''}`;
+  const html = `${editable('decision', d.id, own)}${near.length ? `<div class="folds others">${fold(`o:${d.id}`, `<span class="say"><b>${esc(w('sameSubject', { p: nameOf(placeOf(d)) }))}</b></span><em>${near.length}</em>`, decisionList(near, (x) => day(x.date, { day: 'numeric', month: 'short' })))}</div>` : ''}`;
   return { title: d.title || d.id, html, index: decisionsIndex(d.type, d.about), indexTitle: L('decisions'), back: placeOf(d) ? url('decisions', d.type, d.about) : url('decisions', 'none') };
 }
 
+/** A field at the start of a line of the register, with its value when it is a yes or a no. */
+const FIELD_LINE = /^(title|short|choice|more|question|why|rejected|change_cost|facts|important|hard|type|about|name|words|elements|kind|group|state|made_with|to_choose|where|tests|unknowns|ask|messages|size|size_why|difficulty|pace|answers):(?: (true|false)$)?/gm;
 /** The register: every time a choice was added, changed or taken away, newest first. */
 function history() {
   // of words written again each field is told with its name, one under the other
-  const words = (e, said) => (['reworded', 'edited'].includes(e.what) ? text(said.replace(/^(title|short|choice|more|question|why|rejected|change_cost|facts|important|hard|type|about):(?: (true|false)$)?/gm, (_, f, is) => `\n**${fieldName(f)}:**${is ? ` ${L(is === 'true' ? 'yes' : 'no')}` : ''}`)) : `<p>${inline(said)}</p>`);
-  const one = (e) => {
-    const d = by(DECISIONS, e.id);
-    return `<li><small>${esc(L(e.what))}</small><b>${d ? decisionLink(e.id) : esc(e.id)}</b>${e.before ? `<del>${words(e, e.before)}</del>` : ''}${e.choice ? words(e, e.choice) : ''}${e.why ? `<p class="under">${inline(e.why)}</p>` : ''}</li>`;
-  };
+  const isWords = (e) => ['reworded', 'edited'].includes(e.what) || (e.what === 'restored' && e.before);
+  const words = (e, said) => (isWords(e) ? text(said.replace(FIELD_LINE, (_, f, is) => `\n**${fieldName(f, e.kind)}:**${is ? ` ${L(is === 'true' ? 'yes' : 'no')}` : ''}`)) : `<p>${inline(said)}</p>`);
+  const nameIn = (e) => { const type = { area: 'behaviour', element: 'architecture', contract: 'contract' }[e.kind]; return e.kind === 'context' ? link(url('context'), esc(L('context'))) : type ? placeLink(type, e.id) : decisionLink(e.id); };
+  const one = (e) => `<li>${putBack(e)}<small>${esc(L(e.what))}</small><b>${nameIn(e)}</b>${e.before ? `<del>${words(e, e.before)}</del>` : ''}${e.choice ? words(e, e.choice) : ''}${e.why ? `<p class="under">${inline(e.why)}</p>` : ''}</li>`;
   const gone = D.decisions.dismissed || [];
   const dayOf = (e) => String(e.at).slice(0, 10);
   const entries = [...DATA.history].reverse();
@@ -266,7 +268,7 @@ function architectureIndex(id) {
 function elementPage(e) {
   const talks = talksOf(e.id);
   const own = about('architecture', e.id);
-  const html = `<h1>${esc(e.name)}</h1><div class="lead">${text(e.words)}</div>${elementFacts(e)}${talks.length ? `<h2>${esc(w('talksWith'))}</h2><ul class="lines">${talks.map((c) => contractLine(c, e.id)).join('')}</ul>` : ''}${own.length ? `<h2>${esc(L('decisions'))}</h2>${decisionList(own, (d) => day(d.date, { day: 'numeric', month: 'short' }))}` : ''}`;
+  const html = `${editable('element', e.id, `${pencil()}<h1>${esc(e.name)}</h1><div class="lead">${text(e.words)}</div>${elementFacts(e)}`)}${talks.length ? `<h2>${esc(w('talksWith'))}</h2><ul class="lines">${talks.map((c) => contractLine(c, e.id)).join('')}</ul>` : ''}${own.length ? `<h2>${esc(L('decisions'))}</h2>${decisionList(own, (d) => day(d.date, { day: 'numeric', month: 'short' }))}` : ''}${adder('architecture', e.id)}`;
   return { title: e.name, html };
 }
 
@@ -291,7 +293,8 @@ function context() {
   if (!c) return { title: L('context'), html: `<h1>${esc(L('context'))}</h1>${empty('noContext')}` };
   const word = (id) => (Object.hasOwn(DATA.words, `q_${id}`) ? w(`q_${id}`) : L(id));
   const answers = (c.answers || []).map((a) => [a.title || word(a.id), a.source === 'open' ? `<span class="miss">${esc(L('open'))}</span>${a.text ? ` ${inline(a.text)}` : ''}` : a.source === 'not_needed' ? `<span class="under">${esc(L('not_needed'))}: ${inline(a.text)}</span>` : `${text(upper(a.text))}${a.source === 'user' ? `<small>${esc(w('saidByUser'))}</small>` : ''}`]);
-  const html = `<h1>${esc(L('context'))}</h1><p class="under">${c.confirmed ? esc(w('confirmedOn', { d: day(c.confirmed) })) : `<span class="miss">${esc(w('draft'))}</span>`}</p>${rows([[L('size'), c.size && `<b>${esc(L(c.size))}</b>${c.size_why ? `: ${inline(c.size_why)}` : ''}`], [L('difficulty'), c.difficulty && inline(upper(c.difficulty))], [L('pace'), c.pace && inline(upper(c.pace))]])}<h2>${esc(L('answers'))}</h2>${rows(answers)}${c.notes ? `<h2>${esc(L('notes'))}</h2>${notesHtml(c.notes)}` : ''}`;
+  const own = `${pencil()}<h1>${esc(L('context'))}</h1><p class="under">${c.confirmed ? esc(w('confirmedOn', { d: day(c.confirmed) })) : `<span class="miss">${esc(w('draft'))}</span>`}</p>${rows([[L('size'), c.size && `<b>${esc(L(c.size))}</b>${c.size_why ? `: ${inline(c.size_why)}` : ''}`], [L('difficulty'), c.difficulty && inline(upper(c.difficulty))], [L('pace'), c.pace && inline(upper(c.pace))]])}<h2>${esc(L('answers'))}</h2>${rows(answers)}`;
+  const html = `${editable('context', undefined, own)}${c.notes ? `<h2>${esc(L('notes'))}</h2>${notesHtml(c.notes)}` : ''}`;
   return { title: L('context'), html };
 }
 

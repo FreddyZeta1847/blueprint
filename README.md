@@ -5,7 +5,8 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-4.2.0-1F4E8C?style=for-the-badge" />
+  <img src="https://img.shields.io/badge/version-4.3.0-1F4E8C?style=for-the-badge" />
+  <img src="https://img.shields.io/badge/licence-MIT-1F4E8C?style=for-the-badge" />
   <img src="https://img.shields.io/badge/Claude_Code-Plugin-D97757?style=for-the-badge&logo=anthropic&logoColor=white" />
   <img src="https://img.shields.io/badge/Node.js-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" />
   <img src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white" />
@@ -120,13 +121,16 @@ blueprint-reader
 
 The page is `blueprint/reader/index.html`, in the project and out of git. It is made only where you asked for it, and that consent is kept in `~/.claude/blueprint/reader/`, so a downloaded project cannot give it to itself. While Claude works it is kept up to date, and an open page reloads by itself. If the command is «not recognized», open a new terminal; if it still fails, the folder printed by `npm prefix -g` is missing from your PATH.
 
-### Correct a decision
+### Correct it yourself
 
-Press «Edit» on a decision, on the page or in the panel, and write over it. What you save takes the place of what was there, in the JSON, at once: no reason is asked, nothing is marked as changed, and Claude reads your words from then on.
+Press «Edit» on a decision, a subject, an element, a contract or the context, and write over it. What you save takes the place of what was there, in the JSON, at once: no reason is asked, nothing is marked as changed, and Claude reads your words from then on.
 
-- **On the page** you can rewrite every text of the decision, the options left out, and whether it is important or hard to change; **in the panel**, the main texts.
+- **On the page** you can rewrite everything above; **in the panel**, the main texts of a decision.
+- **Before you save** you see what rests on it: decisions, stages still to finish, contracts, paths.
+- **Claude is told** with your next message, in every open session: what you corrected and what rests on it. It says what no longer fits, and never puts the old words back.
+- **«Add a decision»** writes one without the chat: a title and a sentence are enough. **«No longer holds»** retires one, and you can put it back in force.
 - **A choice you rewrite is yours**: it reads «decided by the user», so Claude does not change it by itself.
-- **Nothing is lost**: the words of before stay in one line of the «Register of choices».
+- **Nothing is lost**: every correction is a line of the «Register of choices», and «Put it back» there undoes it. What Claude rewrites from 4.3.0 on can be undone too.
 - **If Claude rewrote it while you were writing**, nothing is overwritten: you see both, and choose.
 
 This is for correcting. When a choice really changes and the reason matters, tell Claude: the old one then stays in the decision, with why.
@@ -694,6 +698,7 @@ The loops are in `data/loops.json`: which phases a stage goes through and what e
 | `orientation` | session start | Claude knows where the work stands, the rules of its phase, new notes, and what to resume |
 | `plan-guard`, `one-way-guard` | before a file is written | the data is written only by the tools, which check it; in a Markdown project, the same rules on the files |
 | `file-watcher` | after a write | the page is made again; in a Markdown project, the decisions are indexed and checked |
+| `hand-notes` | with your message | Claude knows what you corrected by hand, and what rests on it |
 | `step-close` | end of a turn | a draft card, a finished phase, a changed decision: each asked once |
 
 What is always refused: a phase skipped, a stage that leaves build with a step still open, a finished stage changed without asking you, a hard-to-change decision taken by Claude alone. With the JSON data also: a letter whose tests were not run, a review not written, a trial run with nothing tried.
@@ -741,7 +746,7 @@ claude plugin validate .
 | Folder | Holds |
 |---|---|
 | `skills/`, `commands/`, `data/` | what Claude reads: skills, commands, the context points and the loops |
-| `store/` | the data: its fields (`schema.js`), the tools, the conversion |
+| `store/` | the data: its fields (`schema.js`), the tools, what you write by hand (`hand.js`), the conversion |
 | `hooks/` | the Node hooks with `lib/` and `tests/`; `panel.tsx` and `panel/` for the panel |
 | `reader/` | the `blueprint-reader` command, its page, and the small server that lets it save (`serve.js`) |
 | `assets/` | logo and the «How it works» picture (`how-it-works.js` draws it) |
@@ -749,3 +754,5 @@ claude plugin validate .
 The technical plan's method is adapted from the `writing-plans` skill of [superpowers](https://github.com/obra/superpowers) by Jesse Vincent (MIT, [licence](skills/implementation-planning/LICENSE-superpowers.txt)). The map of the page is laid out by [elkjs](https://github.com/kieler/elkjs) (EPL-2.0, [licence](reader/page/vendor/LICENSE-elkjs.md)).
 
 What changed in each version: [Releases](https://github.com/FreddyZeta1847/blueprint/releases) and [PROGRESS.md](PROGRESS.md).
+
+Blueprint is under the [MIT licence](LICENSE).

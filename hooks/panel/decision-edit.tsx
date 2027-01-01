@@ -1,6 +1,6 @@
 /*
- * A decision corrected in the panel: under its title the fields people read, each with its words, and
- * «Save» for all of them. What is given takes the place of what was there (`edit` of store/ops.js, by
+ * A decision corrected in the panel: under its title the fields people read, each with its words, what
+ * rests on it, and «Save» for all of them. What is given takes the place of what was there (`edit` of store/hand.js, by
  * `node store/cli.js edit`): no chat, no tokens. The rest of a decision — what was left out, how hard
  * it is to change — is corrected on the page, one press away. One decision at a time.
  *
@@ -11,6 +11,7 @@ import { atom, read, update } from 'claude-code'
 import type { ViewCtx } from './types'
 import type { StoredDecision } from './project'
 import { C } from './marks'
+import { plain } from './pieces'
 import { tr } from './text'
 
 const FIELDS = ['title', 'short', 'choice', 'more', 'why'] as const
@@ -83,6 +84,7 @@ const rowsFor = (ctx: ViewCtx, words: string, least: number) => {
 export function DecisionForm($: any, ctx: ViewCtx, open: Editing) {
   const { Box, Text, Input, Button } = ctx.el
   const say = (key: string) => tr(ctx.lang, key)
+  const rests = ctx.data.impact?.[open.id] ?? []
   const field = (f: Field, i: number) => {
     const isLine = f === 'title' || f === 'short'
     const rows = rowsFor(ctx, open.was[f], isLine ? 1 : 2)
@@ -98,6 +100,7 @@ export function DecisionForm($: any, ctx: ViewCtx, open: Editing) {
   return (
     <Box flexDirection="column" gap={1} borderStyle="round" borderColor={C.accent} paddingX={1}>
       {FIELDS.map(field)}
+      {rests.length > 0 && <Text dimColor wrap="wrap">{tr(ctx.lang, 'decRests', { l: rests.slice(0, 4).map(plain).join(', ') + (rests.length > 4 ? ` (+${rests.length - 4})` : '') })}</Text>}
       <Box flexDirection="row" gap={1}>
         <Button key={`decsave:${open.key}`} variant="primary" onPress={() => save($, ctx, open)}>{say('decSave')}</Button>
         <Button key={`deccancel:${open.key}`} variant="secondary" onPress={() => void update($, editing, () => null)}>{say('decCancel')}</Button>

@@ -51,6 +51,8 @@ export type Project = {
   children: Record<string, Record<string, string[]>>
   /** the folder of each stage in blueprint/stages/; null for a project still in Markdown */
   folders: Record<string, string> | null
+  /** per decision, the names of the decisions and stages that rest on it */
+  impact?: Record<string, string[]>
   broken: string[]
 }
 

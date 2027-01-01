@@ -468,7 +468,8 @@ const testCounts = {
 
 /** One line of decisions-history.jsonl, written by the tool at every change of a decision. */
 const history = {
-  at: time('when', need), what: one(['added', 'changed', 'reworded', 'edited', 'removed', 'retired', 'refused'], 'what happened', need), id: line('the decision', need),
+  at: time('when', need), what: one(['added', 'changed', 'reworded', 'edited', 'restored', 'removed', 'retired', 'refused'], 'what happened', need), id: line('the decision, or the thing of that kind', need),
+  kind: one(['area', 'element', 'contract', 'context'], 'what was rewritten by hand, when it is no decision'), hand: bool('the user did it by hand, on the page or in the panel'), was: { type: 'any', words: 'what each field that changed said before: what puts it back' },
   choice: text('the choice after it, or the words'), before: text('the choice before it, or the words'), why: text('why'), by: line('who decided'), who: line('who was at the computer'),
   hard: bool('hard to change'), about: line('where it belonged'), stage: line('the stage'), session: line('the session'), status: line('confirmed or not, in the old format'),
 };

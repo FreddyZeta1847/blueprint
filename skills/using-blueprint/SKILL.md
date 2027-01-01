@@ -84,8 +84,9 @@ Exceptions, because the panel and the hooks rely on them:
    asks for them, or for a choice that is hard to change. Never repeat what the user already knows
    or what your previous message said. If they want more, they ask.
 9. **`blueprint/` is written only with the tools**, as things happen: a decision when it is taken, a
-   sub-task when it is finished, a phase when it has given what it must. The user follows the work there, and may correct a decision
-   by hand (`edited` in its history): those words are theirs, build on them and never put the old ones back.
+   sub-task when it is finished, a phase when it has given what it must. The user follows the work there, and may write in it
+   by hand; a message «[Blueprint] The user corrected…» tells you what. Those words are theirs: build on them, never
+   put the old ones back, and say what no longer fits.
 
 ## Routing
 

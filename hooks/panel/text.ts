@@ -100,7 +100,7 @@ const IT = {
   decChangedIn: 'cambiata in «{s}»', decFrom: 'dalla tappa «{s}»', decBefore: 'prima {c}', decisionsAbout: 'Di che cosa parlano',
   kind_behaviour: 'funzionamento', kind_architecture: 'architettura', kind_contract: 'contratto', theOthers: 'Le altre',
   decOpenFile: 'Apri nella pagina', decisionsNone: 'Nessuna ancora: compaiono qui appena le scegliete.',
-  decEdit: 'Modifica', decSave: 'Salva', decCancel: 'Annulla', decEdited: 'Decisione modificata.', decNotEdited: 'Non salvata: {why}', decEmpty: '«{f}» non può restare vuoto.',
+  decEdit: 'Modifica', decRests: 'Ci si appoggiano: {l}', decSave: 'Salva', decCancel: 'Annulla', decEdited: 'Decisione modificata.', decNotEdited: 'Non salvata: {why}', decEmpty: '«{f}» non può restare vuoto.',
   decMeanwhile: 'Non salvata: intanto «{f}» è cambiato e ora dice «{v}». Premi di nuovo «Salva» per tenere la tua.',
   f_title: 'Titolo', f_short: 'In breve', f_choice: 'Che cosa abbiamo scelto', f_more: 'Come funziona', f_why: 'Perché',
   // the notes
@@ -236,7 +236,7 @@ const EN: Record<TextKey, string> = {
   decFrom: 'from stage «{s}»', decBefore: 'was {c}', decisionsAbout: 'What they are about', kind_behaviour: 'behaviour',
   kind_architecture: 'architecture', kind_contract: 'contract', theOthers: 'The others', decOpenFile: 'Open in the page',
   decisionsNone: 'None yet: they show here as soon as they are chosen.',
-  decEdit: 'Edit', decSave: 'Save', decCancel: 'Cancel', decEdited: 'Decision edited.', decNotEdited: 'Not saved: {why}', decEmpty: '“{f}” cannot be left empty.',
+  decEdit: 'Edit', decRests: 'Resting on it: {l}', decSave: 'Save', decCancel: 'Cancel', decEdited: 'Decision edited.', decNotEdited: 'Not saved: {why}', decEmpty: '“{f}” cannot be left empty.',
   decMeanwhile: 'Not saved: meanwhile “{f}” changed, and now says “{v}”. Press “Save” again to keep yours.',
   f_title: 'Title', f_short: 'In short', f_choice: 'What was chosen', f_more: 'How it works', f_why: 'Why',
   // the notes

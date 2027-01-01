@@ -6,6 +6,7 @@
  *   panelData(projectDir) → { context, plan, stages, plans, decisions, architecture, contracts, loops,
  *                             children: { <stage id>: { <part>: [ids ticked in its own copy] } },
  *                             folders: { <stage id>: its folder in stages/ }, null for a project still in Markdown
+ *                             impact: { <decision id>: [names of the decisions and stages that rest on it] },
  *                             broken: [files that cannot be read] }
  *
  * A part is in `children` once its session has a worktree. Used by `node store/cli.js panel`, which
@@ -15,6 +16,7 @@ const fs = require('fs');
 const files = require('./files');
 const { loadAny } = require('./convert');
 const { childDir, ticksIn } = require('./ops');
+const { impactOf } = require('./impact');
 const loops = require('../data/loops.json');
 
 const only = (item, keys) => Object.fromEntries(keys.filter((k) => item[k] !== undefined).map((k) => [k, item[k]]));
@@ -38,6 +40,12 @@ function childrenOf(projectDir, stages, open) {
   return found;
 }
 
+/** What rests on each decision, by name: the panel says it under the fields of the one being corrected. */
+function impactsOf(data) {
+  const nameOf = { decision: (id) => data.decisions.decisions.find((d) => d.id === id).title || id, stage: (id) => data.plan.stages.find((s) => s.id === id).name || id };
+  return Object.fromEntries(data.decisions.decisions.map((d) => [d.id, impactOf(data, 'decision', d.id).map((x) => nameOf[x.kind](x.id))]).filter(([, on]) => on.length));
+}
+
 function panelData(projectDir) {
   const data = files.sound(loadAny(projectDir));
   const open = ((data.plan || {}).stages || []).filter((s) => s.status === 'in_progress').map((s) => s.id);
@@ -46,6 +54,7 @@ function panelData(projectDir) {
     plans: Object.fromEntries(Object.entries(data.plans).map(([id, p]) => [id, plainPlan(p)])),
     loops: loops.types,
     folders: data.converted ? null : data.folders,
+    impact: impactsOf(data),
     children: childrenOf(projectDir, data.stages, open),
     broken: data.broken.map((b) => b.file),
   };

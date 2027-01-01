@@ -94,6 +94,7 @@
 │   │   ├── decisions.test.js
 │   │   ├── file-watcher.test.js
 │   │   ├── helpers.js
+│   │   ├── hand-notes.test.js
 │   │   ├── hooks-json.test.js
 │   │   ├── json-format.test.js
 │   │   ├── one-way-guard.test.js
@@ -115,6 +116,7 @@
 │   │   ├── store-convert.test.js
 │   │   ├── store-decisions.test.js
 │   │   ├── store-edit.test.js
+│   │   ├── store-hand.test.js
 │   │   ├── store-layout.test.js
 │   │   ├── store-ops.test.js
 │   │   ├── store-tests.test.js
@@ -122,6 +124,7 @@
 │   │   ├── subfolder.test.js
 │   │   └── untrusted.test.js
 │   ├── file-watcher.js
+│   ├── hand-notes.js
 │   ├── hooks.json
 │   ├── one-way-guard.js
 │   ├── orientation.js
@@ -144,6 +147,7 @@
 │   │   ├── core.js
 │   │   ├── edit.css
 │   │   ├── edit.js
+│   │   ├── hand.js
 │   │   ├── inline.js
 │   │   ├── map.js
 │   │   ├── markdown.js
@@ -201,6 +205,8 @@
 │   ├── cli.js
 │   ├── convert.js
 │   ├── files.js
+│   ├── hand.js
+│   ├── impact.js
 │   ├── known.js
 │   ├── labels.js
 │   ├── layout.js
@@ -217,6 +223,7 @@
 ├── types/
 │   └── index.d.ts
 ├── .gitignore
+├── LICENSE
 ├── package.json
 ├── PROGRESS.md
 ├── README.md

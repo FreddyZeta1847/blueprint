@@ -23,7 +23,9 @@ const crypto = require('crypto');
 const { loadLoops } = require('../hooks/lib/plan');
 const { loadAny } = require('../store/convert');
 const { readLog, sound } = require('../store/files');
-const { withChildTicks, BY_HAND } = require('../store/ops');
+const { withChildTicks } = require('../store/ops');
+const { HAND, TO_ADD, isNeeded } = require('../store/hand');
+const { impacts } = require('../store/impact');
 const { KIND } = require('../store/schema');
 const { missing } = require('../store/missing');
 const labels = require('../store/labels');
@@ -40,10 +42,10 @@ const FONTS = [
   ['Barlow Semi Condensed', '600', 'barlow-600'], ['JetBrains Mono', '400', 'jetbrains-mono-400'],
 ];
 const SCRIPTS = ['inline.js', 'markdown.js', 'search.js', 'core.js', 'pieces.js', 'views.js', 'map.js', 'app.js'];
-const EDIT = ['edit.css', 'edit.js']; // only in the page this computer serves: a file cannot write
+const EDIT = ['edit.css', 'hand.js', 'edit.js']; // only in the page this computer serves: a file cannot write
 const LAYOUT = 'vendor/elk.bundled.js'; // 1.6 MB that only the map of the contracts needs
-// one kind of line ending, whatever git made of the files: the browser hashes what it reads
-const partOf = (name) => fs.readFileSync(path.join(PAGE_DIR, name), 'utf8').replace(/\r\n/g, '\n');
+// one kind of line ending, whatever git made of the files: the browser hashes what it reads. The header of a script is for who works on it
+const partOf = (name) => fs.readFileSync(path.join(PAGE_DIR, name), 'utf8').replace(/\r\n/g, '\n').replace(/^\/\*[^]*?\*\/\n/, '');
 
 // ---------------------------------------------------------------- the page
 
@@ -54,10 +56,11 @@ function fontCss() {
   }).join('\n');
 }
 
-/** Our own scripts share their names, inside one function, and the one that corrects sees theirs but keeps its own; the others speak through `self`. */
+/** Our own scripts share their names, inside one function, and the one that writes sees theirs but keeps its own; the others speak through `self`. */
 function scriptOf(hasMap, isLive) {
   const [shared, own] = [SCRIPTS.slice(0, 3), SCRIPTS.slice(3)];
-  return [...shared.map(partOf), ...(hasMap ? [partOf(LAYOUT)] : []), `(() => {\n${own.map(partOf).join('\n')}\n${isLive ? `{\n${partOf(EDIT[1])}\n}\n` : ''}})();`].join('\n');
+  const all = isLive ? [...own.slice(0, 2), EDIT[1], ...own.slice(2)] : own; // the buttons right after pieces.js, before anything is drawn
+  return [...shared.map(partOf), ...(hasMap ? [partOf(LAYOUT)] : []), `(() => {\n${all.map(partOf).join('\n')}\n${isLive ? `{\n${partOf(EDIT[2])}\n}\n` : ''}})();`].join('\n');
 }
 const parts = (hasMap, isLive = false) => ({ html: partOf('page.html'), css: fontCss() + partOf('page.css') + (isLive ? partOf(EDIT[0]) : ''), js: scriptOf(hasMap, isLive) });
 
@@ -99,15 +102,19 @@ function stampOf(data, source) {
   return [1 + hash.readUInt16BE(0), 1 + hash.readUInt16BE(2)];
 }
 
-/** The longest each field may be and whether it may be empty: the page says it before the store does. */
-const EDITABLE = Object.fromEntries(BY_HAND.map((name) => [name, { type: KIND.decision[name].type, max: KIND.decision[name].max, need: Boolean(KIND.decision[name].need) }]));
+/** What of each kind can be rewritten, in the order of the form: what it is, how long it may be, whether it may be empty. The page says it before the store does. */
+const fieldOf = (kind, name, need) => { const { type, values, max, of } = KIND[kind][name]; return { type, values, max, need, ...(of && { of: of.type }) }; };
+const EDITABLE = {
+  ...Object.fromEntries(Object.entries(HAND).map(([kind, names]) => [kind, Object.fromEntries(names.map((name) => [name, fieldOf(kind, name, isNeeded(kind, name))]))])),
+  new: Object.fromEntries(HAND.decision.map((name) => [name, fieldOf('decision', name, TO_ADD.includes(name))])),
+};
 
 function livePage(projectDir, lang = langOf(projectDir)) {
   if (isLinked(projectDir)) throw new Error('blueprint/ is a link');
   const data = dataOf(projectDir, lang);
   const hasMap = data.data.contracts.contracts.length > 0;
   // the stamp is the one of the file: it says which data, and stamp.svg is made with it
-  return composeHtml({ ...data, stamp: stampOf(data, parts(hasMap)), words: { ...data.words, ...editWordsOf(lang) }, edit: EDITABLE }, parts(hasMap, true));
+  return composeHtml({ ...data, stamp: stampOf(data, parts(hasMap)), words: { ...data.words, ...editWordsOf(lang) }, edit: EDITABLE, impact: impacts(data.data) }, parts(hasMap, true));
 }
 
 function buildPage(projectDir, { lang = langOf(projectDir), asked = true } = {}) {
@@ -124,6 +131,7 @@ function buildPage(projectDir, { lang = langOf(projectDir), asked = true } = {})
   const data = dataOf(projectDir, lang);
   const source = parts(data.data.contracts.contracts.length > 0);
   data.stamp = stampOf(data, source);
+  data.history = data.history.map(({ was, ...e }) => e); // what puts a line back is of no use where nothing can be written
   const html = composeHtml(data, source);
   const stamp = `<svg xmlns="http://www.w3.org/2000/svg" width="${data.stamp[0]}" height="${data.stamp[1]}"/>\n`;
   fs.mkdirSync(dir, { recursive: true });

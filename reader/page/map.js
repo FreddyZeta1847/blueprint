@@ -253,9 +253,9 @@ function contractSheet(c) {
   const shown = messages.some((m) => m.name === map.message) ? map.message : (messages[0] || {}).name;
   const own = about('contract', c.id);
   const stories = PATHS.filter((p) => flat(p.steps || []).some((s) => s.contract === c.id));
-  return `${closeButton()}<h2>${esc(c.title)}</h2><p class="ends">${from ? link(url('architecture', from.id), esc(from.name)) : miss()}<span aria-label="${esc(w('sendsWord'))}">→</span>${to ? link(url('architecture', to.id), esc(to.name)) : miss()}</p>${c.words ? `<p>${inline(c.words)}</p>` : ''}
-    ${messages.length ? `<div class="folds">${messages.map((m) => messageHtml(m, m.name === shown)).join('')}</div>` : `<p>${miss('noMessages')}</p>`}
-    ${own.length ? `<h3>${esc(L('decisions'))}</h3>${decisionList(own)}` : ''}${c.notes ? `<h3>${esc(L('notes'))}</h3>${notesHtml(c.notes)}` : ''}${linksOf(c.links)}
+  return `${closeButton()}${editable('contract', c.id, `${pencil()}<h2>${esc(c.title)}</h2><p class="ends">${from ? link(url('architecture', from.id), esc(from.name)) : miss()}<span aria-label="${esc(w('sendsWord'))}">→</span>${to ? link(url('architecture', to.id), esc(to.name)) : miss()}</p>${c.words ? `<p>${inline(c.words)}</p>` : ''}
+    ${messages.length ? `<div class="folds">${messages.map((m) => messageHtml(m, m.name === shown)).join('')}</div>` : `<p>${miss('noMessages')}</p>`}`)}
+    ${own.length ? `<h3>${esc(L('decisions'))}</h3>${decisionList(own)}` : ''}${adder('contract', c.id)}${c.notes ? `<h3>${esc(L('notes'))}</h3>${notesHtml(c.notes)}` : ''}${linksOf(c.links)}
     ${stories.length ? `<h3>${esc(w('inStories'))}</h3><ul class="lines">${stories.map((p) => `<li>${link(url('paths', p.id), esc(p.name))}</li>`).join('')}</ul>` : ''}`;
 }
 const contractRow = (c) => `<li>${link(url('contracts', c.id), esc(c.title))}<small>${esc(nameOf(sideOf(c).from))} → ${esc(nameOf(sideOf(c).to))}</small></li>`;

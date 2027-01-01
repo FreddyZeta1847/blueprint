@@ -72,7 +72,7 @@ const svg = (d, cls = 'i') => `<svg class="${cls}" viewBox="0 0 16 16" aria-hidd
 const ICON = {
   x: svg('M3.5 3.5l9 9M12.5 3.5l-9 9'), back: svg('M13.5 8h-11M6.5 4l-4 4 4 4'), find: svg('M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM10.5 10.5L14 14'),
   menu: svg('M2 4h12M2 8h12M2 12h12'), chev: svg('M6 3.5L10.5 8 6 12.5', 'i chev'), out: svg('M9.5 2.5h4v4M13.5 2.5L7 9M11.5 9.5v4h-9v-9h4', 'i out'),
-  pen: svg('M10.8 2.8l2.4 2.4L6 12.4l-3.2.8.8-3.2zM9.2 4.4l2.4 2.4'), plus: svg('M8 3v10M3 8h10'),
+  plus: svg('M8 3v10M3 8h10'),
   lock: svg('M3.5 7.5h9v6h-9zM5.5 7.5v-2.5a2.5 2.5 0 0 1 5 0v2.5'), star: svg('M8 2l1.8 3.9 4.2.5-3.1 2.9.8 4.2L8 11.4l-3.7 2.1.8-4.2L2 6.4l4.2-.5z'),
 };
 const MARKS = {
